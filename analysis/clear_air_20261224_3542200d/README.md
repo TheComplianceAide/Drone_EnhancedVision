@@ -1,5 +1,7 @@
 # Clear Air: second receipt of 24 December 2026
 
+> The ochre picture in zoomed smoke described below is repaired in the [third receipt](../clear_air_20261224_5243940/README.md). The rest stands.
+
 **In short.** Clear Air takes haze out of the live picture by measuring the air from the picture itself. This receipt replaces the scores of the [first one](../clear_air_20261224_65ba2cec/README.md). While re-checking that one I found that its score was unfair in one direction and blind in another, and behind it three real faults in the picture. All three are fixed here (commit `3542200`), and everything was run again.
 
 On the two clips that were not used to build it, with a camera that sets its own exposure, the cleared picture is closer to the real scene than the untouched one in every scored near, middle and far case. On the three clips used while building it, it is not: see the list under that table.

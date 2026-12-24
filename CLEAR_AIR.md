@@ -36,7 +36,7 @@ If the computer cannot keep up, Clear Air works on a smaller picture (1600, 1280
 
 Haze does two things to a picture: it adds its own light in front of the ground, and it dims the ground behind it. Both grow with distance and both follow one law (Koschmieder's), so if you know the colour of the air and how much of it is in front of each point, you can undo it exactly. The work is in finding those two things from the picture alone.
 
-**How bright is the air?** With sky in view, the sky just above the skyline is the answer. A skyline has to be a real step: ground that only fades into thick haze is not taken for sky, and a sliver of sky over a near roof does not set the colour. Without sky, which is most zoomed views, Clear Air uses a fact about contrast. Air removes contrast in exact proportion to the light it adds. Ground seen from the air carries about the same contrast at every size, so at every distance. Plot contrast against added light over the whole picture and the points run down a straight line that hits zero contrast exactly at the brightness of the air.
+**How bright is the air?** With sky in view, the sky just above the skyline is the answer. A skyline has to be a real step: ground that only fades into thick haze is not taken for sky, and a sliver of sky over a near roof does not set the colour. Without sky, which is most zoomed views, Clear Air uses a fact about contrast. Air removes contrast in exact proportion to the light it adds. Ground seen from the air carries about the same contrast at every size, so at every distance. Plot contrast against added light over the whole picture and the points run down a straight line that hits zero contrast exactly at the brightness of the air. Where that line is hard to see, the ground's own light helps: seen from the air it is about a quarter as bright as the air itself, and that ratio does not change when the camera opens or closes.
 
 Smoke and thick haze often have no skyline at all: the ground just fades until nothing is left. Where the last trace of ground is gone, what you see *is* the air, so its colour is read off there. A flat lake or parking lot at the top of the picture is not mistaken for that, because it starts at an edge, while ground lost in smoke comes back little by little.
 
@@ -57,8 +57,8 @@ Smoke and thick haze often have no skyline at all: the ground just fades until n
 - It cannot show what the air has hidden completely. Where less than about a tenth of the light gets through, the ground stays hazy.
 - It adds no optical resolution and generates nothing. Every pixel comes from decoded pixels by a measured gain.
 - Drifting fog banks are thinned, not removed.
-- Smoke is cleared well when the ground fades out somewhere in the picture. Zoomed into smoke, with no sky and no such place, its colour is guessed wrong and the far ground turns ochre. Very dim haze is cleared less than ordinary haze.
-- Pale ground, such as light roofs, paving and bare winter trees, partly reads as haze and comes out too dark. Press Less.
+- Smoke is cleared well when the ground fades out somewhere in the picture. Zoomed into thick smoke with no sky in view, the near and middle ground come back and the thickest part is only thinned. Very dim haze is cleared less than ordinary haze.
+- Pale ground, such as light roofs, paving and bare winter trees, can partly read as haze and come out too dark. Press Less.
 - Deep shade in the distance can lean teal, and far shade can lean violet.
 - In a very fast pan or zoom-out the picture can be a little too bright for a few frames while the air is measured again.
 - On a wide view of open water the haze is somewhat over-estimated, so the water comes out darker than it was.
@@ -70,7 +70,7 @@ Smoke and thick haze often have no skyline at all: the ground just fades until n
 
 ## How good is it?
 
-On clear footage with computed haze the true scene is known, so the picture can be checked against it. On two clips that were not used to build it, with a camera that sets its own exposure, the cleared picture was closer to the true scene than the untouched one in every scored case at near, middle and far distance, and on average closer than the other methods tried, except at far distance in wide views, where the textbook dark-channel method is ahead (with stronger colour errors). On the three clips used while building it there are losses: a pale housing estate comes out worse than untouched in 11 of its near and middle cases, and smoke over a zoomed forest turns ochre. All numbers, including the losses: [second receipt of 24 December 2026](analysis/clear_air_20261224_3542200d/README.md).
+On clear footage with computed haze the true scene is known, so the picture can be checked against it. On two clips that were not used to build it, with a camera that sets its own exposure, the cleared picture was closer to the true scene than the untouched one in every scored case at near, middle and far distance, and on average closer than the other methods tried, except at far distance in wide views, where the textbook dark-channel method is ahead (with stronger colour errors). On the three clips used while building it there are losses: a pale housing estate comes out worse than untouched in 11 of its near and middle cases (that clip is milky to begin with, which explains at least part of it), and so does the far part of a zoomed forest in smoke. All numbers, including the losses: [second receipt of 24 December 2026](analysis/clear_air_20261224_3542200d/README.md), and the [third](analysis/clear_air_20261224_5243940/README.md) for the repair of smoke in dark pictures.
 
 It has not run on the MacBook's GPU yet. The first thing to do there:
 

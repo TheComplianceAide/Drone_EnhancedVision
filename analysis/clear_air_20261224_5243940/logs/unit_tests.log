@@ -1,0 +1,11 @@
+................s...............Clear Air: a picture could not be cleared: out of memory
+../usr/lib/python3.11/unittest/case.py:579: ResourceWarning: unclosed file <_io.BufferedReader name=5>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.................................................................s.....................sssss.............s............[ISR evidence] OSError: PNG write returned false: fable_motion_isr_rev3_source_20261224_110951_214191.png
+.........................................s............[superres-v3] quit cancelled unsolved milestone job(s): 3
+...................s..............................s.......
+----------------------------------------------------------------------
+Ran 264 tests in 136.882s
+
+OK (skipped=11)
