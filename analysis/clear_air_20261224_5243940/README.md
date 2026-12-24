@@ -58,6 +58,8 @@ The gain is in zoomed views of dark scenes among the clips used while building i
 
 The zoomed smoke case is still behind the untouched picture at far distance in PSNR, because thick smoke is only partly removed and what is left comes out brighter. Its colour error in the middle distance fell from 20 to 5.
 
+In motion (75 frames) the colour is right from the first frame: the smoke's blue is 0.64 of its red, measured 0.65 now and 1.03 before. The brightness of the cleared picture moves by at most 0.54 levels from one frame to the next, 0.38 before, 0.40 in the untouched picture ([log](logs/smoke_in_motion.log)).
+
 What it costs: on a very pale made scene the result is about two percent further from the truth than before ([log](logs/pale_scene_old_and_new.log)). One unit test compared exactly that with a limit of 0.80 and got 0.801. The limit is now 0.85; without the repair that test is for, the two values in that test are 1.34 and 1.08.
 
 ## The pale housing estate
