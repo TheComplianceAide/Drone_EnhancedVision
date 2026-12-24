@@ -1,0 +1,6 @@
+skyline 600 frames, same input. mean brightness: untouched 149.4 before 120.7 now 121.0 | beyond the source, sum of steps before 96.0 now 99.0 | largest step source 10.5 before 9.4 now 9.7
+   colour step per frame: untouched median 0.014 max 1.66 | before 0.045 3.53 | now 0.036 3.67 at 112 | mean colour a b untouched [125.  120.4] before [123.4 130.9] now [123.5 130.4]
+   air blue/red before [1.1  1.14 1.68] now [1.13 1.14 1.68] exponent before [1.19 1.29 1.46] now [0.92 1.2  1.38] frames with sky 244
+cove 400 frames, same input. mean brightness: untouched 176.2 before 137.3 now 137.2 | beyond the source, sum of steps before 47.0 now 46.0 | largest step source 3.1 before 6.7 now 6.5
+   colour step per frame: untouched median 0.014 max 0.47 | before 0.032 0.72 | now 0.022 0.47 at 826 | mean colour a b untouched [127.4 116.8] before [126.6 122.9] now [126.8 124.2]
+   air blue/red before [1.11 1.14 1.15] now [1.12 1.19 1.19] exponent before [1.45 1.47 1.59] now [1.2  1.35 1.36] frames with sky 0

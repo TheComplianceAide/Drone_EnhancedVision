@@ -1,0 +1,6 @@
+written 2026-12-24T13:34:09Z, before any of these clips was scored; the same limits as in the first exam
+40 cases: football, road, meadow, dryfield, lawn; light, heavy, dim, smoke; wide and zoom; camera sets its own exposure
+1 mean PSNR as shown, now against before: not lower by more than 0.1 dB in any of the six rows (wide and zoom; near, middle, far)
+2 mean colour error as shown, now against before: not higher by more than 0.2 in any of the six rows
+3 zoomed smoke, near: colour error below the untouched picture in at least 4 of 5 clips
+4 comparisons behind the untouched picture: not more than before, in PSNR and in colour

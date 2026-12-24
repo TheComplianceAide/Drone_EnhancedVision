@@ -1,0 +1,51 @@
+mean per row: untouched, before, now
+  wide near   20 cases  PSNR as shown 19.43 22.00 22.02 dB (+0.03)  colour error  6.59  6.13  6.72 (+0.59)  tone matched 21.92 23.90 23.99
+  wide middle 20 cases  PSNR as shown 15.46 20.23 20.41 dB (+0.18)  colour error 11.08 10.50  9.37 (-1.13)  tone matched 19.41 21.52 21.65
+  wide far    15 cases  PSNR as shown 12.83 15.86 16.10 dB (+0.25)  colour error 15.45 17.25 15.00 (-2.25)  tone matched 14.51 16.66 16.66
+  zoom near   20 cases  PSNR as shown 21.01 22.52 22.79 dB (+0.27)  colour error  5.89  6.06  5.67 (-0.40)  tone matched 27.26 26.73 26.90
+  zoom middle 15 cases  PSNR as shown 18.70 21.25 21.56 dB (+0.31)  colour error  7.48  8.15  6.87 (-1.28)  tone matched 25.36 25.38 25.50
+gate 1, rows where PSNR fell by more than 0.1 dB: 0
+gate 2, rows where the colour error rose by more than 0.2: 1
+gate 3, zoomed smoke, near, colour better than untouched: before 1 now 2 of 5
+gate 4, behind the untouched picture, of 90: PSNR before 15 now 16; colour before 49 now 41
+
+soil       light  wide near 19.5 23.2 23.2 dB, colour 4.0 4.5 4.2 | middle 12.4 16.6 16.9 dB, colour 9.1 12.3 10.1
+soil       light  zoom near 20.2 24.6 24.5 dB, colour 3.6 3.4 3.3
+soil       heavy  wide near 15.9 22.1 22.0 dB, colour 4.4 5.5 5.5 | middle 15.9 21.6 21.5 dB, colour 5.0 5.6 5.4 | far 12.4 15.4 15.4 dB, colour 9.2 12.6 8.7
+soil       heavy  zoom near 15.1 23.3 23.4 dB, colour 4.8 6.1 6.0 | middle 15.8 21.2 21.2 dB, colour 4.9 5.0 4.8
+soil       dim    wide near 18.9 25.2 25.3 dB, colour 3.0 4.4 4.3 | middle 18.0 23.7 24.1 dB, colour 4.1 5.8 5.2 | far 12.9 19.4 19.9 dB, colour 7.9 10.8 8.5
+soil       dim    zoom near 18.9 24.5 24.7 dB, colour 3.1 4.8 3.9 | middle 18.5 22.6 22.7 dB, colour 3.5 4.9 3.9
+soil       smoke  wide near 18.6 23.8 24.0 dB, colour 6.0 4.5 4.1 | middle 15.3 20.6 21.3 dB, colour 8.6 9.0 6.7 | far 13.0 15.0 15.6 dB, colour 9.1 15.1 9.6
+soil       smoke  zoom near 18.1 21.8 23.8 dB, colour 5.8 10.6 4.2 | middle 15.5 19.1 21.7 dB, colour 7.5 15.3 5.9
+woods      light  wide near 19.3 22.3 22.7 dB, colour 8.4 6.2 4.5 | middle 13.3 14.1 13.6 dB, colour 16.6 21.7 12.9
+woods      light  zoom near 22.6 24.4 23.0 dB, colour 5.3 3.0 6.9
+woods      heavy  wide near 17.1 18.9 18.7 dB, colour 7.6 4.7 5.2 | middle 16.7 20.5 20.4 dB, colour 11.4 7.4 7.2 | far 13.1 14.5 14.8 dB, colour 15.3 12.7 11.9
+woods      heavy  zoom near 20.3 22.8 22.9 dB, colour 7.2 7.6 6.6 | middle 18.1 22.3 22.8 dB, colour 8.9 10.3 8.5
+woods      dim    wide near 21.7 23.9 24.2 dB, colour 4.3 3.3 4.4 | middle 18.0 21.9 23.3 dB, colour 10.6 8.3 5.7 | far 15.4 18.7 20.1 dB, colour 14.5 13.8 11.6
+woods      dim    zoom near 23.6 24.4 23.3 dB, colour 3.9 2.8 5.4 | middle 19.6 23.8 22.4 dB, colour 6.2 3.3 8.7
+woods      smoke  wide near 20.5 22.0 21.9 dB, colour 2.8 3.7 4.7 | middle 17.3 22.8 22.6 dB, colour 4.8 5.4 7.1 | far 13.6 16.5 17.1 dB, colour 7.4 7.8 7.5
+woods      smoke  zoom near 22.0 24.1 23.7 dB, colour 2.5 4.4 4.4 | middle 18.9 22.6 22.6 dB, colour 2.7 5.7 5.1
+field      light  wide near 16.9 21.4 22.1 dB, colour 10.3 8.2 9.2 | middle 11.5 16.9 19.5 dB, colour 17.0 19.4 14.5
+field      light  zoom near 25.4 22.1 23.2 dB, colour 7.9 6.3 5.4
+field      heavy  wide near 18.7 21.7 21.1 dB, colour 12.1 6.4 10.3 | middle 14.8 21.1 19.4 dB, colour 16.7 8.0 10.9 | far 9.0 15.3 14.9 dB, colour 18.1 20.1 15.6
+field      heavy  zoom near 17.7 23.4 25.2 dB, colour 13.0 11.0 4.8 | middle 20.8 22.5 24.4 dB, colour 16.3 14.3 5.9
+field      dim    wide near 24.3 21.3 21.1 dB, colour 7.8 8.0 13.1 | middle 14.0 23.3 22.4 dB, colour 12.8 9.8 10.5 | far 11.9 14.8 14.5 dB, colour 16.6 17.0 15.3
+field      dim    zoom near 23.3 22.0 23.0 dB, colour 7.8 7.5 6.7 | middle 24.9 22.6 22.7 dB, colour 10.6 6.4 8.8
+field      smoke  wide near 20.2 21.2 20.7 dB, colour 7.2 6.9 9.1 | middle 12.9 19.5 18.3 dB, colour 10.8 10.4 9.3 | far 10.0 11.7 11.7 dB, colour 15.4 17.2 14.4
+field      smoke  zoom near 23.6 22.2 22.2 dB, colour 6.4 5.3 7.5 | middle 20.7 24.5 23.6 dB, colour 9.1 7.0 7.6
+infield    light  wide near 19.1 23.5 23.9 dB, colour 8.1 7.1 6.4 | middle 13.7 18.6 20.0 dB, colour 17.9 14.3 13.8
+infield    light  zoom near 19.3 25.6 25.6 dB, colour 6.2 3.9 4.0
+infield    heavy  wide near 18.0 21.5 21.7 dB, colour 11.6 6.2 5.9 | middle 14.8 20.9 21.2 dB, colour 13.3 9.0 8.5 | far 12.8 14.8 15.0 dB, colour 24.4 22.0 21.8
+infield    heavy  zoom near 17.9 23.7 23.4 dB, colour 12.2 5.5 5.1 | middle 14.2 21.8 21.3 dB, colour 10.4 6.7 6.9
+infield    dim    wide near 20.6 25.8 26.0 dB, colour 6.6 6.3 5.9 | middle 16.2 22.3 22.4 dB, colour 12.8 10.6 10.6 | far 14.0 15.8 15.9 dB, colour 24.1 25.0 24.2
+infield    dim    zoom near 19.4 25.6 26.0 dB, colour 6.2 3.2 3.2 | middle 15.9 23.0 23.5 dB, colour 7.1 7.2 6.1
+infield    smoke  wide near 18.3 22.8 23.4 dB, colour 8.2 9.4 7.7 | middle 14.8 18.8 19.7 dB, colour 19.7 17.4 14.3 | far 11.8 12.4 13.1 dB, colour 37.3 44.6 37.9
+infield    smoke  zoom near 17.7 22.8 24.6 dB, colour 6.0 7.2 4.9 | middle 14.8 19.7 20.8 dB, colour 10.1 12.2 7.2
+rally      light  wide near 20.6 19.5 19.5 dB, colour 4.7 6.0 6.7 | middle 14.3 20.5 20.9 dB, colour 10.3 9.2 8.6
+rally      light  zoom near 25.5 18.2 18.4 dB, colour 3.3 7.0 7.8
+rally      heavy  wide near 16.9 21.3 20.5 dB, colour 6.9 7.2 8.6 | middle 17.5 20.3 19.7 dB, colour 6.1 7.3 8.3 | far 13.6 19.6 19.4 dB, colour 11.1 11.0 10.9
+rally      heavy  zoom near 20.3 19.3 19.3 dB, colour 5.9 5.1 8.5 | middle 19.8 17.6 17.9 dB, colour 5.3 4.6 7.1
+rally      dim    wide near 22.8 19.8 19.7 dB, colour 3.1 7.9 9.7 | middle 19.4 19.8 19.7 dB, colour 5.4 7.0 8.4 | far 15.2 18.1 18.1 dB, colour 9.2 9.5 10.3
+rally      dim    zoom near 25.8 18.3 18.5 dB, colour 2.6 6.6 7.0 | middle 21.6 17.6 17.8 dB, colour 3.2 5.1 5.4
+rally      smoke  wide near 20.8 18.6 18.9 dB, colour 4.7 6.2 4.8 | middle 18.2 20.8 21.3 dB, colour 8.6 12.1 9.5 | far 13.8 16.0 16.1 dB, colour 12.3 19.5 16.7
+rally      smoke  zoom near 23.4 17.2 17.1 dB, colour 4.0 9.9 7.9 | middle 21.3 17.8 17.9 dB, colour 6.4 14.1 11.0

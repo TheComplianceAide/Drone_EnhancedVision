@@ -1,0 +1,39 @@
+dryfield_dim_wide      true +0.15 -0.13 seen -0.06 +0.01 +-0.10 used +0.15 -0.14 off 0.01 | ground -0.16 +0.15 | veil 0.32 exponent 1.13 sky 0.00 airlight +0.01 -0.03
+dryfield_dim_zoom      true +0.16 -0.14 seen -0.17 +0.06 +-0.10 used +0.02 -0.02 off 0.14 | ground -0.16 +0.10 | veil 0.39 exponent 1.09 sky 0.00 airlight -0.11 +0.08
+dryfield_heavy_wide    true +0.12 -0.13 seen +0.02 -0.06 +-0.09 used +0.14 -0.15 off 0.02 | ground -0.12 +0.14 | veil 0.58 exponent 1.13 sky 0.00 airlight +0.04 -0.06
+dryfield_heavy_zoom    true +0.13 -0.13 seen -0.05 -0.02 +-0.09 used +0.14 -0.14 off 0.01 | ground -0.13 +0.11 | veil 0.46 exponent 1.14 sky 0.00 airlight +0.02 -0.04
+dryfield_light_wide    true +0.20 -0.18 seen -0.04 -0.01 +-0.12 used +0.16 -0.15 off 0.05 | ground -0.12 +0.10 | veil 0.25 exponent 1.10 sky 0.00 airlight +0.02 -0.03
+dryfield_light_zoom    true +0.21 -0.19 seen -0.17 +0.05 +-0.10 used +0.01 -0.02 off 0.20 | ground -0.14 +0.08 | veil 0.35 exponent 1.07 sky 0.00 airlight -0.11 +0.09
+dryfield_smoke_wide    true -0.19 +0.15 seen -0.28 +0.15 +-0.09 used -0.18 +0.15 off 0.02 | ground -0.20 +0.13 | veil 0.32 exponent 1.00 sky 0.00 airlight -0.30 +0.26
+dryfield_smoke_zoom    true -0.19 +0.15 seen -0.32 +0.15 +-0.09 used -0.22 +0.18 off 0.03 | ground -0.18 +0.10 | veil 0.43 exponent 1.02 sky 0.00 airlight -0.33 +0.28
+football_dim_wide      true +0.15 -0.13 seen -0.26 -0.31 +-0.17 used +0.14 -0.18 off 0.05 | ground -0.20 -0.11 | veil 0.49 exponent 1.15 sky 0.00 airlight +0.03 -0.08
+football_dim_zoom      true +0.16 -0.14 seen -0.38 -0.41 +-0.11 used +0.11 -0.19 off 0.05 | ground -0.20 -0.21 | veil 0.57 exponent 1.17 sky 0.00 airlight +0.00 -0.09
+football_heavy_wide    true +0.12 -0.13 seen -0.08 -0.23 +-0.11 used +0.13 -0.18 off 0.05 | ground -0.10 -0.07 | veil 0.65 exponent 1.20 sky 0.00 airlight +0.04 -0.09
+football_heavy_zoom    true +0.13 -0.13 seen -0.13 -0.28 +-0.09 used +0.14 -0.19 off 0.06 | ground -0.09 -0.15 | veil 0.57 exponent 1.19 sky 0.00 airlight +0.03 -0.09
+football_light_wide    true +0.20 -0.18 seen -0.30 -0.41 +-0.19 used +0.16 -0.20 off 0.04 | ground -0.16 -0.15 | veil 0.39 exponent 1.17 sky 0.00 airlight +0.03 -0.09
+football_light_zoom    true +0.21 -0.19 seen -0.46 -0.52 +-0.13 used +0.09 -0.20 off 0.12 | ground -0.23 -0.25 | veil 0.46 exponent 1.08 sky 0.00 airlight -0.03 -0.10
+football_smoke_wide    true -0.19 +0.15 seen -0.48 -0.10 +-0.16 used -0.09 +0.04 off 0.11 | ground -0.21 -0.09 | veil 0.49 exponent 1.05 sky 0.00 airlight -0.20 +0.13
+football_smoke_zoom    true -0.19 +0.15 seen -0.59 -0.18 +-0.12 used -0.21 +0.09 off 0.06 | ground -0.29 -0.11 | veil 0.59 exponent 1.10 sky 0.00 airlight -0.31 +0.18
+road_dim_wide          true +0.15 -0.13 seen +0.00 -0.14 +-0.12 used +0.18 -0.19 off 0.05 | ground -0.07 -0.04 | veil 0.27 exponent 1.12 sky 0.00 airlight +0.04 -0.07
+road_dim_zoom          true +0.16 -0.14 seen -0.17 +0.03 +-0.11 used -0.01 -0.00 off 0.17 | ground -0.09 +0.01 | veil 0.38 exponent 1.06 sky 0.00 airlight -0.13 +0.10
+road_heavy_wide        true +0.12 -0.13 seen +0.05 -0.12 +-0.09 used +0.16 -0.17 off 0.04 | ground -0.01 -0.05 | veil 0.46 exponent 1.10 sky 0.00 airlight +0.04 -0.07
+road_heavy_zoom        true +0.13 -0.13 seen -0.07 -0.03 +-0.10 used +0.11 -0.11 off 0.02 | ground -0.03 +0.01 | veil 0.46 exponent 1.07 sky 0.00 airlight -0.01 -0.02
+road_light_wide        true +0.20 -0.18 seen +0.01 -0.18 +-0.14 used +0.20 -0.20 off 0.01 | ground -0.02 -0.08 | veil 0.25 exponent 1.15 sky 0.00 airlight +0.05 -0.08
+road_light_zoom        true +0.21 -0.19 seen -0.16 +0.01 +-0.11 used +0.00 -0.02 off 0.21 | ground -0.07 -0.01 | veil 0.36 exponent 1.05 sky 0.00 airlight -0.12 +0.09
+road_smoke_wide        true -0.19 +0.15 seen -0.27 +0.12 +-0.09 used -0.17 +0.14 off 0.03 | ground -0.17 +0.06 | veil 0.25 exponent 0.98 sky 0.00 airlight -0.29 +0.25
+road_smoke_zoom        true -0.19 +0.15 seen -0.28 +0.11 +-0.09 used -0.18 +0.15 off 0.01 | ground -0.14 +0.06 | veil 0.39 exponent 1.02 sky 0.00 airlight -0.30 +0.24
+coast rms now2, usual haze [0.042 0.197]
+dryfield rms now2, usual haze [0.089 0.216]
+earth rms now2, usual haze [0.146 0.203]
+football rms now2, usual haze [0.074 0.2  ]
+forest rms now2, usual haze [0.04  0.198]
+houses rms now2, usual haze [0.059 0.189]
+lane rms now2, usual haze [0.068 0.199]
+lawn rms now2, usual haze [0.103 0.223]
+meadow rms now2, usual haze [0.175 0.216]
+palms rms now2, usual haze [0.102 0.168]
+pitch rms now2, usual haze [0.165 0.166]
+reef rms now2, usual haze [0.085 0.19 ]
+road rms now2, usual haze [0.097 0.221]
+shore rms now2, usual haze [0.056 0.191]
+track rms now2, usual haze [0.066 0.189]

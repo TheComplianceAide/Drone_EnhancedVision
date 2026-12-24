@@ -1,0 +1,51 @@
+mean per row: untouched, before, now
+  wide near   20 cases  PSNR as shown 17.82 23.05 23.10 dB (+0.05)  colour error 13.17  7.62  7.39 (-0.23)  tone matched 22.91 24.43 24.56
+  wide middle 20 cases  PSNR as shown 14.76 19.44 19.42 dB (-0.01)  colour error 13.20  9.49  8.28 (-1.21)  tone matched 20.14 21.62 21.73
+  wide far    15 cases  PSNR as shown 12.37 14.58 14.68 dB (+0.09)  colour error 13.08 14.69 12.23 (-2.45)  tone matched 14.96 16.26 16.25
+  zoom near   20 cases  PSNR as shown 18.73 22.65 23.48 dB (+0.83)  colour error 13.50  9.34  7.70 (-1.64)  tone matched 27.19 26.18 26.23
+  zoom middle 15 cases  PSNR as shown 15.67 21.56 21.96 dB (+0.41)  colour error 13.73 10.26  7.53 (-2.73)  tone matched 23.95 24.10 24.07
+gate 1, rows where PSNR fell by more than 0.1 dB: 0
+gate 2, rows where the colour error rose by more than 0.2: 0
+gate 3, zoomed smoke, near, colour better than untouched: before 3 now 5 of 5
+gate 4, behind the untouched picture, of 90: PSNR before 4 now 5; colour before 22 now 15
+
+football   light  wide near 20.9 23.0 23.1 dB, colour 13.5 5.4 5.6 | middle 12.1 21.0 21.5 dB, colour 13.9 13.7 12.0
+football   light  zoom near 21.7 24.5 25.4 dB, colour 13.3 10.0 4.4
+football   heavy  wide near 18.0 25.9 26.1 dB, colour 22.7 3.8 4.9 | middle 17.0 23.2 23.6 dB, colour 22.6 4.5 6.4 | far 11.8 17.3 17.8 dB, colour 13.4 13.9 12.0
+football   heavy  zoom near 18.0 25.4 26.9 dB, colour 22.9 11.2 5.3 | middle 16.7 23.2 24.2 dB, colour 22.6 16.8 7.0
+football   dim    wide near 19.8 25.4 25.3 dB, colour 14.2 5.9 7.0 | middle 18.8 23.0 22.9 dB, colour 15.6 6.8 6.7 | far 12.4 18.7 18.6 dB, colour 12.2 15.2 10.6
+football   dim    zoom near 20.3 25.0 25.9 dB, colour 14.4 9.9 4.8 | middle 19.9 24.6 26.0 dB, colour 17.7 11.0 4.0
+football   smoke  wide near 20.4 23.5 23.5 dB, colour 12.7 6.6 7.3 | middle 17.2 22.5 22.6 dB, colour 12.8 9.0 6.7 | far 11.1 14.8 15.4 dB, colour 11.9 16.2 10.1
+football   smoke  zoom near 19.8 24.0 24.1 dB, colour 13.8 8.8 5.9 | middle 17.6 23.6 25.6 dB, colour 16.2 12.6 6.5
+road       light  wide near 16.3 23.5 22.9 dB, colour 8.8 5.2 5.1 | middle 12.2 18.2 18.2 dB, colour 5.9 5.1 4.5
+road       light  zoom near 19.8 23.4 22.6 dB, colour 6.4 4.9 4.7
+road       heavy  wide near 17.9 19.4 17.7 dB, colour 11.5 12.2 16.7 | middle 12.4 19.2 19.5 dB, colour 12.3 8.1 8.6 | far 10.5 14.6 14.6 dB, colour 5.4 5.5 6.9
+road       heavy  zoom near 21.5 17.0 15.9 dB, colour 8.4 7.4 12.0 | middle 14.4 18.6 17.8 dB, colour 10.3 7.0 8.7
+road       dim    wide near 20.0 25.3 24.2 dB, colour 8.1 9.4 9.4 | middle 13.4 21.2 21.4 dB, colour 8.5 5.0 5.4 | far 12.2 14.8 14.3 dB, colour 5.3 7.6 8.2
+road       dim    zoom near 23.6 22.3 21.1 dB, colour 4.8 3.1 3.9 | middle 14.7 23.5 23.7 dB, colour 8.7 8.1 7.1
+road       smoke  wide near 17.2 22.8 23.3 dB, colour 5.8 9.3 3.5 | middle 12.9 18.4 19.2 dB, colour 7.5 15.2 3.7 | far 10.9 12.7 13.3 dB, colour 12.7 22.6 9.6
+road       smoke  zoom near 19.0 23.1 22.4 dB, colour 3.8 5.8 3.8 | middle 15.4 22.2 21.7 dB, colour 5.3 6.5 3.5
+meadow     light  wide near 19.0 22.6 22.5 dB, colour 15.6 10.9 11.2 | middle 11.9 12.1 12.1 dB, colour 20.5 25.1 24.6
+meadow     light  zoom near 19.2 22.9 22.6 dB, colour 16.3 7.1 8.0
+meadow     heavy  wide near 14.2 22.3 22.2 dB, colour 19.1 8.2 8.0 | middle 15.4 19.4 19.6 dB, colour 23.9 10.7 10.3 | far 14.4 15.0 14.9 dB, colour 24.9 22.7 23.2
+meadow     heavy  zoom near 19.7 24.0 24.2 dB, colour 21.2 16.2 13.6 | middle 15.1 20.2 19.1 dB, colour 24.5 14.0 10.4
+meadow     dim    wide near 15.5 20.7 21.1 dB, colour 14.6 7.4 6.6 | middle 17.3 21.3 21.8 dB, colour 17.8 8.0 6.0 | far 13.2 15.3 15.5 dB, colour 18.3 16.4 13.8
+meadow     dim    zoom near 20.4 24.4 24.3 dB, colour 17.2 8.6 8.5 | middle 16.4 20.9 19.9 dB, colour 18.4 6.8 6.7
+meadow     smoke  wide near 17.6 22.7 22.6 dB, colour 9.3 5.5 5.6 | middle 17.0 20.9 20.8 dB, colour 10.7 6.4 6.5 | far 12.2 13.4 13.4 dB, colour 10.2 9.6 9.7
+meadow     smoke  zoom near 17.7 22.6 21.8 dB, colour 12.6 5.6 7.6 | middle 17.0 22.5 21.5 dB, colour 13.0 6.0 10.2
+dryfield   light  wide near 18.7 21.2 21.7 dB, colour 8.0 5.1 5.4 | middle 15.1 17.4 18.2 dB, colour 10.3 8.8 5.7
+dryfield   light  zoom near 17.6 21.3 22.1 dB, colour 7.1 5.4 8.2
+dryfield   heavy  wide near 14.5 21.2 21.4 dB, colour 12.9 9.8 12.6 | middle 14.9 20.5 21.1 dB, colour 11.6 7.5 7.2 | far 13.3 15.5 16.4 dB, colour 10.5 10.3 7.5
+dryfield   heavy  zoom near 12.4 20.0 20.3 dB, colour 11.6 12.1 13.0 | middle 12.5 19.7 19.8 dB, colour 11.2 10.1 9.4
+dryfield   dim    wide near 18.9 24.3 24.3 dB, colour 7.6 7.5 8.5 | middle 17.0 19.1 19.5 dB, colour 7.8 5.6 6.9 | far 15.2 15.0 15.0 dB, colour 8.9 5.9 8.0
+dryfield   dim    zoom near 16.5 22.5 21.8 dB, colour 7.8 5.7 11.0 | middle 15.0 19.1 18.9 dB, colour 6.3 5.4 9.7
+dryfield   smoke  wide near 18.1 21.0 21.6 dB, colour 5.4 12.0 6.5 | middle 16.0 18.5 19.0 dB, colour 5.7 14.6 5.0 | far 13.9 13.8 14.2 dB, colour 7.6 19.4 6.0
+dryfield   smoke  zoom near 15.5 20.1 20.4 dB, colour 7.2 9.3 7.1 | middle 13.4 18.3 18.6 dB, colour 7.4 9.8 6.1
+lawn       light  wide near 17.3 26.2 24.0 dB, colour 13.9 3.9 4.0 | middle 13.5 18.8 16.0 dB, colour 12.2 6.1 11.0
+lawn       light  zoom near 19.3 22.8 27.6 dB, colour 16.2 13.4 6.5
+lawn       heavy  wide near 16.4 24.0 25.2 dB, colour 25.4 8.9 8.1 | middle 13.4 20.0 18.4 dB, colour 20.2 7.3 7.5 | far 10.8 13.6 13.1 dB, colour 16.2 15.1 15.9
+lawn       heavy  zoom near 15.6 21.2 24.9 dB, colour 28.0 20.7 12.2 | middle 15.1 21.6 23.6 dB, colour 24.3 16.6 9.7
+lawn       dim    wide near 18.3 26.7 28.6 dB, colour 21.3 3.5 2.8 | middle 14.2 19.7 18.5 dB, colour 10.8 6.8 7.3 | far 12.2 12.5 11.8 dB, colour 16.0 14.7 17.7
+lawn       dim    zoom near 18.4 21.6 27.5 dB, colour 22.1 14.8 7.8 | middle 17.1 23.3 25.3 dB, colour 9.7 13.8 5.4
+lawn       smoke  wide near 17.5 19.3 20.6 dB, colour 12.9 11.9 9.0 | middle 13.5 14.2 14.5 dB, colour 13.5 15.5 13.5 | far 11.3 11.8 11.9 dB, colour 22.4 25.4 24.5
+lawn       smoke  zoom near 18.5 24.9 27.5 dB, colour 15.0 6.8 5.6 | middle 14.8 22.0 23.5 dB, colour 10.2 9.4 8.4

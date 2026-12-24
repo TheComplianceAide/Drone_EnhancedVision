@@ -1,5 +1,7 @@
 # Experiment receipt: Clear Air on dark clips it had not been scored on
 
+> Pointer, added later the same day: the experiment proposed at the end was run and led to a repair. See [the colour of the air](../clear_air_colour_of_the_air_20261224_9bb42c6/README.md). Nothing below was changed.
+
 Status: `FAIL`. The smoke repair does not hold on all of these clips. The repair stays in the code because colour got better on average; that is a judgement, not a passed gate.
 
 Date/time and timezone: 24 December 2026, 11:30 to 11:46 UTC
