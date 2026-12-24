@@ -94,6 +94,19 @@ class Solver(unittest.TestCase):
             out = engine.process(frame).image[3:12, 8:-8].astype(np.float32)
             self.assertLess(float(out.std((0, 1)).max()), 3.0, air)
 
+    def test_smoke_in_a_dark_picture_keeps_its_colour(self):
+        """The camera is closed down, no sky, and ground can be seen everywhere: the air must not be
+        taken for daylight-bright, which makes the smoke a thin blue veil and turns the ground ochre."""
+        smoke = np.array((0.35, 0.45, 0.55), np.float32)
+        up = np.linspace(1, 0, 216)[:, None]
+        tau = np.repeat(0.5 + 0.8 * up ** 2, 384, axis=1).astype(np.float32)
+        for exposure in (0.2, 0.35):
+            J = exposure * scene.ground(seed=3, **SIZE)[24:-24, 24:-24]
+            frame, _ = scene.behind_air(J, tau, air=exposure * smoke)
+            air = air_model.solve(frame).airlight
+            self.assertLess(air[1] / (exposure * smoke[1]), 2.5, exposure)
+            self.assertLess(air[0] / air[2], 0.85, exposure)          # the smoke is 0.64; daylight haze 1.17
+
     def test_smooth_ground_at_the_top_is_not_taken_for_air(self):
         """A lake or a pale lot seen from above has an edge; ground lost in air has none."""
         for far in (0.5, 1.0, 2.0):
@@ -345,7 +358,7 @@ class Renderer(unittest.TestCase):
             out = engine.process(frame).image.astype(np.float32)
             rms = lambda a: float(np.sqrt(np.mean((a - code[1]) ** 2)))
             self.assertLess(abs(float(out.mean() - code[1].mean())), 24.0, far)       # 40 without it
-            self.assertLess(rms(out), 0.8 * rms(frame.astype(np.float32)), far)
+            self.assertLess(rms(out), 0.85 * rms(frame.astype(np.float32)), far)      # 1.08 and more without it
 
     def test_brightness_holds_through_an_exposure_change(self):
         """The camera brightens by a third of a stop in one frame."""

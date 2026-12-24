@@ -49,6 +49,7 @@ MAX_VEIL = 0.94
 LOST_VEIL = 0.70             # most that is taken out where nothing but air is left
 AIR_COLOUR = np.log([1.08, 1.0, 0.92])      # usual colour of daylight haze, B G R
 AIR_PRIOR = (0.55, 0.5)       # airlight in a daylight exposure: linear level, spread in stops
+GROUND_SHARE = (0.28, 0.8)     # light of the ground itself as a share of the airlight, spread in stops
 BANK_SLOPE = 1.2             # steepest change of a local bank against the ramp, per picture width
 EDGE_GAIN = 0.65             # share of a step in the dark level the veil may follow at once
 RAMP_ROOM = 1.5              # how much thicker than the ground ramp a local bank may be
@@ -493,7 +494,7 @@ def _windows(cells, on_ground):
     return low[use].astype(np.float64), np.sqrt(power[use]).astype(np.float64)
 
 
-def vanishing_airlight(low, contrast, usual=None):
+def vanishing_airlight(low, contrast, usual=None, light=None):
     """Brightness of the airlight when no sky is in view, green channel.
 
     Air takes contrast away in exact proportion to the light it adds: a window
@@ -502,8 +503,16 @@ def vanishing_airlight(low, contrast, usual=None):
     distance, so over the picture contrast runs down as a straight line in
     ``V`` and *reaches zero at the airlight*.  ``A`` is the value that leaves
     contrast / (A - V) without any trend in ``V`` (rank correlation, so a
-    bright roof or a lake does not steer it), combined with what a daylight
-    exposure makes likely and with the bound ``A >= V``.
+    bright roof or a lake does not steer it), combined with what is likely and
+    with the bound ``A >= V``.
+
+    What is likely must not depend on the camera's exposure.  A scene of mean
+    brightness ``light`` behind a typical veil ``V`` has ground that is itself
+    ``(light - V) / (A - V)`` as bright as the air, and in that ratio the
+    exposure cancels.  Where the sky gave ``A`` in real flights it was 0.18 to
+    0.26.  A fixed brightness for daylight air instead puts it several times
+    too high in a dark picture; a real veil then passes for a thin one and is
+    given the wrong colour.
 
     ``usual`` is the airlight this flight has shown so far; it takes the place
     of the general expectation.
@@ -514,7 +523,13 @@ def vanishing_airlight(low, contrast, usual=None):
     explains the run of contrast, near 0 when none does.
     """
     grid = np.geomspace(0.05, 1.1, 90)
-    score = -0.5 * (np.log2(grid / (AIR_PRIOR[0] if usual is None else usual)) / AIR_PRIOR[1]) ** 2
+    if usual is None and light is not None and len(low) >= 40:
+        level = float(np.median(low[:, 1]))
+        share = max(light - level, 0.1 * light) / np.maximum(grid - level, 0.02 * grid)
+        score = -0.5 * (np.log2(share / GROUND_SHARE[0]) / GROUND_SHARE[1]) ** 2
+        score -= 0.5 * (np.log2(grid / AIR_PRIOR[0]) / (2.0 * AIR_PRIOR[1])) ** 2
+    else:
+        score = -0.5 * (np.log2(grid / (AIR_PRIOR[0] if usual is None else usual)) / AIR_PRIOR[1]) ** 2
     if len(low) < 40:
         return float(grid[score.argmax()]), None, 0.0
     v, c = low[:, 1], contrast
@@ -617,7 +632,7 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
         # No sky, or no certain one.  The thickest veil in view gives the
         # colour; its depth, and so how much colour the air itself adds,
         # follows from the airlight's brightness.
-        green, veil, trusted = vanishing_airlight(low, contrast, usual)
+        green, veil, trusted = vanishing_airlight(low, contrast, usual, float(mean[..., 1][on_ground].mean()))
         if veil is None:
             veil = np.maximum(np.median(wide[pick], axis=0), 1e-3)
         depth = -math.log(max(1.0 - veil[1] / green, 0.02))
