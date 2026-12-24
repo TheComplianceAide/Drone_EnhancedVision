@@ -139,8 +139,6 @@ class ClearAir:
         # it is.  The ground alone counts, since the sky keeps its light.
         same = math.log2(max(float(y0[ground].mean()), 2e-3) / max(float(y[ground].mean()), 2e-3))
         target = min(max(target, mid + GIVE_BACK * held), mid + max(same, 0.0))
-        if air.held is not None:
-            target = mid + air.held
         lift = float(np.clip(target - mid, 0.0, 2.2)) * brighten
         room = math.log2(0.90) - (mid + lift)
         slope = float(np.clip(min(room / max(top - mid, 0.5), 3.6 / max(mid - lo, 0.5)), 0.55, 1.0))
@@ -157,6 +155,10 @@ class ClearAir:
                 # Lift the shadows only as far as leaves the ground its shape.
                 lift = max(min(lift, (1.0 - LEAST_SLOPE) * (meet - mid) + sky_gain), 0.0)
                 slope = float(np.clip((meet + sky_gain - mid - lift) / (meet - mid), LEAST_SLOPE, 1.0))
+        if air.held is not None:
+            # The light the camera held back is known: give back just that and
+            # leave the range alone.  The shoulder at the end keeps the lights.
+            lift, slope = float(np.clip(air.held, 0.0, 2.2)) * brighten, 1.0
         # Less clearing also means less exposure change, down to none at all.
         share = strength
         return Tone(float(mid), float(mid + share * lift), 1.0 + share * (slope - 1.0), share * sky_gain), mid, ground
