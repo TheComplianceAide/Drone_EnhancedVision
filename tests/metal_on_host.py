@@ -44,8 +44,7 @@ inline float min(float a, float b) { return std::min(a, b); }
 inline uint min(uint a, uint b) { return std::min(a, b); }
 inline float clamp(float v, float a, float b) { return std::min(std::max(v, a), b); }
 inline int clamp(int v, int a, int b) { return std::min(std::max(v, a), b); }
-using std::floor; using std::pow; using std::exp; using std::exp2; using std::tanh;
-inline float abs(float v) { return std::fabs(v); }
+using std::floor; using std::pow; using std::exp; using std::exp2; using std::tanh; using std::abs;
 """
 
 
