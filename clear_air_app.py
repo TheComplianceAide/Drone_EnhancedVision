@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import cv2
@@ -54,6 +54,8 @@ class Shown:
     result: object
     pts: float
     at: float
+    frozen: bool = False        # the feed repeats its last picture
+    failed: str = ''            # why this picture could not be cleared
 
 
 class Session:
@@ -84,7 +86,10 @@ class Session:
         self.slow_since = None
         self.times = deque(maxlen=600)
         self.finished = deque(maxlen=60)
+        self.failures, self.last_failure = 0, ''
         self.message, self.message_until = '', 0.0
+        if self.engine.warning:
+            self.notice(self.engine.warning, 15)
 
     def notice(self, value, seconds=2.5):
         self.message, self.message_until = value, time.monotonic() + seconds
@@ -109,7 +114,17 @@ class Session:
     def process(self, frame, pts):
         self._hand_over()
         t0 = time.perf_counter()
-        result = self.engine.process(frame, pts)
+        at, failed = None, ''
+        try:
+            result = self.engine.process(frame, pts)
+            if self.engine.repeated and self.shown is not None:
+                at = self.shown.at                      # nothing new was seen
+        except Exception as exc:
+            if self.shown is None:
+                raise                                   # it never worked: stop visibly
+            # In flight an untouched picture is worth more than a closed window.
+            failed = self._cannot_clear(exc)
+            result = replace(self.shown.result, image=frame.copy(), gain=1.0, stacked=1.0, settings={'failed': failed})
         self.times.append(1000.0 * (time.perf_counter() - t0))
         self.finished.append(time.monotonic())
         if self.first_pts is None:
@@ -118,9 +133,18 @@ class Session:
             step = self.wipe_rate * max(0.0, pts - self.pts)
             gap = self.wipe_goal - self.wipe
             self.wipe += float(np.clip(gap, -step, step))
-        self.shown = Shown(frame, result, pts, time.monotonic())
+        self.shown = Shown(frame, result, pts, at or time.monotonic(), at is not None, failed)
         self.frames += 1
         self._govern()
+
+    def _cannot_clear(self, exc):
+        """Say it on the window, on the console and in the receipt; start afresh."""
+        reason = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+        if self.failures == 0 or reason != self.last_failure:
+            print('Clear Air: a picture could not be cleared: %s' % reason, file=sys.stderr, flush=True)
+        self.failures, self.last_failure = self.failures + 1, reason
+        self.engine.reset()
+        return reason
 
     def _govern(self):
         """Keep it live: if pictures take too long, work on a smaller one.
@@ -195,7 +219,8 @@ def feed_state(s, source):
     if status and status.lower() not in ('live', 'ok', 'connected'):
         return '%s, PICTURE %.0f s OLD' % (status.upper(), age), RED, True
     if age > STALE:
-        return 'NO NEW PICTURE FOR %.1f s' % age, RED, age > 1.5
+        frozen = s.shown is not None and s.shown.frozen
+        return ('PICTURE FROZEN FOR %.1f s' if frozen else 'NO NEW PICTURE FOR %.1f s') % age, RED, age > 1.5
     return 'LIVE', ACCENT, False
 
 
@@ -266,7 +291,10 @@ class View:
             view = canvas[ry:ry + rh, rx:rx + rw]
             view[:] = view // 2
         after = chip(canvas, state, rx + 14 * u, ry + 12 * u, 16 * u, colour)
-        after = chip(canvas, haze_word(shown.result.air.ground_tau[1]), after, ry + 12 * u, 16 * u)
+        if shown.failed:
+            after = chip(canvas, 'CLEARING FAILED, PICTURE UNTOUCHED', after, ry + 12 * u, 16 * u, RED)
+        else:
+            after = chip(canvas, haze_word(shown.result.air.ground_tau[1]), after, ry + 12 * u, 16 * u)
         if s.zoom > 1:
             chip(canvas, '%.3gx zoom' % s.zoom, after, ry + 12 * u, 16 * u)
 
@@ -319,6 +347,8 @@ class View:
                      'Frames agreeing: %.0f' % shown.result.stacked]
             if s.engine.warning:
                 lines.append(s.engine.warning[:52])
+            if s.failures:
+                lines.append(('%d not cleared: %s' % (s.failures, s.last_failure))[:52])
         lines += ['', 'Space  untouched        C  compare', 'Up/Down  clearing       + / -  zoom',
                   'S  save     R  start over     M  more', 'P  pause     Q  quit', 'Click the picture to zoom in there.']
         row += int(6 * u)
@@ -478,6 +508,7 @@ def summarise(session, source, started, extra):
            'replay_frames_skipped': getattr(source, 'dropped', 0),
            'capture_stats': dict(getattr(getattr(source, 'inner', None), 'stats', {}) or {}),
            'processed_size': None if session.result is None else session.result.settings.get('size'),
+           'pictures_not_cleared': session.failures, 'last_failure': session.last_failure,
            'gpu_path': session.engine.ops.name, 'gpu_warning': session.engine.warning,
            'saved': session.saver.saved, 'save_error': session.saver.error}
     if session.result is not None:
@@ -644,7 +675,7 @@ def main(argv=None):
     if args.headless and is_stream(args.source) and not (args.max_frames or args.seconds):
         raise SystemExit('--headless on a live stream needs --max-frames or --seconds')
     try:
-        run(args)
+        receipt = run(args)
     except G.BackendError as exc:
         raise SystemExit('Clear Air cannot start: %s' % exc)
-    return 0
+    return 1 if receipt['pictures_not_cleared'] else 0

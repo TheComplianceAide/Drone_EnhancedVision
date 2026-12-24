@@ -34,6 +34,7 @@ from clear_air_ops import BACK, BACK_HALF, POSE, POSE_HALF, SAME, box, up
 from fable_view_registration import corner_shift
 
 IDENTITY = np.eye(3)
+FOOT = 255.0 * 0.099                    # offset of the video transfer curve, code units
 
 
 # Four ways a place can differ from the memory: brightness over six pixels,
@@ -80,9 +81,12 @@ class SceneMemory:
             return 'carry', pose
         return ('move', self.pose) if shift > 0.02 else ('still', IDENTITY)
 
-    def update(self, y, c, step):
+    def update(self, y, c, step, exposure=1.0):
         """Steadied brightness and colour, and the number of agreeing looks at
-        half size."""
+        half size.  ``exposure`` is how much brighter the same ground is in
+        this frame than in the last one, in linear light: a slow change of the
+        camera's exposure hides below the coding noise, frame by frame, and the
+        remembered picture would trail behind it."""
         ops, (h, w) = self.ops, y.shape[-2:]
         if step == 'start':
             self.y, self.c = y, c
@@ -90,6 +94,11 @@ class SceneMemory:
             if self.noise is None or self.noise.shape[-2:] != (h // 32, w // 32):
                 self.noise = self.first.expand(1, 4, h // 32, w // 32).clone()
             return y, c, self.count
+        if exposure != 1.0:
+            # A factor in linear light is a factor on the transfer curve, about its foot.
+            scale = float(exposure) ** 0.45
+            self.y = (self.y + FOOT) * scale - FOOT
+            self.c = self.c * scale
         if step == 'carry':
             # Move the memory over to the current view, once, and go on as if still.
             seen = ops.inside(BACK_HALF, h // 2, w // 2)

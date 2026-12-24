@@ -623,4 +623,6 @@ def best_ops(device):
     except (RuntimeError, AttributeError, TypeError, SyntaxError, ValueError) as exc:
         note = 'Metal shaders not used (%s): running the slower path' % str(exc).strip().splitlines()[0]
         print('Clear Air: ' + note, flush=True)
-        return TorchOps(device), note
+        slower = TorchOps(device)
+        verify(slower)                          # what both paths share must be right too, or the app stops
+        return slower, note

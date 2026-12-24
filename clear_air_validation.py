@@ -33,7 +33,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from clear_air_atmosphere import WAVELENGTH_BGR, axes, decode_transfer, find_sky
+from clear_air_atmosphere import WAVELENGTH_BGR, axes, decode_transfer, find_sky, outline
 
 ROOT = Path(__file__).resolve().parent
 LINK = ['-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'main', '-bf', '0',
@@ -137,12 +137,28 @@ def hill_range(h, w, seed):
 
 
 def sky_of(frame):
-    """Sky of a clear frame, full size, 0..1."""
+    """Sky of a clear frame, full size, 0..1.
+
+    The app's own skyline is only the first guess.  The clear picture shows the
+    sky much better than any hazy one, so its colours decide the outline (graph
+    cut), and the app is not scored against its own idea of the sky.
+    """
     h, w = frame.shape[:2]
-    mask, trust = find_sky(cv2.resize(frame, (480, round(480 * h / w)), interpolation=cv2.INTER_AREA), 0.5)
+    small = cv2.resize(frame, (480, round(480 * h / w)), interpolation=cv2.INTER_AREA)
+    guess, trust = find_sky(small, 0.5)
     if trust < 0.35:
         return np.zeros((h, w), np.float32)
-    return cv2.resize(mask, (w, h), interpolation=cv2.INTER_LINEAR)
+    guess = outline(small, guess, 0.5) > 0.5
+    lowest = np.nonzero(guess.any(1))[0].max()
+    mask = np.where(guess, cv2.GC_PR_FGD, cv2.GC_PR_BGD).astype(np.uint8)
+    mask[cv2.erode(guess.astype(np.uint8), np.ones((21, 21), np.uint8), borderValue=1) > 0] = cv2.GC_FGD
+    mask[min(lowest + len(small) // 5, len(small) - 1):] = cv2.GC_BGD
+    cv2.setRNGSeed(1)
+    cv2.grabCut(small, mask, None, np.zeros((1, 65)), np.zeros((1, 65)), 3, cv2.GC_INIT_WITH_MASK)
+    sky = ((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD)).astype(np.uint8)
+    count, label = cv2.connectedComponents(sky)             # sky reaches the top of the picture
+    sky = np.isin(label, np.setdiff1d(np.unique(label[0]), 0)).astype(np.float32)
+    return np.clip(cv2.resize(sky, (w, h), interpolation=cv2.INTER_CUBIC), 0.0, 1.0)
 
 
 SKY_DEPTH = 2.2         # the sky sits behind all of the air
@@ -341,8 +357,8 @@ def run_case(job):
     truth = read_clip(clip, start, count)
     seed = 7 + sum(map(ord, air))
     hazy, light, skies, A, alpha = put_behind_air(truth, air, seed)
-    name = f'{Path(clip).stem}_{air}' + ('' if view == 'wide' else '_' + view)
-    decoded, command = through_link(hazy, work / f'{name}.mp4')
+    case = f'{Path(clip).stem}_{air}' + ('' if view == 'wide' else '_' + view)
+    decoded, command = through_link(hazy, work / f'{case}.mp4')
     n = min(len(decoded), len(truth))
     if view == 'zoom':
         # The middle of the frame below its centre line: no sky, little depth.
@@ -393,7 +409,7 @@ def run_case(job):
             while len(cells) % 2:
                 cells.append(np.zeros_like(cells[0]))
             sheet = np.vstack([np.hstack(cells[j:j + 2]) for j in range(0, len(cells), 2)])
-    cv2.imwrite(str(work / f'{name}.jpg'), sheet, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    cv2.imwrite(str(work / f'{case}.jpg'), sheet, [cv2.IMWRITE_JPEG_QUALITY, 90])
     spread = lambda v: {'median': round(float(np.median(v)), 1), 'p90': round(float(np.percentile(v, 90)), 1),
                         'max': round(float(np.max(v)), 1)} if v else None
     return {'clip': Path(clip).name, 'clip_sha256': sha256(clip), 'start_seconds': start, 'frames': n, 'air': air, 'view': view,

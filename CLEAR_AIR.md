@@ -24,7 +24,11 @@ Nothing. It measures the air by itself and keeps measuring as you fly, zoom and 
 | Save | S | The untouched frame, the clear frame, the air map and a receipt. |
 | More | M | Steady picture, sharpness, air map (A), speed, picture size and measurements, pause (P), start over (R), quit (Q). |
 
-The top left corner always says what you are looking at: **LIVE**, **REPLAY**, or, in red, how old the picture is when the feed stops. A picture older than 1.5 seconds is dimmed.
+The top left corner always says what you are looking at: **LIVE**, **REPLAY**, or, in red, what is wrong:
+
+- how old the picture is when the feed stops (older than 1.5 seconds it is also dimmed),
+- **PICTURE FROZEN** when the link keeps sending the same picture,
+- **CLEARING FAILED, PICTURE UNTOUCHED** when Clear Air could not work on a frame. You then see the decoded picture, never an old or half-finished one, and the receipt counts it.
 
 If the computer cannot keep up, Clear Air works on a smaller picture (1600, 1280, then 960 wide), says so, and stays live. **More** shows the size in use.
 
@@ -32,21 +36,27 @@ If the computer cannot keep up, Clear Air works on a smaller picture (1600, 1280
 
 Haze does two things to a picture: it adds its own light in front of the ground, and it dims the ground behind it. Both grow with distance and both follow one law (Koschmieder's), so if you know the colour of the air and how much of it is in front of each point, you can undo it exactly. The work is in finding those two things from the picture alone.
 
-**How bright is the air?** With sky in view, the sky just above the skyline is the answer. Without sky, which is most zoomed views, Clear Air uses a fact about contrast. Air removes contrast in exact proportion to the light it adds. Ground seen from the air carries about the same contrast at every size, so at every distance. Plot contrast against added light over the whole picture and the points run down a straight line that hits zero contrast exactly at the brightness of the air.
+**How bright is the air?** With sky in view, the sky just above the skyline is the answer. A skyline has to be a real step: ground that only fades into thick haze is not taken for sky, and a sliver of sky over a near roof does not set the colour. Without sky, which is most zoomed views, Clear Air uses a fact about contrast. Air removes contrast in exact proportion to the light it adds. Ground seen from the air carries about the same contrast at every size, so at every distance. Plot contrast against added light over the whole picture and the points run down a straight line that hits zero contrast exactly at the brightness of the air.
 
-**How much air is in front of each point?** Every patch of ground has something nearly black in it, and what that black thing shows is the air alone. The distance to flat ground, seen by any camera at any tilt, makes a straight ramp in one over the haze. The two together give the haze at every point: a surface that fits under the dark level everywhere, bends only so fast, and cannot run far ahead of the ramp.
+**How much air is in front of each point?** Every patch of ground has something nearly black in it, and what that black thing shows is the air alone. The distance to flat ground, seen by any camera at any tilt, makes a straight ramp in one over the haze. The two together give the haze at every point: a surface that fits under the dark level everywhere, bends only so fast, and cannot run far ahead of the ramp. The ramp may never get thicker towards the camera, which is what keeps open water from turning brown.
+
+**Trees, masts and towers against the sky.** They are not on the ground ramp, and the sky behind them needs no clearing. Clear Air cuts them out by their outline (a step, where a cloud is soft), and each upright thing gets one veil from its own darkest parts.
 
 **What may be amplified?** Undoing haze multiplies contrast, and would multiply the damage from the video link too. Measured on drone footage sent through H.264 at the link's rate, the share of a detail that is real depends almost only on how strong that detail is in the decoded picture. That gives one curve per detail size. Proven detail gets the full correction; unproven detail is left exactly as strong as it arrived.
 
 **Sharpness.** Aerial scenes carry about equal contrast from one size to the next. Lens, zoom, air and codec break that at the fine end. The shortfall is measured on the picture itself and only that much is restored, with a limit on how far an edge may overshoot.
 
-**Steadiness.** In a hover, frames of the same ground are merged where they agree, so the clear picture does not shimmer. Anything that moves or changes restarts from the current frame. What counts as a change is measured against the coding noise of each part of the picture. When the camera pans, zooms or changes its exposure, everything Clear Air remembers is moved and scaled along, so the picture does not pulse. One damaged video frame is shown as it comes and is not believed.
+**Steadiness.** In a hover, frames of the same ground are merged where they agree, so the clear picture does not shimmer. Anything that moves or changes restarts from the current frame. What counts as a change is measured against the coding noise of each part of the picture. When the camera pans, zooms or changes its exposure, everything Clear Air remembers is moved and scaled along, so the picture does not pulse. Exposure brightens dark and bright ground alike, less air does not; that is how the two are told apart. One damaged video frame is shown as it comes and is not believed.
 
 ## What it will not do
 
 - It cannot show what the air has hidden completely. Where less than about a tenth of the light gets through, the ground stays hazy.
 - It adds no optical resolution and generates nothing. Every pixel comes from decoded pixels by a measured gain.
 - Drifting fog banks are thinned, not removed.
+- Smoke and very dim haze are cleared less than ordinary haze, and shaded ground can turn olive in smoke.
+- Deep shade in the distance can lean teal, and far shade can lean violet.
+- In a very fast pan or zoom-out the picture can be a little too bright for a few frames while the air is measured again.
+- On a wide view of open water the haze is somewhat over-estimated, so the water comes out darker than it was.
 - Strong clearing also enlarges compression blocks that survive the evidence test. In thick haze at high zoom the picture can look painted.
 - In a hover, a moving object no stronger than the coding noise (about 4 levels out of 255 over 4 pixels) can be averaged down. Switch **Steady picture** off when looking for one.
 - A dark boat on open grey water can leave a soft false gradient around it.

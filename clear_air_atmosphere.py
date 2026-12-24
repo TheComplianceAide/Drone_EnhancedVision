@@ -42,6 +42,8 @@ import numpy as np
 WAVELENGTH_BGR = np.array([465.0, 540.0, 610.0])
 ALPHA_PRIOR = 1.3            # continental aerosol
 WORK_WIDTH = 480             # the solver sees a copy this wide
+STAND_DARK = 0.35            # least darkness of a thing standing against the sky, share of the ground's
+STAND_CRISP = 0.42           # step at most of the outline of a thing standing against the sky, share of its depth
 CELL = 2                     # dark-level cell, in work pixels
 MAX_VEIL = 0.94
 AIR_COLOUR = np.log([1.08, 1.0, 0.92])      # usual colour of daylight haze, B G R
@@ -79,6 +81,7 @@ class AirEstimate:
     valid: bool = True
     notes: list = field(default_factory=list)
     before: tuple | None = None          # last airlight, gamma and veil, moved to this frame; exposure change
+    change: float = 1.0                  # how much brighter the same ground is than one frame ago
 
 
 def _erode(a, r):
@@ -124,6 +127,85 @@ def envelope(level, edge, slope_x, slope_y, edge_gain):
             v[ya, xa] = low_a
             v[yb, xb] = np.minimum(v[yb, xb], low_b)
     return v
+
+
+def outline(small, sky, noise=0.7):
+    """The sky cut out exactly around trees, masts and towers that stand on the
+    ground and reach into it.  ``sky`` is the mask above the skyline.
+
+    They are darker than the sky around them, their outline is a step, and they
+    touch the ground.  A dark cloud has a soft outline, and a gap of blue
+    between clouds is far bluer than the air.  A skyline that climbs over a
+    mast like a tent leaves sky beside it on the ground side; what is as bright
+    as the sky there, touches it and lies above the horizon is given back.
+    """
+    H, W = sky.shape
+    found = np.zeros((H, W), bool)
+    rows = np.nonzero(sky.max(1) > 0.5)[0]
+    if not len(rows):
+        return sky
+    end = min(int(rows[-1]) + 10, H)
+    small, inside = small[:end], sky[:end] > 0.5
+    luma = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), (3, 3), 0.6)
+    wide = np.ones((max(9, H // 3) | 1, max(9, W // 5) | 1), np.uint8)
+    # The sky as it would look with nothing in front of it.
+    behind = cv2.dilate(np.where(inside, luma, 0).astype(np.uint8), wide, borderValue=0)
+    behind = cv2.erode(np.where(inside, behind, 255).astype(np.uint8), wide, borderValue=255).astype(np.float32)
+    behind = cv2.blur(behind, (W // 12, H // 12), borderType=cv2.BORDER_REPLICATE)
+    depth = np.where(inside, np.maximum(behind - luma, 0.0), 0.0).astype(np.float32)
+    foot = (cv2.dilate((~inside).astype(np.uint8), np.ones((5, 1), np.uint8)) > 0) & inside
+    relative = np.where(depth > 4.0 * noise, depth / np.maximum(behind, 1.0), 0.0).astype(np.float32)
+    # The ground right under the sky tells how much darker than the sky things
+    # are out there.  On a clear day that is a lot, and cloud is far from it.
+    below = _erode((~inside).astype(np.uint8), 1) > 0
+    under = below & (cv2.dilate(foot.astype(np.uint8), np.ones((13, 1), np.uint8)) > 0)
+    ground = 1.0 - float(np.median(luma[under])) / max(float(np.median(behind[foot])), 1.0) if under.any() else 0.0
+    levels = [v for v in (0.50, 0.33, 0.22, 0.15, 0.10, 0.067, 0.045, 0.030)
+              if v >= STAND_DARK * ground and (relative[foot] > v).any()]
+    near = np.ones((3, 3), np.uint8)
+    step = (cv2.dilate(luma, near) - cv2.erode(luma, near)).ravel()
+    blue = (_LUT[small[..., 0]] / np.maximum(_LUT[small[..., 2]], 1e-3)).astype(np.float32)
+    bluest = 1.7 * float(np.median(blue[inside]))
+    blue, depth, on_foot = blue.ravel(), depth.ravel(), np.flatnonzero(foot)
+    foot = foot.ravel()
+    # From the darkest regions to the faintest.  A region grows into its
+    # fainter surroundings only where the new outline is a step as well, so a
+    # tree does not run out into the cloud behind it.
+    for share in levels:
+        dark = (relative > share).astype(np.uint8)
+        count, label = cv2.connectedComponents(dark, connectivity=8)
+        label = label.ravel()
+        grounded = np.zeros(count, bool)
+        grounded[label[on_foot]] = True
+        grounded[0] = False
+        at = np.flatnonzero(grounded[label])
+        name = label[at]
+        area = np.maximum(np.bincount(name, minlength=count), 1)
+        mean_depth = np.maximum(np.bincount(name, depth[at], count) / area, 1.0)
+        rim = (cv2.erode(dark, near, borderValue=1).ravel()[at] == 0) & ~foot[at]
+        known = cv2.dilate(found[:end].astype(np.uint8), np.ones((5, 5), np.uint8)).ravel()[at] > 0
+        fresh = rim & ~known
+        fresh_length = np.bincount(name[fresh], minlength=count)
+        sharp = step[at[fresh]] > STAND_CRISP * mean_depth[name[fresh]]
+        crisp = np.bincount(name[fresh], sharp, count) / np.maximum(fresh_length, 1)
+        settled = fresh_length < 0.1 * np.bincount(name[rim], minlength=count)
+        keep = grounded & (area >= 6) & (settled | (crisp > 0.5)) \
+            & (np.bincount(name, blue[at], count) < bluest * area)
+        found[:end].ravel()[at[keep[name]]] = True
+    lowest = end - np.argmax(inside[::-1], axis=0)
+    line = int(np.quantile(lowest[inside.any(0)], 0.6))
+    beside = ~inside & (np.abs(behind - luma) < np.maximum(0.02 * behind, 4.0 * noise))
+    beside[line:] = False
+    out = inside & ~found[:end]
+    if beside.any():
+        count, label = cv2.connectedComponents((out | beside).astype(np.uint8), connectivity=4)
+        joined = np.zeros(count, bool)
+        joined[label[out]] = True
+        joined[0] = False
+        out |= beside & joined[label]
+    result = np.zeros_like(sky)
+    result[:end] = out
+    return result
 
 
 def find_sky(small, noise=0.7):
@@ -183,38 +265,65 @@ def find_sky(small, noise=0.7):
             path[x - 1] = path[x] + back[path[x], x]
         return path, float(total[:, -1].min())
 
-    path, best = seam(cost)
-    # Second pass with the horizon known: nothing below it can be sky.
-    limit = int(np.percentile(path, 35)) + max(2, h // 25)
-    if path.max() > limit:
-        cost = cost.copy()
-        cost[min(limit, h):] += 10.0
-        path, best = seam(cost)
-    gain = float((cost[0].sum() - best) / w)
-    cut = cv2.resize(path[None].astype(np.float32), (W, 1), interpolation=cv2.INTER_LINEAR)[0] * s
-    mask = (np.arange(H, dtype=np.float32)[:, None] < cut[None]).astype(np.float32)
-    fraction = float(mask.mean())
-    if fraction < 0.03 or gain <= 0.0:
-        return np.zeros_like(mask), 0.0
-    if fraction > 0.97:
-        return mask, 0.0
-    # The air is never brighter than the sky at the horizon, so a true sky is
-    # brighter than most of the ground.  Limits below come from 28 views with
-    # sky and 6 overhead views that fooled the cut: brightness 16 or more
-    # against 4 or less, texture ratio 0.24 or less against 0.70 or more.
-    bright = float(np.median(luma[mask > 0]) - np.percentile(luma[mask == 0], 70))
-    inside = (path > band) & (path < h - band)
-    here = drop[np.clip(path, 0, h), np.arange(w)]
-    agree = float(np.mean(here[inside] > 0.01)) if np.any(inside) else 0.0
-    # A skyline is a step.  Ground that fades into thick haze has none: there the
-    # best cut gained 0.022 at most, on true skies 0.057 or more.
-    # And smoother than the ground: planks and lawns seen from above are not sky.
-    over = np.arange(h)[:, None] < path[None]
-    ratio = float(np.median(side[over]) / max(float(np.median(side[~over])), 0.3 * noise)) if over.any() else 1.0
-    confidence = float(np.clip((agree - 0.4) / 0.3, 0.0, 1.0) * np.clip((bright - 8.0) / 12.0, 0.0, 1.0)
-                       * np.clip((0.55 - ratio) / 0.2, 0.0, 1.0)
-                       * np.clip((gain - 0.022) / 0.020, 0.0, 1.0))
-    return mask, confidence
+    def judge(path, best):
+        gain = float((cost[0].sum() - best) / w)
+        cut = cv2.resize(path[None].astype(np.float32), (W, 1), interpolation=cv2.INTER_LINEAR)[0] * s
+        mask = (np.arange(H, dtype=np.float32)[:, None] < cut[None]).astype(np.float32)
+        fraction = float(mask.mean())
+        if fraction < 0.03 or gain <= 0.0:
+            return np.zeros_like(mask), 0.0
+        if fraction > 0.97:
+            return mask, 0.0
+        # The air is never brighter than the sky at the horizon, so a true sky is
+        # brighter than most of the ground.  Limits below come from 28 views with
+        # sky and 6 overhead views that fooled the cut: brightness 16 or more
+        # against 4 or less, texture ratio 0.24 or less against 0.70 or more.
+        bright = float(np.median(luma[mask > 0]) - np.percentile(luma[mask == 0], 70))
+        inside = (path > band) & (path < h - band)
+        here = drop[np.clip(path, 0, h), np.arange(w)]
+        agree = float(np.mean(here[inside] > 0.01)) if np.any(inside) else 0.0
+        # A skyline is a step.  Ground that fades into thick haze has none: there the
+        # best cut gained 0.022 at most, on true skies 0.057 or more.
+        # And smoother than the ground: planks and lawns seen from above are not sky.
+        over = np.arange(h)[:, None] < path[None]
+        ratio = float(np.median(side[over]) / max(float(np.median(side[~over])), 0.3 * noise)) if over.any() else 1.0
+        # Ground that fades into thick haze gets darker all the way down, and the cut
+        # falls somewhere on that slope.  A skyline is where the darkness begins: the
+        # fall inside a true sky was at most 1.0 times the step at its foot, on
+        # fading ground 1.3 or more.
+        deep = path > 2 * band
+        fading = 1.0
+        if deep.any():
+            x, cut_at = np.nonzero(deep)[0], path[deep]
+            upper = integral[np.maximum(cut_at // 3, 1), x] / np.maximum(cut_at // 3, 1)
+            over_it, under_it = above[cut_at - band, x], below[np.minimum(cut_at + band, h - band), x]
+            fall, step = float(np.median(upper - over_it)), float(np.median(over_it - under_it))
+            fading = float(np.clip((1.22 - fall / max(step, 0.1)) / 0.2, 0.0, 1.0))
+        confidence = float(fading * np.clip((agree - 0.4) / 0.3, 0.0, 1.0) * np.clip((bright - 8.0) / 12.0, 0.0, 1.0)
+                           * np.clip((0.55 - ratio) / 0.2, 0.0, 1.0)
+                           * np.clip((gain - 0.022) / 0.020, 0.0, 1.0))
+        return mask, confidence
+
+    first = seam(cost)
+    # Second pass with the horizon known: nothing below it can be sky.  Tall
+    # trees or buildings in most columns put the first line too high; then a
+    # lower one is tried.
+    found = np.zeros((H, W), np.float32), 0.0
+    for share in (35, 70):
+        limit = int(np.percentile(first[0], share)) + max(2, h // 25)
+        if first[0].max() > limit:
+            bounded = cost.copy()
+            bounded[min(limit, h):] += 10.0
+            path, best = seam(bounded)
+        else:
+            path, best = first
+        mask, confidence = judge(path, best)
+        if confidence > found[1] + (0.1 if share > 35 else 0.0):
+            found = mask, confidence
+        if confidence >= 0.9 or first[0].max() <= limit:
+            break
+    return found
+
 
 
 def _plane_value(p, X, Y):
@@ -229,6 +338,10 @@ def fit_plane(veil, weight, X, Y, start=None, quantile=0.12, curvature=2e-4, sam
     squares; the two slopes are lightly damped so a featureless telephoto view
     falls back to a constant.  Given a ``start`` that already explains the
     picture, only that start is refined.
+
+    The gimbal holds the horizon level, and from above, whatever lies lower in
+    the picture is nearer.  So ``u`` never falls towards the bottom.  Without
+    that rule a bright lake in front of dark trees reads as thick air close by.
     """
     keep = np.flatnonzero(weight.ravel() > 0.05)
     if keep.size < 60:
@@ -257,6 +370,8 @@ def fit_plane(veil, weight, X, Y, start=None, quantile=0.12, curvature=2e-4, sam
             r = d - v
             g = wt * np.where(r > 0, quantile, 1 - quantile) / np.maximum(np.abs(r), 0.004)
             J = (-np.exp(-1.0 / u) / u ** 2)[:, None] * M
+            free = slice(0, 2 if p[2] <= 0.0 and float(J[:, 2] @ (g * r)) < 0.0 else 3)
+            J = J[:, free]
             H = J.T @ (g[:, None] * J) / total
             b = J.T @ (g * r) / total
             moved = 0.0
@@ -266,9 +381,12 @@ def fit_plane(veil, weight, X, Y, start=None, quantile=0.12, curvature=2e-4, sam
                 except np.linalg.LinAlgError:
                     damp *= 8            # singular normal matrix: damp harder, then retry
                     continue
-                trial = loss(p + step)
+                there = p.copy()
+                there[free] += step
+                there[2] = max(there[2], 0.0)
+                trial = loss(there)
                 if trial < cur:
-                    moved, cur, p, damp = cur - trial, trial, p + step, max(damp * 0.3, 1e-7)
+                    moved, cur, p, damp = cur - trial, trial, there, max(damp * 0.3, 1e-7)
                     break
                 damp *= 6
             if moved < 1e-6:
@@ -277,7 +395,9 @@ def fit_plane(veil, weight, X, Y, start=None, quantile=0.12, curvature=2e-4, sam
 
     best, best_loss = None, np.inf
     if start is not None:
-        best, best_loss = refine(np.asarray(start, dtype=np.float64), 6)
+        start = np.array(start, dtype=np.float64)
+        start[2] = max(start[2], 0.0)
+        best, best_loss = refine(start, 6)
     q0 = float(np.clip(np.quantile(d, 0.25), 0.01, 0.9))
     flat = np.array([-1.0 / math.log1p(-q0), 0.0, 0.0])
     if best is not None and best_loss < 0.8 * loss(flat):
@@ -295,7 +415,7 @@ def fit_plane(veil, weight, X, Y, start=None, quantile=0.12, curvature=2e-4, sam
     if len(pts) >= 3:
         pts = np.array(pts)
         c = np.polyfit(pts[:, 0], pts[:, 1], 1, w=1.0 / np.maximum(pts[:, 1], 0.5) ** 2)
-        starts.append(np.array([c[1], 0.0, c[0]]))
+        starts.append(np.array([c[1], 0.0, max(c[0], 0.0)]))
     for p in starts:
         p, cur = refine(p, 25)
         if cur < best_loss:
@@ -411,16 +531,28 @@ def vanishing_airlight(low, contrast, usual=None):
     return best, np.maximum(np.median(low[hazier], axis=0), 1e-3), trust
 
 
+def haziest(cells, on_ground):
+    """Light of the haziest ground in view, per channel.  Dark things there show
+    the air alone, so the air is at least this bright."""
+    wide = _erode(cells.dark, 3)[on_ground]
+    return np.array([np.quantile(wide[:, c], 0.995) for c in range(3)])
+
+
 def measure_globals(cells, noise=0.7, start=None, usual=None):
     """Airlight, spectral exponent, ground ramp and sky from one frame."""
     dark, mean = cells.dark, cells.mean
     hc, wc = cells.shape
     notes = []
     sky, sky_conf = find_sky(cells.small, noise)
+    open_sky = None
+    if sky_conf >= 0.35:
+        open_sky = cv2.resize(outline(cells.small, sky, noise), (wc, hc), interpolation=cv2.INTER_AREA)
     sky = cv2.resize(sky, (wc, hc), interpolation=cv2.INTER_AREA)
-    if sky_conf < 0.35:
+    if open_sky is None:
         sky, sky_conf = np.zeros_like(sky), 0.0
-    ground = (sky <= 0.02).astype(np.float32)
+    # What stands against the sky is not flat ground, and has no part in the
+    # ramp.  There is haze in front of it all the same.
+    ground = (np.maximum(sky, 0.0 if open_sky is None else open_sky) <= 0.02).astype(np.float32)
     if sky_conf:
         ground = _erode(ground, 1)
     on_ground = ground > 0.5
@@ -434,11 +566,13 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
     # -- airlight ---------------------------------------------------------
     wide = _erode(dark, 3)
     order = wide[..., 1][on_ground]
-    dark_top = np.array([np.quantile(wide[..., c][on_ground], 0.995) for c in range(3)])
+    dark_top = haziest(cells, on_ground)
     pick = on_ground & (wide[..., 1] >= np.quantile(order, 0.985))
     airlight = np.median(mean[pick], axis=0)
     trusted = 1.0
-    if sky_conf < 1.0:
+    # A sliver of sky over a near roof or tree is not the sky at the horizon.
+    from_sky = sky_conf * float(np.clip((float(sky.mean()) - 0.03) / 0.08, 0.0, 1.0))
+    if from_sky < 1.0:
         # No sky, or no certain one.  The thickest veil in view gives the
         # colour; its depth, and so how much colour the air itself adds,
         # follows from the airlight's brightness.
@@ -452,12 +586,12 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
         trust /= trust + 0.35 ** 2
         airlight = np.exp(trust * np.log(airlight / airlight[1]) + (1.0 - trust) * AIR_COLOUR)
         airlight *= max(green, 1.01 * dark_top[1])
-    if sky_conf:
+    if from_sky > 0.0:
         # Looking level, the air is opaque: the sky just above the skyline is
         # the airlight.
-        rim = (sky > 0.9) & (_dilate(ground, max(3, hc // 22)) > 0.5)
+        rim = (sky > 0.9) & (_dilate(ground, max(3, hc // 22)) > 0.5) & (_erode(open_sky, 1) > 0.9)
         if rim.sum() >= 20:
-            airlight = sky_conf * np.median(mean[rim], axis=0) + (1 - sky_conf) * airlight
+            airlight = from_sky * np.median(mean[rim], axis=0) + (1 - from_sky) * airlight
             notes.append('airlight from the skyline')
     airlight = np.maximum(np.maximum(airlight, dark_top * 1.01), 0.02).astype(np.float64)
 
@@ -485,8 +619,32 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
     if plane is None:
         plane, error = np.array([50.0, 0.0, 0.0]), 1.0
         notes.append('no ground to fit')
+    if open_sky is not None:
+        sky = open_sky
     return dict(airlight=airlight, alpha=float(alpha), plane=np.asarray(plane, dtype=np.float64),
                 error=float(error), sky=sky.astype(np.float32), sky_conf=sky_conf, notes=notes, trusted=trusted)
+
+
+def _upright(low, sky):
+    """Where something reaches above the line at which the sky ends, and the
+    veil in front of it, column by column.  ``(None, None)`` if nothing does."""
+    h, w = low.shape
+    open_sky = sky > 0.5
+    columns = open_sky.any(0)
+    if columns.mean() < 0.3:
+        return None, None
+    lowest = h - np.argmax(open_sky[::-1], axis=0)
+    line = int(np.quantile(lowest[columns], 0.6))
+    stands = (sky <= 0.5) & (np.arange(h)[:, None] < line)
+    count = stands.sum(0)
+    if not count.any():
+        return None, None
+    ranked = np.sort(np.where(stands, low, 1.0), axis=0)
+    own = np.where(count > 0, ranked[(0.2 * count).astype(int), np.arange(w)], 1.0).astype(np.float32)[None]
+    span = max(3, w // 27) | 1
+    own = cv2.blur(cv2.erode(own, np.ones((1, span), np.uint8), borderType=cv2.BORDER_REPLICATE), (span, 1),
+                   borderType=cv2.BORDER_REPLICATE)
+    return stands, own
 
 
 def measure_veil(cells, airlight, alpha, plane, sky):
@@ -503,16 +661,23 @@ def measure_veil(cells, airlight, alpha, plane, sky):
     # A small spot far darker than the air there allows is in front of the air
     # and not in it: a bird, a rotor, a mark on the screen.
     around = _erode(_dilate(veil_cap, 4), 4)
-    spot = (veil_cap < 0.5 * np.minimum(around, expected)) & (expected > 0.15)
+    spot = (veil_cap < 0.5 * np.minimum(around, expected)) & (expected > 0.15) & (_dilate(sky, 4) <= 0.02)
     if spot.any():
         veil_cap = np.where(_dilate(spot.astype(np.uint8), 1) > 0, around, veil_cap)
     low = _erode(veil_cap, 1)
+    ceiling = 1.0 - np.exp(-ramp * RAMP_ROOM)
+    # What stands against the sky is not on the ramp.  It is upright, so one
+    # column of it has one distance and one veil, set by its darker parts.
+    stands, own = _upright(low, sky)
+    if stands is not None:
+        expected = np.where(stands, np.maximum(expected, own), expected)
+        ceiling = np.where(stands, np.maximum(ceiling, own), ceiling)
     edge = cv2.GaussianBlur(_erode(veil_cap, 2), (0, 0), 1.2)
     # The envelope is taken of the veil *relative to the ground ramp*, whose
     # own steepness near the horizon then costs nothing.
     slope = BANK_SLOPE / wc
     local = envelope(low / expected, edge / expected, 0.27 * slope, slope, EDGE_GAIN) * expected
-    veil = np.minimum(local, 1.0 - np.exp(-ramp * RAMP_ROOM))
+    veil = np.minimum(local, ceiling)
     veil = np.minimum(cv2.GaussianBlur(veil, (0, 0), 1.6), _dilate(low, 2))
     # Above the skyline there is no ground to clear.  Half of what every part
     # of the sky has in common is taken out, which brings cloud into view
@@ -550,6 +715,26 @@ def solve(frame, previous=None, noise=0.7, ignore=None):
     return air
 
 
+def exposure_change(old, new):
+    """Factor by which the camera's exposure changed between two frames.
+
+    ``old`` and ``new`` are the light of the same ground, cell by cell.
+    Exposure multiplies dark and bright ground alike.  Flying nearer or
+    farther changes the air in between, and that moves dark ground much more
+    than bright ground; so does a picture that was laid on slightly beside the
+    last one.  Only what all three thirds of the brightness range agree on is
+    exposure.
+    """
+    ratio, level = np.log(new / old), old * new
+    cuts = np.quantile(level, (1 / 3, 2 / 3))
+    parts = [np.median(ratio[k]) for k in (level <= cuts[0], (level > cuts[0]) & (level <= cuts[1]), level > cuts[1])
+             if k.any()]
+    common = float(np.median(parts))
+    spread = float(max(parts) - min(parts))
+    agreed = float(np.clip(2.0 - 2.0 * spread / max(abs(common), 1e-6), 0.0, 1.0))
+    return float(np.clip(np.exp(agreed * common), 0.7, 1.4))
+
+
 class Atmosphere:
     """The estimate carried through a stream.
 
@@ -576,14 +761,23 @@ class Atmosphere:
         self.usual = None
         self.reset()
 
+    def forget(self):
+        """Start over: nothing learned in this flight is kept."""
+        self.usual = None
+        self.reset()
+
     def reset(self):
-        """A new scene.  The air of the flight is still the same air."""
+        """A new scene.  The air of the flight is still the same air, but the
+        picture may come from another camera with another exposure, so what is
+        usual counts for half."""
+        if self.usual is not None:
+            self.usual = math.sqrt(self.usual * AIR_PRIOR[0])
         self.state = self.goal = None
         self.count = 0
         self.stamp = None
         self.jumps = self.odd_sky = 0
         self.pace = self.settle
-        self.cells = self.last = self.mean = None
+        self.cells = self.last = self.mean = self.haziest = None
 
     def _disagreement(self, g):
         s = self.state
@@ -621,7 +815,8 @@ class Atmosphere:
 
     def _follow_camera(self, cells, motion, frame_shape):
         """Move everything remembered along with the camera; returns the moved
-        cell planes, where they are valid, and the exposure change."""
+        cell planes, where they are valid, by what factor the same ground
+        changed, and how much of that is the camera's exposure."""
         before = self.last
         past = np.dstack([before.veil, before.tint, self.state['sky'], self.mean])
         valid = None
@@ -630,19 +825,22 @@ class Atmosphere:
             if valid is not None:
                 for q in (self.state, self.goal):
                     q['plane'] = move_plane(q['plane'], motion, frame_shape)
-        # The same ground before and after: a common factor is the exposure.
+        # The same ground before and after.
         old, new = past[..., 5], cells.mean[..., 1]
         use = (old > 0.01) & (new > 0.01) & (old < 0.9) & (new < 0.9)
         if valid is not None:
             use &= valid
-        change = 1.0
+        change = exposure = 1.0
         if motion is not None and use.sum() > 0.2 * use.size:
             change = float(np.clip(np.exp(np.median(np.log(new[use] / old[use]))), 0.7, 1.4))
+            exposure = exposure_change(old[use], new[use])
         for q in (self.state, self.goal):
-            q['airlight'] = q['airlight'] * change
-        if self.usual is not None:
-            self.usual *= change
-        return past, valid, change
+            q['airlight'] = q['airlight'] * exposure
+        # What is usual is learned slowly, so nothing would correct a small
+        # error repeated in every frame.  It follows clear steps only.
+        if self.usual is not None and abs(math.log(exposure)) > 0.02:
+            self.usual *= exposure
+        return past, valid, change, exposure
 
     def contradicted(self, frame):
         """Share of the structured ground that is darker than the light the
@@ -693,16 +891,25 @@ class Atmosphere:
             if self.usual is not None:
                 self.usual *= (level / self.usual) ** (0.12 * new['trusted'])
         self.count += 1
-        before, past, valid, found, change = self.last, None, None, None, 1.0
+        before, past, valid, found, change, exposure = self.last, None, None, None, 1.0, 1.0
         if before is not None:
             found = motion() if motion is not None else None
-            past, valid, change = self._follow_camera(cells, found, frame.shape)
+            past, valid, change, exposure = self._follow_camera(cells, found, frame.shape)
             self.state['sky'] = past[..., 4]
-        was = None if past is None else (self.state['airlight'].copy(), before.gamma, past[..., 0].copy(), change)
+        was = None if past is None else (self.state['airlight'].copy(), before.gamma, past[..., 0].copy(), exposure)
         sky = self._accept(new) if new is not None else None
         s, g = self.state, self.goal
         rate = 1.0 - math.exp(-dt / self.pace)
         s['airlight'] = np.exp((1 - rate) * np.log(s['airlight']) + rate * np.log(g['airlight']))
+        # A zoom or a turn can bring ground into view that is hazier than any
+        # before.  It would come out brighter than white until the air follows.
+        # Two frames in a row must show it, so one damaged frame does nothing.
+        ground = s['sky'] <= 0.02
+        seen = haziest(cells, ground) if ground.sum() >= 50 else None
+        if seen is not None and self.haziest is not None:
+            least = np.minimum(seen, self.haziest * exposure)
+            s['airlight'] = s['airlight'] * max(1.0, float((least / s['airlight']).max()))
+        self.haziest = seen
         s['alpha'] = (1 - rate) * s['alpha'] + rate * g['alpha']
         s['plane'] = (1 - rate) * s['plane'] + rate * g['plane']
         s['error'], s['notes'], s['sky_conf'] = g['error'], g['notes'], g['sky_conf']
@@ -719,6 +926,7 @@ class Atmosphere:
             air.veil = np.clip(known + k * (air.veil - known), 0.0, MAX_VEIL).astype(np.float32)
             air.tint = past[..., 1:4] + (k if np.ndim(k) == 0 else k[..., None]) * (air.tint - past[..., 1:4])
             air.before = was
+        air.change = change
         self.mean = cells.mean[..., 1]
         air.plane_error, air.notes = s['error'], list(s['notes'])
         self.last = air

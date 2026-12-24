@@ -42,6 +42,9 @@ from fable_view_registration import EgoMotion
 # truth/H.264 pairs (clear_air_evidence.py repeats the fit).
 FLOOR_LUMA = (1.02, 0.110, 0.061, 0.045)
 FLOOR_CHROMA = (4.0, 0.52, 0.13, 0.045)      # the first is never used: the link sends no colour that fine
+# Colour of dark places, as shown: below the first level, over the second, how
+# many times the amplified step it has to exceed to be believed.
+SHADE_TOP, SHADE_SPAN, SHADE_DOUBT = 90.0, 50.0, 5.0
 COLOUR_STEP = 1.2                # coarse colour error of the decoded picture, code units
 # Contrast per octave in sharp aerial footage: level from size to size.
 SHARP_RATIO = (0.92, 0.92)
@@ -90,7 +93,8 @@ class ClearAir:
         self.reset()
 
     def reset(self):
-        self.atmosphere.reset()
+        """Start over with nothing remembered."""
+        self.atmosphere.forget()
         self.motion.reset()
         if self.memory is not None:
             self.memory.reset()
@@ -99,18 +103,19 @@ class ClearAir:
         self.tone = None
         self.stamp = None
         self.size = None
-        self.coarse = self.thumb = self.result = None
-        self.suspect = False
+        self.coarse = self.thumb = self.previous = self.result = None
+        self.suspect = self.repeated = False
 
     # -- control (CPU, small grids) ----------------------------------------
-    def _ground_level(self, mean, airlight, gamma, veil):
+    @staticmethod
+    def _ground_level(mean, airlight, gamma, veil, strength):
         """Luminance of the cells with the air taken out."""
-        t = (1.0 - veil * self.strength)[..., None] ** gamma
+        t = (1.0 - veil * strength)[..., None] ** gamma
         clear = np.maximum((mean - airlight * (1.0 - t)) / t, 0.0)
         return clear @ np.array([0.0722, 0.7152, 0.2126], dtype=np.float32)
 
     def _measure_tone(self, air, mean, stamp):
-        y = self._ground_level(mean, air.airlight, air.gamma, air.veil)
+        y = self._ground_level(mean, air.airlight, air.gamma, air.veil, self.strength)
         y0 = mean @ np.array([0.0722, 0.7152, 0.2126], dtype=np.float32)
         ground = air.sky <= 0.5
         if ground.sum() < 50:
@@ -146,18 +151,22 @@ class ClearAir:
             self.tone = now
         else:
             dt = 1.0 / 30.0 if stamp is None or self.stamp is None else float(np.clip(stamp - self.stamp, 0.0, 1.0))
-            k = 1.0 - math.exp(-dt / 0.8)
-            if air.before is not None:
-                # What a new estimate of the air, or the camera's own exposure,
-                # does to the brightness of this very picture is taken out at
-                # once.  Only what comes into view is adapted to with time.
-                light, gamma, veil, change = air.before
-                old = self._ground_level(mean / change, light / change, gamma, veil)
+            if air.before is not None or self.toned_at != self.strength:
+                # What a new estimate of the air, the camera's own exposure or
+                # another strength does to the brightness of this very picture
+                # is taken out at once.  Only what comes into view is adapted
+                # to with time.
+                light, gamma, veil, change = air.before or (air.airlight, air.gamma, air.veil, 1.0)
+                old = self._ground_level(mean / change, light / change, gamma, veil, self.toned_at)
                 shift = float(mid - np.percentile(np.log2(np.maximum(old, 2e-3))[ground], 50))
                 self.tone.pivot_in += shift
+            # Slowly while the picture is about right, quickly when a fast
+            # turn has brought in ground that is shown far too bright or dark.
+            shown = self.tone.pivot_out + self.tone.slope * (now.pivot_in - self.tone.pivot_in)
+            k = 1.0 - math.exp(-dt / 0.8 * (1.0 + ((shown - now.pivot_out) / 0.4) ** 2))
             for name in ('pivot_in', 'pivot_out', 'slope', 'sky'):
                 setattr(self.tone, name, (1 - k) * getattr(self.tone, name) + k * getattr(now, name))
-        self.stamp = stamp
+        self.stamp, self.toned_at = stamp, self.strength
         return self.tone
 
     # -- picture (GPU) -----------------------------------------------------
@@ -257,6 +266,10 @@ class ClearAir:
         line is the reference, and what departs from it survives in proportion
         to how far it rises above the amplified step.  Strong small colour (a
         flag, a boat, a jacket) is far above it and stays.
+
+        In dark places the same steps cover whole trees with violet or green.
+        There a colour has to exceed the amplified step by itself; what does
+        not turns grey, which is what is known about it.
         """
         ycc = self.ops.ycc(out)
         y, c = ycc[:, 0:1], ycc[:, 1:3]
@@ -268,7 +281,12 @@ class ClearAir:
         rest = c - (line[:, 0:2] * y + line[:, 2:4])
         power = box((rest * rest).sum(1, keepdim=True), 1)
         step = 2.0 * (COLOUR_STEP * gain) ** 2
-        return self.ops.bgr(torch.cat([torch.zeros_like(y), -rest * step / (power + step)], 1))
+        kept = c - rest * step / (power + step)
+        broad = box(kept, 2)
+        dark = ((SHADE_TOP - y) / SHADE_SPAN).clamp(0.0, 1.0)
+        doubt = SHADE_DOUBT * step * dark
+        kept = kept * (1.0 - doubt / ((broad * broad).sum(1, keepdim=True) + doubt + 1e-6))
+        return self.ops.bgr(torch.cat([torch.zeros_like(y), kept - c], 1))
 
     @staticmethod
     def _softness_tiles(power):
@@ -355,8 +373,9 @@ class ClearAir:
                     'brighten': self.brighten, 'size': (crop[1], crop[0]), 'path': self.ops.name}
         # A frozen feed repeats its last frame.  That is no new evidence.
         thumb = frame[::7, ::7].copy()
-        repeated = self.thumb is not None and np.array_equal(thumb, self.thumb)
-        self.thumb = thumb
+        repeated = (self.thumb is not None and np.array_equal(thumb, self.thumb) and
+                    np.array_equal(frame, self.previous))
+        self.thumb, self.previous, self.repeated = thumb, frame, repeated
         if repeated and self.result is not None and self.result.settings == settings and not cut:
             self.stamp = self.atmosphere.stamp = stamp
             return self.result
@@ -392,7 +411,7 @@ class ClearAir:
             self.ops.set_control(control_block(air.airlight, air.gamma, self.strength, coef, pose), coef.shape)
             (y, c), looks = self.ops.split(frame), None
             if steady:
-                y, c, looks = self.memory.update(y, c, step)
+                y, c, looks = self.memory.update(y, c, step, air.change)
             develop, gain, proven, power = self.render(y, c, air, tone, looks, crop)
             read = [torch.stack([gain.mean(), proven.mean(), gain.new_ones(()) if looks is None else looks.mean()])]
             fresh = self.crisp > 0.0 and self.frames % 6 == 0

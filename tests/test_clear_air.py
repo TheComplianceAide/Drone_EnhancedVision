@@ -64,6 +64,25 @@ class Solver(unittest.TestCase):
         frame[:70] = np.clip(np.random.default_rng(0).normal(214, 0.6, (70, 384, 3)), 0, 255).astype(np.uint8)
         self.assertAlmostEqual(air_model.solve(frame).sky_fraction, 70 / 216, delta=0.06)
 
+    def test_ground_fading_into_thick_haze_is_not_sky(self):
+        """It gets brighter and smoother all the way up, but nowhere is there a skyline."""
+        up = np.linspace(1, 0, 216)[:, None]
+        for dark in (1.0, 0.4):
+            for near, far, bend in ((0.3, 3.0, 2), (0.3, 4.0, 3), (0.5, 2.6, 3)):
+                J = dark * scene.ground(seed=3, **SIZE)[24:-24, 24:-24]
+                tau = np.repeat(near + (far - near) * up ** bend, 384, axis=1).astype(np.float32)
+                frame, _ = scene.behind_air(J, tau)
+                self.assertLess(air_model.solve(frame).sky_fraction, 0.01, (dark, near, far))
+
+    def test_a_sliver_of_blue_sky_does_not_colour_the_air(self):
+        """A roof or a tree close by meets the sky, not the air at the horizon."""
+        frame, _, _ = hazy_frame(near=0.35, far=1.4)
+        plain = air_model.solve(frame).airlight
+        frame[:11] = np.clip(np.random.default_rng(0).normal([232, 205, 188], 0.6, (11, 384, 3)), 0, 255).astype(np.uint8)
+        got = air_model.solve(frame)
+        self.assertGreater(got.sky_fraction, 0.02)          # still kept as sky
+        self.assertLess(float(np.abs(got.airlight / plain - 1).max()), 0.12)
+
     def test_odd_inputs_stay_finite(self):
         for frame in (np.zeros((120, 160, 3), np.uint8), np.full((121, 163, 3), 255, np.uint8),
                       np.random.default_rng(0).integers(0, 256, (90, 200, 3), dtype=np.uint8)):
@@ -105,6 +124,57 @@ class Solver(unittest.TestCase):
         got = air_model.move_plane(np.array([3.0, 0.4, 2.0]), double, (216, 384, 3))
         self.assertTrue(np.allclose(got, [3.0, 0.2, 1.0], atol=1e-6))
 
+    @staticmethod
+    def _against_the_sky(depth, cloud=0.0, things=True):
+        """Hazy ground under a pale sky.  A tree and a mast on the ground reach
+        above the skyline at row 90; a dark cloud stands beside them."""
+        J = scene.ground(seed=3, **SIZE)[24:-24, 24:-24]
+        h, w = J.shape[:2]
+        tau = np.full((h, w), 40.0, np.float32)
+        tau[90:] = scene.depth(h - 90, w, 0.5, 2.6)
+        y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+        tree = ((x - 110) / 42) ** 2 + ((y - 62) / 34) ** 2 < 1.0
+        mast = (np.abs(x - 210) < 3) & (y > 20) & (y < 95)
+        there = (tree | mast) & things
+        J, tau = np.where(there[..., None], 0.01, J), np.where(there, np.float32(depth), tau)
+        soft = cloud * np.exp(-((x - 0.8 * w) / 40) ** 2 - ((y - 78) / 20) ** 2) * (y < 90)
+        # The cloud is far behind the air, so it is light that arrives and not a surface.
+        frame, t = scene.behind_air(J.astype(np.float32), tau)
+        light = air_model.decode_transfer(frame / 255.0) * (1.0 - np.where(there, 0.0, soft))[..., None]
+        return np.clip(scene.encode(light) * 255 + 0.5, 0, 255).astype(np.uint8), there & (y < 86)
+
+    def test_things_standing_against_the_sky_are_cleared(self):
+        for depth in (0.5, 1.1, 1.8):
+            frame, things = self._against_the_sky(depth, cloud=0.12)
+            got = air_model.solve(frame)
+            cover = cv2.resize(things.astype(np.float32), got.sky.shape[::-1], interpolation=cv2.INTER_AREA)
+            open_sky = cv2.dilate(cover, np.ones((3, 3), np.uint8)) < 0.01
+            open_sky[int(got.sky.shape[0] * 80 / frame.shape[0]):] = False
+            self.assertGreater(float(np.mean(got.sky[cover > 0.99] < 0.5)), 0.97, depth)
+            self.assertGreater(float(np.mean(got.sky[open_sky] > 0.5)), 0.97, depth)
+            self.assertAlmostEqual(float(np.median(got.veil[cover > 0.99])), 1 - np.exp(-depth), delta=0.12)
+
+    def test_a_dark_cloud_is_not_a_thing_on_the_ground(self):
+        for cloud in (0.1, 0.25, 0.4):
+            frame, _ = self._against_the_sky(1.0, cloud=cloud, things=False)
+            small = air_model._Cells(frame).small
+            sky, confidence = air_model.find_sky(small)
+            self.assertGreater(confidence, 0.35)
+            self.assertLess(float(np.mean(sky - air_model.outline(small, sky))), 0.002, cloud)
+
+    def test_the_air_is_never_darker_than_the_haziest_ground(self):
+        """Ground that a zoom brings into view must not come out brighter than white."""
+        near, far = hazy_frame(near=0.2, far=0.5)[0], hazy_frame(near=1.0, far=2.6)[0]
+        model = air_model.Atmosphere()
+        for i in range(8):
+            model.update(near, i / 30, motion=lambda: np.eye(3))
+        model.state['airlight'] = model.state['airlight'] * 0.6
+        model.goal = dict(model.state)
+        for i in (8, 9):
+            got = model.update(far, i / 30, motion=lambda: np.eye(3))
+        seen = air_model.haziest(air_model._Cells(far), np.ones(got.veil.shape, bool))
+        self.assertTrue(np.all(got.airlight >= seen - 1e-6))
+
     def test_automatic_exposure_does_not_change_the_air(self):
         frame, _, _ = hazy_frame()
         model, still = air_model.Atmosphere(), lambda: np.eye(3)
@@ -115,6 +185,35 @@ class Solver(unittest.TestCase):
         second = model.update(brighter, 8 / 30, motion=still)
         self.assertAlmostEqual(second.airlight[1] / first.airlight[1], 1.25, delta=0.03)
         self.assertLess(float(np.abs(second.veil - first.veil).max()), 0.03)
+
+    def test_the_ground_ramp_never_thickens_towards_the_camera(self):
+        """A bright lake in front of dark trees is not thick air close by."""
+        for lake in (0.2, 0.35, 0.5):
+            J = scene.ground(seed=3, **SIZE)[24:-24, 24:-24]
+            J[100:] = lake * np.linspace(0.9, 1.1, 116, dtype=np.float32)[:, None, None]
+            frame, _ = scene.behind_air(J, np.full((216, 384), 0.45, np.float32))
+            got = air_model.solve(frame)
+            self.assertGreaterEqual(got.plane[2], 0.0)
+            self.assertLess(float(got.veil[-10:].mean() - got.veil[55:65].mean()), 0.03, lake)
+
+    def test_flying_nearer_is_not_taken_for_an_exposure_change(self):
+        rng = np.random.default_rng(2)
+        J, airlight = 0.02 + 0.3 * rng.random(4000), 0.68
+        t0 = 0.25 + 0.5 * rng.random(4000)
+        for air_step, exposure in ((0.004, 1.0), (-0.01, 1.0), (0.0, 1.01), (0.0, 0.97), (0.0, 1.3)):
+            old = J * t0 + airlight * (1 - t0)
+            t1 = t0 * np.exp(air_step)
+            new = exposure * (J * t1 + airlight * (1 - t1)) * np.exp(rng.normal(0, 0.004, 4000))
+            new[:400] *= 1.5                            # something moved there
+            self.assertAlmostEqual(air_model.exposure_change(old, new), exposure, delta=0.002)
+
+    def test_start_over_forgets_the_flight(self):
+        frame, _, _ = hazy_frame()
+        engine = ClearAir('cpu')
+        engine.atmosphere.usual = 0.1
+        engine.reset()
+        self.assertIsNone(engine.atmosphere.usual)
+        engine.process(frame, 0.0)
 
     def test_a_bird_does_not_thin_the_air_behind_it(self):
         frame, _, _ = hazy_frame()
@@ -196,6 +295,41 @@ class Renderer(unittest.TestCase):
             levels.append(float(engine.process(shot, i / 30).image.mean()))
         self.assertLess(abs(levels[8] - levels[7]), 3.0)
         self.assertLess(max(np.abs(np.diff(levels[2:]))), 3.0)
+
+    def test_a_slow_exposure_ramp_does_not_leave_the_memory_behind(self):
+        """Half a percent a frame is below the coding noise, but it adds up."""
+        frame, _, _ = hazy_frame()
+        light, rng = linear(torch.from_numpy(frame / 255.0)).numpy(), np.random.default_rng(0)
+        steady, plain, off = ClearAir('cpu'), ClearAir('cpu', steady=False), []
+        for i in range(36):
+            level = 1.005 ** max(0, min(i, 30) - 10)
+            noisy = 255 * encode_transfer(np.clip(light * level, 0, 1)) + cv2.GaussianBlur(
+                rng.normal(0, 1.2, frame.shape), (0, 0), 0.8)
+            now = np.clip(noisy + 0.5, 0, 255).astype(np.uint8)
+            a, b = (e.process(now, i / 15).image.astype(np.float32).mean(2) for e in (steady, plain))
+            off.append(float(np.abs(cv2.GaussianBlur(a - b, (0, 0), 6)).max()))
+        self.assertLess(max(off), 6.0)
+
+    def test_changing_the_strength_does_not_flash(self):
+        frame, _, _ = hazy_frame()
+        for start, end in ((1.0, 0.5), (0.5, 1.0), (1.0, 0.9)):
+            engine, seen = ClearAir('cpu', strength=start), []
+            for i in range(90):
+                if i == 10:
+                    engine.strength = end
+                seen.append(float(engine.process(np.minimum(frame, 254) + np.uint8(i % 2), i / 30).image.mean()))
+            low, high = sorted((seen[9], seen[-1]))
+            self.assertGreater(min(seen), low - 7.0, (start, end))
+            self.assertLess(max(seen), high + 7.0, (start, end))
+
+    def test_ground_far_too_bright_is_put_right_quickly(self):
+        frame, _, _ = hazy_frame()
+        engine = ClearAir('cpu', steady=False)
+        right = [engine.process(frame, i / 30).image.mean() for i in range(4)][-1]
+        engine.tone.pivot_in -= 1.5
+        seen = [engine.process(np.minimum(frame, 254) + np.uint8(1 - i % 2), (4 + i) / 30).image.mean() for i in range(12)]
+        self.assertGreater(seen[0], right + 15)
+        self.assertLess(seen[-1] - right, 0.4 * (seen[0] - right))
 
     def test_a_new_scene_starts_clean(self):
         engine, frame = ClearAir('cpu'), hazy_frame()[0]
@@ -453,6 +587,45 @@ class OperatorApp(unittest.TestCase):
         self.assertTrue(dim)
         Feed.live, Feed.ended = False, True
         self.assertEqual(app.feed_state(self.session, Feed)[0], 'REPLAY ENDED')
+
+    def test_a_frozen_feed_is_not_called_live(self):
+        """The relay may go on sending the last picture after the link is gone."""
+        class Feed:
+            live, status, ended = True, 'live', False
+        self.session.process(self.frame, 0.0)
+        seen = self.session.shown.at
+        for i in range(1, 5):
+            self.session.process(self.frame.copy(), i / 30)
+        self.assertEqual(self.session.shown.at, seen)
+        with patch('clear_air_app.time.monotonic', return_value=seen + 3.0):
+            word, _, dim = app.feed_state(self.session, Feed)
+        self.assertIn('FROZEN FOR 3.0 s', word)
+        self.assertTrue(dim)
+        changed = self.frame.copy()
+        changed[50:52, 50:52] ^= 40                     # the smallest real change is a new picture
+        self.session.process(changed, 0.2)
+        self.assertGreater(self.session.shown.at, seen)
+        self.assertEqual(app.feed_state(self.session, Feed)[0], 'LIVE')
+
+    def test_a_failure_in_flight_shows_the_untouched_picture(self):
+        class Feed:
+            live, status, ended = True, 'live', False
+        self.session.process(self.frame, 0.0)
+        other = np.roll(self.frame, 3, axis=1)
+        with patch.object(self.session.engine, 'process', side_effect=RuntimeError('out of memory')):
+            self.session.process(other, 1 / 30)
+        self.assertTrue(np.array_equal(self.session.result.image, other))
+        self.assertEqual(self.session.failures, 1)
+        self.view.render(self.session, (1600, 960), Feed)
+        self.assertEqual(self.session.shown.failed, 'out of memory')
+        self.session.process(other, 2 / 30)             # and carries on by itself
+        self.assertEqual(self.session.shown.failed, '')
+        self.assertFalse(np.array_equal(self.session.result.image, other))
+
+    def test_an_engine_that_never_worked_stops_visibly(self):
+        with patch.object(self.session.engine, 'process', side_effect=RuntimeError('no')):
+            with self.assertRaises(RuntimeError):
+                self.session.process(self.frame, 0.0)
 
     def test_slow_pictures_make_the_engine_work_smaller(self):
         big = cv2.resize(self.frame, (1920, 1080))
