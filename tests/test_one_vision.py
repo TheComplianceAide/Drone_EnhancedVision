@@ -66,7 +66,7 @@ class SmallExamples(unittest.TestCase):
     """The engine times every net once at its real size; that is slow without a GPU."""
 
     def setUp(self):
-        for name, value in (('FRAME', (64, 96)), ('WINDOW', 32)):
+        for name, value in (('FRAME', (64, 96)), ('SMALLER', (32, 64)), ('WINDOW', 32)):
             p = mock.patch.object(coreml, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -109,7 +109,7 @@ class Arithmetic(unittest.TestCase):
 
     def test_sizes_of_the_answers(self):
         for name, (net, x, _, results) in coreml.parts().items():
-            if name == 'watch':
+            if name.startswith('watch'):
                 x = torch.rand(1, 5, 64, 96), torch.rand(1, 6, 32, 48)
             if name == 'zoom':
                 x = torch.rand(1, 8, 64, 64), torch.rand(1, 16, 32, 32)
@@ -117,7 +117,7 @@ class Arithmetic(unittest.TestCase):
                 out = net(*x)
             self.assertEqual(len(out), len(results))
             want = {'air': [(1, 2, 68, 120), (1, 5, 1, 1)], 'watch': [(1, 6, 16, 24), (1, 20, 16, 24)],
-                    'zoom': [(1, 32, 32, 32), (1, 100, 32, 32)]}[name]
+                    'zoom': [(1, 32, 32, 32), (1, 100, 32, 32)]}[name.split('_')[0]]
             self.assertEqual([tuple(o.shape) for o in out], want)
 
 
@@ -276,7 +276,7 @@ class Engine(SmallExamples):
             e, got[look] = self.engine(look=look), []
             ask = e.nets['watch']
             listen = mock.Mock(side_effect=lambda *x, k=got[look], n=ask: (k.append([v.clone() for v in x]), n(*x))[1])
-            listen.kind = ask.kind
+            listen.used = ask.used
             e.nets['watch'] = listen
             for i in range(4):
                 e.process(np.roll(picture(), 2 * i, 1), i / 30.0)
@@ -318,6 +318,19 @@ class Engine(SmallExamples):
         x0, y0 = round(z.x + 0.5 - 160), round(z.y + 0.5 - 160)
         want = cv2.resize(f[y0:y0 + 320, x0:x0 + 320], (640, 640), interpolation=cv2.INTER_CUBIC)
         self.assertLess(float(np.abs(want.astype(int) - z.raw.astype(int))[20:-20, 20:-20].mean()), 1.0)
+
+    def test_the_close_view_uses_the_full_feed_when_the_picture_is_smaller(self):
+        e, f = self.engine(look='clear'), picture(768, 1280)
+        e.clear.max_width = 640
+        e.look_at(400, 200)
+        for i in range(3):
+            r = e.process(f, i / 30.0)
+        z = r.zoom
+        self.assertEqual((r.raw.shape[1], z.width), (640, 160))
+        x0, y0 = round(2 * (z.x + 0.5) - 160), round(2 * (z.y + 0.5) - 160)
+        want = cv2.resize(f[y0:y0 + 320, x0:x0 + 320], (640, 640), interpolation=cv2.INTER_CUBIC)
+        self.assertLess(float(np.abs(want.astype(int) - z.raw.astype(int))[20:-20, 20:-20].mean()), 1.0)
+        self.assertAlmostEqual(z.x, 400, delta=1.0)
 
     def test_a_lost_target_is_said(self):
         e = self.engine(look='natural')

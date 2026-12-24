@@ -19,6 +19,7 @@ import one_vision_watch as watch
 import one_vision_zoom as zoom
 
 FRAME = (1088, 1920)            # the whole picture, filled up to a multiple of 32
+SMALLER = (736, 1280)           # and as a 720p feed, or a slower computer, needs it
 WINDOW = 320                    # the zoom window, in pixels of the live picture
 
 
@@ -34,7 +35,7 @@ class Watch(nn.Module):
         return torch.cat([torch.sigmoid(cue[:, :1]), cue[:, 1:]], 1), share
 
 
-NAMES = ('air', 'watch', 'zoom')
+NAMES = ('air', 'watch', 'watch_720', 'zoom')
 
 
 def parts(folder=None, names=NAMES):
@@ -44,12 +45,15 @@ def parts(folder=None, names=NAMES):
         if path is not None:
             net.load_state_dict(torch.load(path, map_location='cpu', weights_only=True)['net'])
         return net.eval()
-    h, w = FRAME
     n = len(zoom.LAGS)
+
+    def watching(h, w):
+        return (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
+                ('luma', 'chroma'), ('cues', 'shares'))
     made = {
         'air': lambda: (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT),), ('picture',), ('maps', 'numbers')),
-        'watch': lambda: (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
-                  ('luma', 'chroma'), ('cues', 'shares')),
+        'watch': lambda: watching(*FRAME),
+        'watch_720': lambda: watching(*SMALLER),
         'zoom': lambda: (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * WINDOW, 2 * WINDOW), torch.rand(1, 2 * n, WINDOW, WINDOW)),
                  ('stack', 'phase'), ('shares', 'taps')),
     }
@@ -160,7 +164,7 @@ def convert(name, module, inputs, names, results):
     kinds = {n: build.mb.placeholder(shape=tuple(x.shape)) for n, x in zip(names, inputs)}
     program = Program()
     with Function(kinds, opset_version=ct.target.macOS15) as body:
-        body.set_outputs(list(getattr(build, name)(module, *(body.inputs[n] for n in names))))
+        body.set_outputs(list(getattr(build, name.split('_')[0])(module, *(body.inputs[n] for n in names))))
         program.add_function('main', body)
     return ct.convert(program, convert_to='mlprogram', compute_precision=ct.precision.FLOAT16,
                       minimum_deployment_target=ct.target.macOS15)
@@ -191,7 +195,7 @@ def main():
     p.add_argument('--weights', help='folder with air.pt, watch.pt and zoom.pt; without it untrained nets, for speed only')
     p.add_argument('--out', required=True)
     p.add_argument('--check', action='store_true', help='run the models; needs a Mac')
-    p.add_argument('--only', default='air,watch,zoom')
+    p.add_argument('--only', default=','.join(NAMES))
     a = p.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

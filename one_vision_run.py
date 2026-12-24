@@ -85,7 +85,8 @@ class Net:
         self.module = self.module.to(self.device)
         example = likely(example if shapes is None else [torch.rand(s) for s in shapes])
         self.shapes = [tuple(x.shape) for x in example]
-        self.model, self.kind = None, {'mps': 'gpu', 'cpu': 'processor'}.get(self.device.type, self.device.type)
+        self.plain = {'mps': 'gpu', 'cpu': 'processor'}.get(self.device.type, self.device.type)
+        self.model, self.kind, self.used = None, self.plain, self.plain      # chosen; and what the last call ran on
         torch_ms, truth = self._time(self._torch, example)
         self.report[self.kind] = {'ms': torch_ms}
         package = Path(folder) / f'one_vision_{name}.mlpackage' if folder is not None else None
@@ -144,6 +145,8 @@ class Net:
     def __call__(self, *x):
         """Any size; Core ML has one fixed size, other sizes go to PyTorch."""
         with self.lock:
-            if self.model is not None and [tuple(v.shape) for v in x] == self.shapes:
+            fits = self.model is not None and [tuple(v.shape) for v in x] == self.shapes
+            self.used = self.kind if fits else self.plain
+            if fits:
                 return self._coreml(self.model, x)
             return self._torch(*[v.to(self.device) for v in x])

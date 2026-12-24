@@ -142,6 +142,9 @@ class OneVision:
     def __init__(self, device='auto', require_mps=False, folder=WEIGHTS, shape=None, try_coreml=True, look='clear', detect=True):
         self.device = G.select_device(device, require_mps)
         self.nets = {n: Net(n, self.device, folder, try_coreml=try_coreml and self.device.type == 'mps') for n in ('air', 'watch', 'zoom')}
+        self.smaller = None
+        if try_coreml and self.device.type == 'mps':
+            self.smaller = Net('watch_720', self.device, folder)
         self.clear = SeeingAir(self.nets['air'], self.device, steady=False)
         self.ops = self.clear.ops
         self.warning = self.clear.warning
@@ -250,7 +253,7 @@ class OneVision:
         return Vision(image, frame, tracks, view, self.clear.atmosphere.last, mean, motion is not None,
                       np.array([[4 * x + 1.5, 4 * yy + 1.5, p[yy, x]] for yy, x in at]).reshape(-1, 3), ms,
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),
-                       'nets': {n: net.kind for n, net in self.nets.items()}})
+                       'nets': {n: net.used for n, net in self.nets.items()} | {'watch': self.watched_on}})
 
     @staticmethod
     def _new_scene(found):
@@ -275,7 +278,11 @@ class OneVision:
         colour = cs * (224.0 / 255.0 / 255.0)
         early, late = watch.LAGS.index(3), watch.LAGS.index(16)
         chroma = torch.cat([colour[:1], colour[early:early + 1] - colour[:1], colour[late:late + 1] - colour[:1]], 1)
-        cue, share = self.nets['watch'](luma, chroma)
+        ask = self.nets['watch']
+        if self.smaller is not None and tuple(luma.shape) == self.smaller.shapes[0]:
+            ask = self.smaller
+        cue, share = ask(luma, chroma)
+        self.watched_on = ask.used
         s = torch.softmax(share.float().view(n, 4, *share.shape[-2:]), 0)
         s = F.pixel_shuffle(s, 2)                       # one share per frame and colour pixel
         looks = 1.0 / (s * s).sum(0, keepdim=True)

@@ -23,7 +23,7 @@ import numpy as np
 
 import clear_air_app as shell
 import fable_view_gpu as G
-from clear_air_app import BASE_H, BASE_W, BAR_H, SLOW_MS, WIDTHS, feed_state, haze_word
+from clear_air_app import BASE_H, BASE_W, BAR_H, SLOW_MS, feed_state, haze_word
 from fable_view_app import (ACCENT, AMBER, BG, BORDER, DEFAULT_URL, FG, RED, SECONDARY, SURFACE, Saver, aspect_fit, chip,
                             in_rect, is_stream, place, shadow_text, text, text_width)
 from one_vision_engine import LOOKS, WINDOW as ZOOM_PIXELS, OneVision
@@ -32,6 +32,7 @@ from one_vision_run import WEIGHTS
 WINDOW = 'One Vision'
 ROOT = Path(__file__).resolve().parent
 WORDS = {'natural': 'Natural', 'clear': 'Clear air', 'night': 'Night'}
+WIDTHS = (1280, 960)                        # to fall back to; the first has a Core ML model of its own
 CLOSE = (320, 240, 160, 120, 80)            # live pixels across the close view
 
 
@@ -345,9 +346,8 @@ class View:
         if s.result is not None:
             v = s.result
             lines = ['%.0f pictures a second, %d x %d' % (s.fps(), *v.raw.shape[1::-1])]
-            for name, net in s.engine.nets.items():
-                got = net.report.get(net.kind, {}).get('ms', 0)
-                lines.append('%s net: %s, %.0f ms' % ({'air': 'Haze', 'watch': 'Movement', 'zoom': 'Zoom'}[name], net.kind, got))
+            for name, word in (('air', 'Haze'), ('watch', 'Movement'), ('zoom', 'Zoom')):
+                lines.append('%s net: %s' % (word, v.settings.get('nets', {}).get(name, 'not used')))
             lines += ['Frames averaged: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
             if s.failures:
                 lines.append(('%d not worked on: %s' % (s.failures, s.last_failure))[:56])
@@ -482,7 +482,9 @@ def summarise(session, source, started, extra):
            'capture_stats': dict(getattr(getattr(source, 'inner', None), 'stats', {}) or {}),
            'movers_confirmed': len(session.numbers), 'most_at_once': session.most, 'frames_without_camera_motion': session.unregistered,
            'pictures_not_worked_on': session.failures, 'last_failure': session.last_failure,
-           'nets': {n: {'runs_on': net.kind, 'measured': net.report} for n, net in session.engine.nets.items()},
+           'nets': {n: {'chosen': net.kind, 'measured': net.report} for n, net in
+                    (*session.engine.nets.items(), *([('watch_720', session.engine.smaller)] if session.engine.smaller else []))},
+           'nets_last_ran_on': {} if session.result is None else session.result.settings.get('nets', {}),
            'gpu_path': session.engine.ops.name, 'gpu_warning': session.engine.warning,
            'saved': session.saver.saved, 'save_error': session.saver.error}
     out.update(extra)
