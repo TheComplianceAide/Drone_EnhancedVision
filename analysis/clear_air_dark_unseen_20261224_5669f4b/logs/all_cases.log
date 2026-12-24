@@ -1,0 +1,31 @@
+wide near: 12 cases, untouched 19.7, old 21.8, new 21.5 dB; colour error 7.5, 6.5, 6.4; tone matched 24.5 -> 24.4; worse than untouched 1 -> 1; new closer / further than old: 4 / 5, in colour 4 / 4
+wide middle: 11 cases, untouched 16.8, old 18.0, new 18.0 dB; colour error 7.7, 7.6, 7.1; tone matched 22.0 -> 22.0; worse than untouched 3 -> 3; new closer / further than old: 5 / 3, in colour 5 / 3
+wide far: 8 cases, untouched 12.7, old 12.9, new 12.6 dB; colour error 7.1, 11.5, 8.2; tone matched 16.3 -> 16.3; worse than untouched 3 -> 3; new closer / further than old: 0 / 6, in colour 6 / 0
+zoom near: 12 cases, untouched 19.1, old 22.0, new 22.2 dB; colour error 8.4, 10.2, 7.8; tone matched 25.9 -> 26.1; worse than untouched 2 -> 1; new closer / further than old: 6 / 6, in colour 8 / 4
+zoom middle: 10 cases, untouched 17.2, old 19.5, new 18.5 dB; colour error 8.4, 11.9, 8.7; tone matched 23.1 -> 23.0; worse than untouched 2 -> 2; new closer / further than old: 3 / 7, in colour 6 / 3
+zoom far: 3 cases, untouched 15.1, old 14.5, new 11.2 dB; colour error 4.5, 13.6, 6.0; tone matched 16.8 -> 16.4; worse than untouched 2 -> 3; new closer / further than old: 0 / 3, in colour 2 / 1
+
+coast light wide near +1.9 -> +1.9 dB, colour 5 -> 5 (untouched 7);
+coast light zoom near +5.4 -> +2.7 dB, colour 8 -> 7 (untouched 9);
+coast heavy wide near +5.0 -> +4.0 dB, colour 6 -> 6 (untouched 9); middle +3.6 -> +2.9 dB, colour 8 -> 7 (untouched 8); far +2.0 -> +1.0 dB, colour 14 -> 8 (untouched 7);
+coast heavy zoom near +4.3 -> +3.5 dB, colour 10 -> 7 (untouched 10); middle +3.7 -> +3.0 dB, colour 13 -> 9 (untouched 11);
+coast dim wide near +2.5 -> +2.1 dB, colour 6 -> 6 (untouched 7); middle -0.4 -> -0.4 dB, colour 5 -> 6 (untouched 6);
+coast dim zoom near +7.2 -> +5.3 dB, colour 8 -> 7 (untouched 8); middle +6.3 -> +2.0 dB, colour 10 -> 8 (untouched 9);
+coast smoke wide near +1.8 -> +1.5 dB, colour 13 -> 12 (untouched 6); middle -0.7 -> -0.8 dB, colour 13 -> 12 (untouched 7); far -2.0 -> -2.0 dB, colour 16 -> 14 (untouched 11);
+coast smoke zoom near +1.9 -> +1.5 dB, colour 26 -> 27 (untouched 6); middle +1.0 -> +0.9 dB, colour 27 -> 28 (untouched 7);
+lane_dark light wide near +2.9 -> +3.1 dB, colour 4 -> 4 (untouched 12); middle +1.9 -> +1.7 dB, colour 5 -> 6 (untouched 10);
+lane_dark light zoom near +4.0 -> +3.4 dB, colour 6 -> 6 (untouched 13);
+lane_dark heavy wide near +4.0 -> +4.1 dB, colour 8 -> 11 (untouched 13); middle +2.8 -> +3.0 dB, colour 9 -> 12 (untouched 15); far +1.3 -> +1.0 dB, colour 14 -> 5 (untouched 7);
+lane_dark heavy zoom near +2.7 -> +3.3 dB, colour 12 -> 12 (untouched 18); middle +2.8 -> +1.6 dB, colour 11 -> 10 (untouched 16);
+lane_dark dim wide near +2.0 -> +1.1 dB, colour 5 -> 5 (untouched 12); middle +1.9 -> +2.0 dB, colour 7 -> 6 (untouched 12); far +1.2 -> +0.5 dB, colour 12 -> 7 (untouched 8);
+lane_dark dim zoom near +1.8 -> +2.5 dB, colour 7 -> 7 (untouched 14); middle +8.0 -> +6.1 dB, colour 6 -> 6 (untouched 13);
+lane_dark smoke wide near +0.5 -> +1.6 dB, colour 15 -> 11 (untouched 10); middle -0.8 -> -0.4 dB, colour 19 -> 15 (untouched 10); far -1.6 -> -1.9 dB, colour 25 -> 20 (untouched 9);
+lane_dark smoke zoom near +0.6 -> +2.4 dB, colour 14 -> 6 (untouched 11); middle +1.1 -> +1.6 dB, colour 15 -> 10 (untouched 15);
+shore_dark light wide near +1.1 -> +1.1 dB, colour 4 -> 4 (untouched 2); middle +1.2 -> +1.2 dB, colour 2 -> 2 (untouched 4);
+shore_dark light zoom near +3.7 -> +4.3 dB, colour 3 -> 3 (untouched 2); middle +1.9 -> -1.3 dB, colour 3 -> 5 (untouched 4);
+shore_dark heavy wide near -1.1 -> -0.8 dB, colour 4 -> 4 (untouched 2); middle +0.4 -> +0.6 dB, colour 4 -> 4 (untouched 3); far -0.4 -> -0.9 dB, colour 1 -> 1 (untouched 3);
+shore_dark heavy zoom near -1.0 -> -0.0 dB, colour 3 -> 3 (untouched 1); middle -0.5 -> +0.4 dB, colour 3 -> 3 (untouched 1); far -0.5 -> -3.0 dB, colour 1 -> 1 (untouched 2);
+shore_dark dim wide near +3.4 -> +1.0 dB, colour 4 -> 4 (untouched 2); middle +1.8 -> +2.1 dB, colour 5 -> 4 (untouched 2); far +1.0 -> +0.9 dB, colour 2 -> 2 (untouched 3);
+shore_dark dim zoom near +5.9 -> +5.8 dB, colour 3 -> 3 (untouched 1); middle +2.3 -> +0.4 dB, colour 4 -> 3 (untouched 2); far +2.0 -> -3.1 dB, colour 8 -> 2 (untouched 3);
+shore_dark smoke wide near +0.5 -> +0.5 dB, colour 5 -> 5 (untouched 8); middle +1.5 -> +1.5 dB, colour 4 -> 4 (untouched 8); far +0.5 -> +0.5 dB, colour 8 -> 8 (untouched 10);
+shore_dark smoke zoom near -0.9 -> +2.9 dB, colour 23 -> 4 (untouched 8); middle -2.8 -> -1.8 dB, colour 27 -> 6 (untouched 7); far -3.2 -> -5.8 dB, colour 32 -> 15 (untouched 9);

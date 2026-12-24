@@ -1,5 +1,7 @@
 # Clear Air: third receipt of 24 December 2026
 
+> Note added later the same day: the repair does not hold everywhere. On dark clips it had not been tried on, smoke over dry grass still turned ochre and zoomed views lost accuracy in brightness: [receipt](../clear_air_dark_unseen_20261224_5669f4b/README.md).
+
 **In short.** The [second receipt](../clear_air_20261224_3542200d/README.md) named one fault as known and not fixed: zoomed into smoke with no sky in view, the picture turned ochre. It is fixed here (commit `5243940`). Everything else in the second receipt still stands; this one gives what changed.
 
 It still has not run on an Apple GPU and has not flown.
