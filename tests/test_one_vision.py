@@ -23,6 +23,7 @@ import fable_view_gpu as G                                      # noqa: E402
 import one_vision_air as air                                    # noqa: E402
 import one_vision_app as app                                    # noqa: E402
 import one_vision_coreml as coreml                              # noqa: E402
+import one_vision_run as run                                    # noqa: E402
 import one_vision_watch as watch                                # noqa: E402
 import one_vision_zoom as zoom                                  # noqa: E402
 from one_vision_align import Fitter, History, scaled            # noqa: E402
@@ -345,6 +346,11 @@ class Running(SmallExamples):
             def __init__(self, path, compute_units):
                 self.wrong = compute_units == 'CPU_AND_NE'
 
+            def get_compiled_model_path(self):
+                made = Path(home) / 'made.mlmodelc'
+                made.mkdir(exist_ok=True)
+                return str(made)
+
             def predict(self, feed):
                 with torch.no_grad():
                     maps, numbers = truth(torch.from_numpy(feed['picture']))
@@ -352,10 +358,12 @@ class Running(SmallExamples):
         truth = coreml.parts(Folder.get(), ('air',))['air'][0]
         (Folder.get() / 'one_vision_air.mlpackage').mkdir(exist_ok=True)
         self.addCleanup((Folder.get() / 'one_vision_air.mlpackage').rmdir)
-        fake = SimpleNamespace(models=SimpleNamespace(MLModel=Model),
+        fake = SimpleNamespace(models=SimpleNamespace(MLModel=Model, CompiledMLModel=Model),
                                ComputeUnit=SimpleNamespace(CPU_AND_NE='CPU_AND_NE', CPU_AND_GPU='CPU_AND_GPU'))
-        with mock.patch.dict(sys.modules, coremltools=fake):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(sys.modules, coremltools=fake), \
+                mock.patch.object(run, 'CACHE', Path(home) / 'kept'):
             net = Net('air', 'cpu', Folder.get())
+            self.assertEqual(len(list((Path(home) / 'kept').glob('*/one_vision_air.mlmodelc'))), 1)
         self.assertEqual(net.report['neural engine']['not used'], 'its answer differs')
         self.assertNotEqual(net.kind, 'neural engine')
         self.assertNotIn('not used', net.report['gpu (Core ML)'])
