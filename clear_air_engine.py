@@ -32,76 +32,24 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from clear_air_atmosphere import AirEstimate, Atmosphere, MAX_VEIL
+from clear_air_atmosphere import AirEstimate, Atmosphere
 from clear_air_memory import SceneMemory
-from fable_view_gpu import box_blur, download_bgr, gaussian_blur, select_device, smoothstep, upload_bgr
+from clear_air_ops import best_ops, box, control_block, linear, padded, up
+from fable_view_gpu import select_device
 from fable_view_registration import EgoMotion
 
-BANDS = 4
 # Evidence floors in full-range 8-bit code units squared, fitted on four
 # truth/H.264 pairs (clear_air_evidence.py repeats the fit).
 FLOOR_LUMA = (1.02, 0.110, 0.061, 0.045)
-FLOOR_CHROMA = (4.0, 0.52, 0.13, 0.045)
+FLOOR_CHROMA = (4.0, 0.52, 0.13, 0.045)      # the first is never used: the link sends no colour that fine
 COLOUR_STEP = 1.2                # coarse colour error of the decoded picture, code units
-COLOUR_DOUBT = 0.022             # one-sigma error of airlight colour and coded colour, relative
 # Contrast per octave in sharp aerial footage: level from size to size.
 SHARP_RATIO = (0.92, 0.92)
 HAZY_LEVEL = 0.25                # share of the hazy picture's own brightness in the exposure of the clear one
 LEAST_SLOPE = 0.46               # least brightness range kept between ground and horizon
 CRISP_LIMIT = (2.8, 1.75)        # most any band may be restored
-
-_TO_YCC = np.array([[0.0722, 0.7152, 0.2126],
-                    [0.5, -0.38543, -0.11457],
-                    [-0.04585, -0.45415, 0.5]], dtype=np.float32)      # rows Y Cb Cr, columns B G R
-_TO_BGR = np.linalg.inv(_TO_YCC).astype(np.float32)
-
-
-def linear(x):
-    """BT.709 code value -> linear light."""
-    x = x.clamp_min(0.0)
-    return torch.where(x < 0.081, x / 4.5, ((x + 0.099) / 1.099) ** (1.0 / 0.45))
-
-
-def encode(x):
-    """Linear light -> BT.709 code value."""
-    x = x.clamp_min(0.0)
-    return torch.where(x < 0.018, 4.5 * x, 1.099 * x.clamp_min(1e-6) ** 0.45 - 0.099)
-
-
-def _mix(image, matrix):
-    return F.conv2d(image, matrix)
-
-
-def _down(x):
-    if x.shape[-1] % 2 or x.shape[-2] % 2:
-        x = F.pad(x, (0, x.shape[-1] % 2, 0, x.shape[-2] % 2), mode='replicate')
-    return F.avg_pool2d(gaussian_blur(x, 1.0, 3), 2)
-
-
-def _shrink(x, like):
-    if x.shape[-1] % 2 or x.shape[-2] % 2:
-        x = F.pad(x, (0, x.shape[-1] % 2, 0, x.shape[-2] % 2), mode='replicate')
-    return F.avg_pool2d(x, 2)
-
-
-def _up(x, like):
-    return F.interpolate(x, size=like.shape[-2:], mode='bilinear', align_corners=False)
-
-
-def split_bands(x, count=BANDS):
-    bands = []
-    for _ in range(count):
-        low = _down(x)
-        bands.append(x - _up(low, x))
-        x = low
-    return bands, x
-
-
-def join_bands(bands, low):
-    x = low
-    for band in reversed(bands):
-        x = _up(x, band) + band
-    return x
+SCENE_CHANGE = 18.0              # mean change of the coarse picture that is no camera move, code units
+WIDEST = 1920                    # wider pictures are processed at this width
 
 
 @dataclass
@@ -119,7 +67,8 @@ class ClearFrame:
     air: AirEstimate
     gain: float                     # median contrast gain over the hazy quarter
     evidence: float                 # share of finest-band detail that was proven
-    stacked: float = 1.0            # frames of evidence behind the median pixel
+    stacked: float = 1.0            # mean number of agreeing frames
+    settings: dict = field(default_factory=dict)    # what this picture was made with
     notes: list = field(default_factory=list)
 
 
@@ -127,18 +76,17 @@ class ClearAir:
     """Frame in, clear frame out.  ``strength`` 0 returns the decoded picture."""
 
     def __init__(self, device='auto', require_mps=False, strength=1.0, crisp=1.0, brighten=1.0, settle=1.0,
-                 steady=True):
+                 steady=True, max_width=WIDEST, ops=None):
         self.device = device if isinstance(device, torch.device) else select_device(device, require_mps)
         self.strength, self.crisp, self.brighten = float(strength), float(crisp), float(brighten)
+        self.max_width = int(max_width)
+        self.ops, self.warning = (ops, '') if ops is not None else best_ops(self.device)
         self.atmosphere = Atmosphere(settle=settle)
-        self.memory = SceneMemory(self.device) if steady else None
+        self.memory = SceneMemory(self.ops) if steady else None
         self.motion = EgoMotion()
         self.helper = ThreadPoolExecutor(max_workers=1, thread_name_prefix='clear-air-motion')
-        self.to_ycc = torch.from_numpy(_TO_YCC * 255.0).view(3, 3, 1, 1).to(self.device)
-        self.to_bgr = torch.from_numpy(_TO_BGR / 255.0).view(3, 3, 1, 1).to(self.device)
         self.floors = [torch.tensor([y, c, c], dtype=torch.float32, device=self.device).view(1, 3, 1, 1)
                        for y, c in zip(FLOOR_LUMA, FLOOR_CHROMA)]
-        self.luma = torch.tensor([0.0722, 0.7152, 0.2126], device=self.device).view(1, 3, 1, 1)
         self.reset()
 
     def reset(self):
@@ -151,13 +99,18 @@ class ClearAir:
         self.tone = None
         self.stamp = None
         self.size = None
-        self.coarse = None
+        self.coarse = self.thumb = self.result = None
+        self.suspect = False
 
     # -- control (CPU, small grids) ----------------------------------------
+    def _ground_level(self, mean, airlight, gamma, veil):
+        """Luminance of the cells with the air taken out."""
+        t = (1.0 - veil * self.strength)[..., None] ** gamma
+        clear = np.maximum((mean - airlight * (1.0 - t)) / t, 0.0)
+        return clear @ np.array([0.0722, 0.7152, 0.2126], dtype=np.float32)
+
     def _measure_tone(self, air, mean, stamp):
-        t = (1.0 - air.veil * self.strength)[..., None] ** air.gamma
-        clear = np.maximum((mean - air.airlight * (1.0 - t)) / t, 0.0)
-        y = clear @ np.array([0.0722, 0.7152, 0.2126], dtype=np.float32)
+        y = self._ground_level(mean, air.airlight, air.gamma, air.veil)
         y0 = mean @ np.array([0.0722, 0.7152, 0.2126], dtype=np.float32)
         ground = air.sky <= 0.5
         if ground.sum() < 50:
@@ -186,138 +139,117 @@ class ClearAir:
                 # Lift the shadows only as far as leaves the ground its shape.
                 lift = max(min(lift, (1.0 - LEAST_SLOPE) * (meet - mid) + sky_gain), 0.0)
                 slope = float(np.clip((meet + sky_gain - mid - lift) / (meet - mid), LEAST_SLOPE, 1.0))
-        now = Tone(float(mid), float(mid + lift), slope, sky_gain)
+        # Less clearing also means less exposure change, down to none at all.
+        share = self.strength
+        now = Tone(float(mid), float(mid + share * lift), 1.0 + share * (slope - 1.0), share * sky_gain)
         if self.tone is None:
             self.tone = now
         else:
             dt = 1.0 / 30.0 if stamp is None or self.stamp is None else float(np.clip(stamp - self.stamp, 0.0, 1.0))
             k = 1.0 - math.exp(-dt / 0.8)
-            if abs(now.pivot_in - self.tone.pivot_in) > 1.5:
-                k = max(k, 0.35)
+            if air.before is not None:
+                # What a new estimate of the air, or the camera's own exposure,
+                # does to the brightness of this very picture is taken out at
+                # once.  Only what comes into view is adapted to with time.
+                light, gamma, veil, change = air.before
+                old = self._ground_level(mean / change, light / change, gamma, veil)
+                shift = float(mid - np.percentile(np.log2(np.maximum(old, 2e-3))[ground], 50))
+                self.tone.pivot_in += shift
             for name in ('pivot_in', 'pivot_out', 'slope', 'sky'):
                 setattr(self.tone, name, (1 - k) * getattr(self.tone, name) + k * getattr(now, name))
         self.stamp = stamp
         return self.tone
 
     # -- picture (GPU) -----------------------------------------------------
-    def _veil_plane(self, air):
-        """Guided-filter coefficients of the veil, on the cell grid."""
-        guide = torch.from_numpy(air.guide)[None, None].to(self.device)
-        veil = torch.from_numpy(air.veil)[None, None].to(self.device)
-        r = max(3, air.veil.shape[1] // 48)
-        mg, mv = box_blur(guide, r), box_blur(veil, r)
-        a = (box_blur(guide * veil, r) - mg * mv) / ((box_blur(guide * guide, r) - mg * mg).clamp_min(0.0) + 2e-3)
-        b = mv - a * mg
-        tint = torch.from_numpy(air.tint).permute(2, 0, 1)[None].to(self.device)
-        planes = [box_blur(a, r), box_blur(b, r), box_blur(tint, r)]
-        if air.sky_fraction > 0.0:
-            sky = torch.from_numpy(air.sky)[None, None].to(self.device)
-            ms = box_blur(sky, r)
-            c = (box_blur(guide * sky, r) - mg * ms) / ((box_blur(guide * guide, r) - mg * mg).clamp_min(0.0) + 2e-3)
-            planes += [box_blur(c, r), box_blur(ms - c * mg, r)]
-        return torch.cat(planes, 1)
-
-    def _clear(self, light, coef, airlight, gamma):
-        """Take the veil out of linear light."""
-        c = _up(coef, light)
-        guide = light[:, 1:2] / airlight[:, 1:2]
-        veil = (c[:, 0:1] * guide + c[:, 1:2]).clamp(0.0, MAX_VEIL) * self.strength
-        t = (1.0 - veil) ** gamma
-        added = airlight * (1.0 - t + c[:, 2:5] * self.strength)
-        # Light cannot be negative.  Close to that limit the subtraction eases
-        # off, so a shadow stays a shadow with shape in it, not a black hole.
-        # What it leaves in is air, so it stays as brightness without the
-        # colour of the air.
-        full = added / light.clamp_min(1e-4)
-        share = torch.where(full > 0.80, 0.80 + 0.17 * torch.tanh((full - 0.80) / 0.17), full)
-        left = light * (full.clamp_max(1.0) - share) / t
-        clear = light * (1.0 - share) / t - left + (left * self.luma).sum(1, keepdim=True)
-        # The airlight colour is known to about two percent.  Dividing by a
-        # small ``t`` turns that into a colour cast of known size; colour that
-        # does not rise above it is not evidence of anything, so it fades to
-        # neutral while strong colour passes untouched.
-        weights = self.luma
-        grey = (clear * weights).sum(1, keepdim=True)
-        chroma = clear - grey
-        doubt = (COLOUR_DOUBT * airlight[:, 1:2] * (1.0 - t[:, 1:2]) / t[:, 1:2]) ** 2
-        strong = (chroma * chroma).mean(1, keepdim=True)
-        return (grey + chroma * strong / (strong + doubt + 1e-9)).clamp_min(0.0), veil
-
     @staticmethod
-    def _shoulder(x):
-        """Unit slope up to 0.72, then a smooth approach to 1."""
-        k = 0.28
-        return torch.where(x > 0.72, 0.72 + k * (1.0 - torch.exp(-(x - 0.72) / k)), x)
+    def _coefficients(air):
+        """Guided-filter coefficients of the veil and the sky, on the cell
+        grid: planes x rows x columns, smooth enough to be read in between."""
+        r = max(3, air.veil.shape[1] // 48)
+        mean = lambda a: cv2.blur(np.asarray(a, np.float32), (2 * r + 1, 2 * r + 1), borderType=cv2.BORDER_REPLICATE)
+        g = np.asarray(air.guide, np.float32)
+        mg = mean(g)
+        spread = np.maximum(mean(g * g) - mg * mg, 0.0) + 2e-3
 
-    def _tone_gain(self, clear, tone):
+        def follow(v):
+            mv = mean(v)
+            a = (mean(g * v) - mg * mv) / spread
+            return [mean(a), mean(mv - a * mg)]
+
+        planes = follow(air.veil) + list(np.moveaxis(mean(air.tint), -1, 0))
+        return np.stack(planes + (follow(air.sky) if air.sky_fraction > 0.0 else []))
+
+    def _tone_gain(self, light, tone):
         """log2 gain that moves the smooth part of the picture onto the tone line."""
-        log = torch.log2((clear * self.luma).sum(1, keepdim=True).clamp_min(1.5e-3))
+        log = torch.log2(light.clamp_min(1.5e-3))
         r, eps = max(4, log.shape[-1] // 60), 0.35
-        mean = box_blur(log, r)
-        var = (box_blur(log * log, r) - mean * mean).clamp_min(0.0)
+        mean, square = box(torch.cat([log, log * log], 1), r).split(1, 1)
+        var = (square - mean * mean).clamp_min(0.0)
         a = var / (var + eps)
-        b = mean * (1.0 - a)
-        base = box_blur(a, r) * log + box_blur(b, r)
+        a, b = box(torch.cat([a, mean * (1.0 - a)], 1), r).split(1, 1)
+        base = a * log + b
         out = tone.pivot_out + tone.slope * (base - tone.pivot_in)
         return (out - base).clamp(-2.0, 3.0)
 
-    def render(self, x, air, tone, looks=None):
-        """``x`` is the decoded picture (1x3xHxW, code values); ``looks`` the
-        number of frames that agree at each pixel."""
-        dev = self.device
-        A = torch.from_numpy(air.airlight).view(1, 3, 1, 1).to(dev)
-        gamma = torch.from_numpy(air.gamma).view(1, 3, 1, 1).to(dev)
-        coef = self._veil_plane(air)
-
-        ycc = _mix(x, self.to_ycc)
-        bands, low = split_bands(ycc)
-        if self.crisp > 0.0 and self.frames % 6 == 0:
-            self._measure_softness(bands)
+    def render(self, y, c, air, tone, looks, crop):
+        """``y`` and ``c`` are the picture's planes; ``looks`` the number of
+        frames that agree, at half size, or ``None``.  The control block must
+        be set.  Returns the uint8 picture and small maps for the read-outs."""
+        ops = self.ops
+        # Sizes of detail.  Colour starts at half size: that is all the link sends.
+        half = ops.down(y)
+        z1 = torch.cat([half, c], 1)
+        z2 = ops.down(z1)
+        z3 = ops.down(z2)
+        z4 = ops.down(z3)
+        bands = [z1 - up(z2, z1), z2 - up(z3, z2), z3 - up(z4, z3)]
+        power = [ops.energy(y, half)] + [F.avg_pool2d(b * b, 2) for b in bands]
+        if self.crisp > 0.0 and self.softness is None:
+            self._read_softness(self._softness_tiles(power).cpu().numpy())
+        restore = self._crispness()
 
         # Operating point on the quarter-size picture: exposure and local gain.
-        small = _mix(join_bands(bands[2:], low), self.to_bgr).clamp(0.0, 1.0)
-        lifted, _ = self._clear(linear(small), coef, A, gamma)
-        exposure = self._tone_gain(lifted, tone)
-        if coef.shape[1] > 5:
-            c = _up(coef[:, 5:7], small)
-            sky = (c[:, 0:1] * linear(small[:, 1:2]) / A[:, 1:2] + c[:, 1:2]).clamp(0.0, 1.0)
+        small = ops.bgr(z2).clamp(0.0, 1.0)
+        exposure = self._tone_gain(ops.lift(small), tone)
+        if air.sky_fraction > 0.0:
+            s = ops._coef(5, 2, small)
+            sky = (s[:, 0:1] * linear(small[:, 1:2]) / float(air.airlight[1]) + s[:, 1:2]).clamp(0.0, 1.0)
             exposure = exposure + sky * (tone.sky - exposure)
-
-        def finish(code, exp_map):
-            clear, veil = self._clear(linear(code), coef, A, gamma)
-            return encode(self._shoulder(clear * torch.exp2(exp_map))), veil
-
         step = 3.0 / 255.0
-        weights = self.to_ycc[0:1] / 255.0
-        up_, _ = finish((small + step).clamp_max(1.0), exposure)
-        dn_, veil_small = finish((small - step).clamp_min(0.0), exposure)
-        gain = (F.conv2d(up_ - dn_, weights) / (2.0 * step)).clamp(0.25, 16.0)
-        gain = box_blur(gain, 2)
+        rise = ops.finish((small + step).clamp_max(1.0), exposure) - ops.finish((small - step).clamp_min(0.0), exposure)
+        gain = (rise * ops.luma).sum(1, keepdim=True) / (2.0 * step)
+        gain = box(gain.clamp(0.25, 16.0), 2)
 
-        proven, restore = None, self._crispness()
-        for k, band in enumerate(bands):
-            energy = box_blur(band * band, 3)
-            energy = torch.cat([energy[:, 0:1], (energy[:, 1:2] + energy[:, 2:3]).mul(0.5).expand(-1, 2, -1, -1)], 1)
+        # How strongly each size may be shown, at half its own resolution.
+        keep = []
+        for k, e in enumerate(power):
+            e = box(e, 1)
             floor = self.floors[k]
-            if looks is not None and k < 2:
-                floor = floor * SceneMemory.evidence(looks if k == 0 else _shrink(looks, band))[k]
-            w = energy / (energy + floor)
-            g = _up(gain, band) if k < 2 else (gain if k == 2 else _up(F.avg_pool2d(gain, 2), band))
-            rest = (1.0 - w) / g.clamp_min(1.0)
-            if k < 2:
-                keep = torch.cat([w[:, 0:1] * restore[k], w[:, 1:3]], 1) + rest
-            else:
-                keep = w + rest
             if k == 0:
-                proven = w[:, 0:1]
-            bands[k] = band * keep
-        ycc = self._hold(join_bands(bands, low), ycc)
-        code = _mix(ycc, self.to_bgr).clamp(0.0, 1.0)
-        out, _ = finish(code, _up(exposure, code))
-        return self._settle_colour(out, gain), gain, proven, veil_small
+                floor = floor[:, :1]
+            else:
+                e = torch.cat([e[:, 0:1], (e[:, 1:2] + e[:, 2:3]).mul(0.5).expand(-1, 2, -1, -1)], 1)
+            if looks is not None and k < 2:
+                floor = floor * SceneMemory.evidence(looks if k == 0 else F.avg_pool2d(looks, 2))[k]
+            w = e / (e + floor)
+            g = up(gain, e) if k == 0 else (gain if k == 1 else F.avg_pool2d(gain, 2 ** (k - 1)))
+            rest = (1.0 - w) / g.clamp_min(1.0)
+            if k == 0:
+                proven = w
+                keep.append(w * restore[0] + rest)
+            elif k == 1:
+                keep.append(torch.cat([w[:, 0:1] * restore[1], w[:, 1:3]], 1) + rest)
+            else:
+                keep.append(w + rest)
+        z = up(z4, z3) + bands[2] * up(keep[3], z3)
+        z = up(z, z2) + bands[1] * up(keep[2], z2)
+        change = self._settle_colour(ops.finish(ops.bgr(z).clamp(0.0, 1.0), exposure), gain)
+        z = up(z, z1) + bands[0] * up(keep[1], z1)
+        image = lambda: ops.develop(y, half, z, keep[0], exposure, change, crop)
+        return image, gain, proven, power
 
     def _settle_colour(self, out, gain):
-        """Colour that the clearing amplified out of coding error.
+        """Correction for colour that the clearing amplified out of coding error.
 
         The link sends colour at half size and in coarse steps; multiplied by
         the local gain those steps show as patches.  Within a neighbourhood
@@ -326,22 +258,26 @@ class ClearAir:
         to how far it rises above the amplified step.  Strong small colour (a
         flag, a boat, a jacket) is far above it and stays.
         """
-        ycc = _mix(F.avg_pool2d(out, 4, ceil_mode=True, count_include_pad=False), self.to_ycc)
-        if gain.shape[-2:] != ycc.shape[-2:]:
-            gain = _up(gain, ycc)
+        ycc = self.ops.ycc(out)
         y, c = ycc[:, 0:1], ycc[:, 1:3]
         r = max(3, ycc.shape[-1] // 40)
-        my, mc = box_blur(y, r), box_blur(c, r)
-        a = (box_blur(y * c, r) - my * mc) / ((box_blur(y * y, r) - my * my).clamp_min(0.0) + 40.0)
-        line = box_blur(a, r) * y + box_blur(mc - a * my, r)
-        rest = c - line
-        power = box_blur((rest * rest).sum(1, keepdim=True), 1)
+        m = box(torch.cat([y, c, y * y, y * c], 1), r)
+        my, mc = m[:, 0:1], m[:, 1:3]
+        a = (m[:, 4:6] - my * mc) / ((m[:, 3:4] - my * my).clamp_min(0.0) + 40.0)
+        line = box(torch.cat([a, mc - a * my], 1), r)
+        rest = c - (line[:, 0:2] * y + line[:, 2:4])
+        power = box((rest * rest).sum(1, keepdim=True), 1)
         step = 2.0 * (COLOUR_STEP * gain) ** 2
-        change = -rest * step / (power + step)
-        change = _mix(torch.cat([torch.zeros_like(y), change], 1), self.to_bgr)
-        return (out + _up(change, out)).clamp(0.0, 1.0)
+        return self.ops.bgr(torch.cat([torch.zeros_like(y), -rest * step / (power + step)], 1))
 
-    def _measure_softness(self, bands):
+    @staticmethod
+    def _softness_tiles(power):
+        """Energy of the three finest sizes over 64-pixel tiles, 3 x tiles."""
+        tiles = [F.avg_pool2d(p[:, 0:1], 32 >> k) for k, p in enumerate(power[:3])]
+        h, w = min(t.shape[-2] for t in tiles), min(t.shape[-1] for t in tiles)
+        return torch.cat([t[..., :h, :w].reshape(1, -1) for t in tiles])
+
+    def _read_softness(self, e):
         """How much contrast the finest two sizes have lost.
 
         Aerial scenes carry about the same contrast at every size (their
@@ -349,11 +285,8 @@ class ClearAir:
         that rule at the fine end, so the shortfall from band to band *is* the
         blur, measured on the picture itself.
         """
-        tiles = [F.avg_pool2d(b[:, 0:1] ** 2, 64 >> k) for k, b in enumerate(bands[:3])]
-        h, w = min(t.shape[-2] for t in tiles), min(t.shape[-1] for t in tiles)
-        if h * w < 12:
+        if e.shape[1] < 12:
             return
-        e = torch.cat([t[..., :h, :w].reshape(1, -1) for t in tiles]).cpu().numpy()
         floor = np.array(FLOOR_LUMA[:3])[:, None]
         solid = (e[0] > 2 * floor[0]) & (e[1] > 8 * floor[1])
         if solid.sum() < max(6, 0.02 * solid.size):
@@ -370,61 +303,107 @@ class ClearAir:
             return 1.0, 1.0
         second = np.clip(SHARP_RATIO[1] / self.softness[1], 1.0, CRISP_LIMIT[1])
         first = np.clip(second * SHARP_RATIO[0] / self.softness[0], 1.0, CRISP_LIMIT[0])
-        return float(first ** self.crisp), float(second ** self.crisp)
-
-    @staticmethod
-    def _hold(ycc, source):
-        """Restored brightness may pass its neighbourhood's range only a little,
-        so an edge gets steeper without growing a bright or dark outline."""
-        y, was = ycc[:, 0:1], source[:, 0:1]
-        high = F.max_pool2d(F.pad(was, (2, 2, 2, 2), mode='replicate'), 5, 1)
-        low = -F.max_pool2d(F.pad(-was, (2, 2, 2, 2), mode='replicate'), 5, 1)
-        slack = 0.18 * (high - low) + 0.5
-        return torch.cat([torch.minimum(torch.maximum(y, low - slack), high + slack), ycc[:, 1:3]], 1)
+        share = self.crisp * self.strength
+        return float(first ** share), float(second ** share)
 
     def close(self):
         self.helper.shutdown(wait=True)
 
     def set_steady(self, on):
-        self.memory = SceneMemory(self.device) if on else None
-        self.motion.reset()
+        self.memory = SceneMemory(self.ops) if on else None
 
-    def _is_cut(self, frame):
-        """A different scene, not a camera move: the coarse picture changed."""
+    def _judge(self, frame):
+        """``'same'`` scene, ``'odd'`` or ``'cut'``.
+
+        A damaged video frame and the first frame of a new scene look alike:
+        the coarse picture changes at once.  If the air already known cannot
+        lie over this picture, because its ground would be darker than nothing,
+        it is a new scene.  Otherwise the first such frame is shown with that
+        air and changes nothing; if the next one still does not match the scene
+        from before, that is a new scene too."""
         now = cv2.resize(frame, (32, 18), interpolation=cv2.INTER_AREA).astype(np.float32)
-        before, self.coarse = self.coarse, now
-        return before is not None and float(np.abs(now - before).mean()) > 18.0
+        changed = False
+        if self.coarse is not None:
+            # The camera's exposure scales the whole picture; that is no new scene.
+            exposure = float(np.clip(np.median((now + 1.0) / (self.coarse + 1.0)), 0.75, 1.33))
+            changed = float(np.abs(now - exposure * self.coarse).mean()) > SCENE_CHANGE
+        if changed and not self.suspect and self.atmosphere.contradicted(frame) < 0.08:
+            self.suspect = True
+            return 'odd'
+        self.coarse, self.suspect = now, False
+        return 'cut' if changed else 'same'
 
     def process(self, frame, stamp=None, cut=False, ignore=None):
         """Clear one uint8 BGR frame.  ``stamp`` is its time in seconds."""
         if frame is None or frame.ndim != 3 or frame.shape[2] != 3 or frame.dtype != np.uint8:
             raise ValueError('Clear Air expects uint8 BGR frames')
+        original = frame
+        if frame.shape[1] > self.max_width:
+            size = self.max_width, max(1, round(frame.shape[0] * self.max_width / frame.shape[1]))
+            frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
         if self.size is not None and self.size != frame.shape:
             self.reset()
         self.size = frame.shape
-        if self._is_cut(frame) or cut or (stamp is not None and self.stamp is not None and
-                                          not -0.001 <= stamp - self.stamp <= 2.0):
-            cut = True
+        crop = frame.shape[:2]
+        h, w = padded(*crop)
+        if (h, w) != crop:
+            frame = cv2.copyMakeBorder(frame, 0, h - crop[0], 0, w - crop[1], cv2.BORDER_REPLICATE)
+            if ignore is not None:
+                ignore = np.pad(np.asarray(ignore), ((0, h - ignore.shape[0]), (0, w - ignore.shape[1])), mode='edge')
+        frame = np.ascontiguousarray(frame)
+        settings = {'strength': self.strength, 'steady': self.memory is not None, 'crisp': self.crisp,
+                    'brighten': self.brighten, 'size': (crop[1], crop[0]), 'path': self.ops.name}
+        # A frozen feed repeats its last frame.  That is no new evidence.
+        thumb = frame[::7, ::7].copy()
+        repeated = self.thumb is not None and np.array_equal(thumb, self.thumb)
+        self.thumb = thumb
+        if repeated and self.result is not None and self.result.settings == settings and not cut:
+            self.stamp = self.atmosphere.stamp = stamp
+            return self.result
+        judged = self._judge(frame)
+        if judged == 'cut' or cut or (stamp is not None and self.stamp is not None and
+                                      not -0.001 <= stamp - self.stamp <= 2.0):
+            cut, judged = True, 'cut'
             self.motion.reset()
             self.tone = None
             if self.memory is not None:
                 self.memory.reset()
-        # Camera motion and atmosphere are independent; measure them side by side.
-        motion = self.helper.submit(self.motion.update, frame) if self.memory is not None else None
-        air = self.atmosphere.update(frame, stamp, cut, ignore)
-        tone = self._measure_tone(air, self.atmosphere.cells.mean, stamp)
-        found = motion.result() if motion is not None else None
+        found = None
+        if judged == 'odd' and self.tone is not None:
+            air, tone = self.atmosphere.last, self.tone
+        else:
+            # Camera motion and atmosphere are independent; measure them side by side.
+            motion = self.helper.submit(self.motion.update, frame)
+            air = self.atmosphere.update(frame, stamp, cut, ignore,
+                                         lambda: motion.result().H if motion.result().ok else None)
+            tone = self._measure_tone(air, self.atmosphere.cells.mean, stamp)
+            found = motion.result()
         if self.strength <= 0.0:
             if self.memory is not None:
                 self.memory.reset()             # its pose would go stale while it is not fed
-            return ClearFrame(frame.copy(), air, 1.0, 1.0)
+            self.result = ClearFrame(original.copy(), air, 1.0, 1.0, settings=settings)
+            return self.result
+        steady = self.memory is not None and judged != 'odd'
+        step, pose = 'start', None
+        if steady:
+            step, pose = self.memory.plan(found.H if found.ok else None, h, w)
+        coef = self._coefficients(air)
         with torch.no_grad():
-            x, looks = upload_bgr(frame, self.device), None
-            if self.memory is not None:
-                x, looks = self.memory.update(x, found.H if found.ok else None)
-            out, gain, proven, _ = self.render(x, air, tone, looks)
-            stats = torch.stack([gain.mean(), proven.mean(),
-                                 gain.new_ones(()) if looks is None else looks.mean()]).cpu().numpy()
-            image = download_bgr(out)
+            self.ops.set_control(control_block(air.airlight, air.gamma, self.strength, coef, pose), coef.shape)
+            (y, c), looks = self.ops.split(frame), None
+            if steady:
+                y, c, looks = self.memory.update(y, c, step)
+            develop, gain, proven, power = self.render(y, c, air, tone, looks, crop)
+            read = [torch.stack([gain.mean(), proven.mean(), gain.new_ones(()) if looks is None else looks.mean()])]
+            fresh = self.crisp > 0.0 and self.frames % 6 == 0
+            if fresh:
+                read.append(self._softness_tiles(power).flatten())
+            image = develop()
+            read = torch.cat(read).cpu().numpy()
+        if not np.isfinite(read).all():
+            raise RuntimeError('the picture arithmetic produced invalid numbers on %s' % self.device)
+        if fresh:
+            self._read_softness(read[3:].reshape(3, -1))
         self.frames += 1
-        return ClearFrame(image, air, float(stats[0]), float(stats[1]), float(stats[2]))
+        self.result = ClearFrame(image, air, float(read[0]), float(read[1]), float(read[2]), settings=settings)
+        return self.result

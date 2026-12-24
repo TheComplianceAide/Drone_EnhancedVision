@@ -781,7 +781,7 @@ class App:
                 "_ClearAir.py",
                 "\u25d1",
                 "Astra Clear Air",
-                "NEW: see through haze, live",
+                "EXPERIMENTAL: see through haze, live",
             ),
             (
                 "_FableView.py",

@@ -47,6 +47,7 @@ MAX_VEIL = 0.94
 AIR_COLOUR = np.log([1.08, 1.0, 0.92])      # usual colour of daylight haze, B G R
 AIR_PRIOR = (0.55, 0.5)       # airlight in a daylight exposure: linear level, spread in stops
 BANK_SLOPE = 1.2             # steepest change of a local bank against the ramp, per picture width
+EDGE_GAIN = 0.65             # share of a step in the dark level the veil may follow at once
 RAMP_ROOM = 1.5              # how much thicker than the ground ramp a local bank may be
 SHADE_BLUE = 0.012           # blue that open shade may honestly show, relative to the airlight
 MAX_TINT = 0.12              # largest local departure of the veil colour, relative
@@ -77,6 +78,7 @@ class AirEstimate:
     horizon: float | None = None         # row / height where u = 0 at mid-width
     valid: bool = True
     notes: list = field(default_factory=list)
+    before: tuple | None = None          # last airlight, gamma and veil, moved to this frame; exposure change
 
 
 def _erode(a, r):
@@ -97,15 +99,17 @@ def axes(h, w):
     return (x - (w - 1) / 2.0) / w, (y - (h - 1) / 2.0) / w
 
 
-def envelope(level, edge, slope_x, slope_y, edge_gain, steps=(32, 16, 8, 4, 2, 1)):
+def envelope(level, edge, slope_x, slope_y, edge_gain):
     """Largest V <= level with |V(p)-V(q)| <= slope*|p-q| + edge_gain*|edge(p)-edge(q)|.
 
-    Min-plus (tropical) convolution with a cone, run coarse to fine.  Each pass
-    can only lower V, and it never drops below the true envelope.
+    Min-plus (tropical) convolution with a cone, run coarse to fine and twice,
+    so that one dark point is felt across the whole picture.  Each pass can
+    only lower V, and it never drops below the true envelope.
     """
     v = level.copy()
     h, w = v.shape
-    for s in steps:
+    steps = [2 ** k for k in range(int(math.log2(max(2, max(h, w) - 1))), -1, -1)]
+    for s in steps + steps:
         for dy, dx in ((0, s), (s, 0), (s, s), (s, -s)):
             if dy >= h or abs(dx) >= w:
                 continue
@@ -299,6 +303,18 @@ def fit_plane(veil, weight, X, Y, start=None, quantile=0.12, curvature=2e-4, sam
     return best, best_loss
 
 
+def move_plane(p, motion, frame_shape):
+    """The same ground ramp after the camera moved by ``motion``."""
+    h, w = frame_shape[:2]
+    X, Y = np.array([-0.4, 0.4, 0.0]), np.array([-0.2, -0.2, 0.2])
+    q = motion @ np.stack([X * w + (w - 1) / 2.0, Y * w + (h - 1) / 2.0, np.ones(3)])
+    x, y = (q[0] / q[2] - (w - 1) / 2.0) / w, (q[1] / q[2] - (h - 1) / 2.0) / w
+    M = np.stack([np.ones(3), x, y], 1)
+    if abs(np.linalg.det(M)) < 1e-3:
+        return p
+    return np.linalg.solve(M, p[0] + p[1] * X + p[2] * Y)
+
+
 class _Cells:
     """Dark level and mean of a frame on the cell grid, linear light."""
 
@@ -356,7 +372,7 @@ def _windows(cells, on_ground):
     return low[use].astype(np.float64), np.sqrt(power[use]).astype(np.float64)
 
 
-def vanishing_airlight(low, contrast):
+def vanishing_airlight(low, contrast, usual=None):
     """Brightness of the airlight when no sky is in view, green channel.
 
     Air takes contrast away in exact proportion to the light it adds: a window
@@ -368,27 +384,34 @@ def vanishing_airlight(low, contrast):
     bright roof or a lake does not steer it), combined with what a daylight
     exposure makes likely and with the bound ``A >= V``.
 
-    Returns ``(brightness, veil colour)``; the colour is that of the veil in
-    the hazier windows, the few brightest left out because they are walls and
-    roofs rather than air.
+    ``usual`` is the airlight this flight has shown so far; it takes the place
+    of the general expectation.
+
+    Returns ``(brightness, veil colour, trust)``; the colour is that of the
+    veil in the hazier windows, the few brightest left out because they are
+    walls and roofs rather than air.  ``trust`` is near 1 when some airlight
+    explains the run of contrast, near 0 when none does.
     """
     grid = np.geomspace(0.05, 1.1, 90)
-    score = -0.5 * (np.log2(grid / AIR_PRIOR[0]) / AIR_PRIOR[1]) ** 2
+    score = -0.5 * (np.log2(grid / (AIR_PRIOR[0] if usual is None else usual)) / AIR_PRIOR[1]) ** 2
     if len(low) < 40:
-        return float(grid[score.argmax()]), None
+        return float(grid[score.argmax()]), None, 0.0
     v, c = low[:, 1], contrast
     top = float(np.quantile(v, 0.97))
     score -= 0.5 * (np.minimum(np.log2(grid / (1.03 * top)), 0.0) / 0.06) ** 2
     rv = _ranks(v)
     rc = _ranks(c / np.maximum(grid[:, None] - v, 0.03 * grid[:, None]))
     rho = (rc * rv).sum(-1) / np.sqrt((rc * rc).sum(-1) * (rv * rv).sum() + 1e-12)
-    score -= 0.5 * (rho / 0.12) ** 2
+    # Where no airlight explains the picture, the best of them says little.
+    score -= 0.5 * rho ** 2 / (0.12 ** 2 + float((rho ** 2).min()))
     weight = np.exp(score - score.max())
     hazier = (v >= np.quantile(v, 0.60)) & (v <= np.quantile(v, 0.95))
-    return float(np.exp((weight * np.log(grid)).sum() / weight.sum())), np.maximum(np.median(low[hazier], axis=0), 1e-3)
+    best = float(np.exp((weight * np.log(grid)).sum() / weight.sum()))
+    trust = math.exp(-0.5 * (float(np.interp(best, grid, rho)) / 0.12) ** 2)
+    return best, np.maximum(np.median(low[hazier], axis=0), 1e-3), trust
 
 
-def measure_globals(cells, noise=0.7, start=None):
+def measure_globals(cells, noise=0.7, start=None, usual=None):
     """Airlight, spectral exponent, ground ramp and sky from one frame."""
     dark, mean = cells.dark, cells.mean
     hc, wc = cells.shape
@@ -414,11 +437,12 @@ def measure_globals(cells, noise=0.7, start=None):
     dark_top = np.array([np.quantile(wide[..., c][on_ground], 0.995) for c in range(3)])
     pick = on_ground & (wide[..., 1] >= np.quantile(order, 0.985))
     airlight = np.median(mean[pick], axis=0)
+    trusted = 1.0
     if sky_conf < 1.0:
         # No sky, or no certain one.  The thickest veil in view gives the
         # colour; its depth, and so how much colour the air itself adds,
         # follows from the airlight's brightness.
-        green, veil = vanishing_airlight(low, contrast)
+        green, veil, trusted = vanishing_airlight(low, contrast, usual)
         if veil is None:
             veil = np.maximum(np.median(wide[pick], axis=0), 1e-3)
         depth = -math.log(max(1.0 - veil[1] / green, 0.02))
@@ -462,7 +486,7 @@ def measure_globals(cells, noise=0.7, start=None):
         plane, error = np.array([50.0, 0.0, 0.0]), 1.0
         notes.append('no ground to fit')
     return dict(airlight=airlight, alpha=float(alpha), plane=np.asarray(plane, dtype=np.float64),
-                error=float(error), sky=sky.astype(np.float32), sky_conf=sky_conf, notes=notes)
+                error=float(error), sky=sky.astype(np.float32), sky_conf=sky_conf, notes=notes, trusted=trusted)
 
 
 def measure_veil(cells, airlight, alpha, plane, sky):
@@ -474,14 +498,20 @@ def measure_veil(cells, airlight, alpha, plane, sky):
     fraction = np.clip(cells.dark / A, 0.0, 0.985)
     # Every channel bounds the optical depth; the tightest one counts.
     veil_cap = 1.0 - np.exp(-(-np.log1p(-fraction) / gamma).min(-1))
+    ramp = (1.0 / _plane_value(plane, X, Y)).astype(np.float32)
+    expected = np.maximum(1.0 - np.exp(-ramp), 0.03)
+    # A small spot far darker than the air there allows is in front of the air
+    # and not in it: a bird, a rotor, a mark on the screen.
+    around = _erode(_dilate(veil_cap, 4), 4)
+    spot = (veil_cap < 0.5 * np.minimum(around, expected)) & (expected > 0.15)
+    if spot.any():
+        veil_cap = np.where(_dilate(spot.astype(np.uint8), 1) > 0, around, veil_cap)
     low = _erode(veil_cap, 1)
     edge = cv2.GaussianBlur(_erode(veil_cap, 2), (0, 0), 1.2)
     # The envelope is taken of the veil *relative to the ground ramp*, whose
     # own steepness near the horizon then costs nothing.
-    ramp = (1.0 / _plane_value(plane, X, Y)).astype(np.float32)
-    expected = np.maximum(1.0 - np.exp(-ramp), 0.03)
     slope = BANK_SLOPE / wc
-    local = envelope(low / expected, edge / expected, 0.27 * slope, slope, 0.85) * expected
+    local = envelope(low / expected, edge / expected, 0.27 * slope, slope, EDGE_GAIN) * expected
     veil = np.minimum(local, 1.0 - np.exp(-ramp * RAMP_ROOM))
     veil = np.minimum(cv2.GaussianBlur(veil, (0, 0), 1.6), _dilate(low, 2))
     # Above the skyline there is no ground to clear.  Half of what every part
@@ -524,22 +554,36 @@ class Atmosphere:
     """The estimate carried through a stream.
 
     Airlight, colour exponent and ground ramp belong to the weather and the
-    view, so they are measured every few frames and settle over about a
-    second.  The veil itself is measured in every frame.  When a new
-    measurement disagrees strongly (a zoom step, a new scene) the state follows
-    at once instead of easing.
+    view, so they are measured every few frames and eased in over about a
+    second.  When new measurements disagree strongly twice in a row (a zoom
+    step, a new scene) the state follows in a few frames instead.
+
+    What the camera itself does needs no such patience, because it is known:
+    its motion moves the ground ramp and the veil, and its automatic exposure
+    scales the airlight.  Both are applied to everything remembered before
+    anything new is measured, so a pan, a zoom or an exposure change leaves the
+    estimate as good as it was.
+
+    The veil is measured in every frame.  It belongs to the place, so the new
+    one settles into the one carried along; a dark object passing through does
+    not make the air around it flicker.  What is remembered is the *light* the
+    air adds, so a new airlight changes its colour and not its amount.
     """
 
-    def __init__(self, every=4, settle=1.0, noise=0.7):
+    def __init__(self, every=4, settle=1.0, noise=0.7, veil_settle=0.35):
         self.every, self.settle, self.noise = int(every), float(settle), float(noise)
+        self.veil_settle = float(veil_settle)
+        self.usual = None
         self.reset()
 
     def reset(self):
-        self.state = None
+        """A new scene.  The air of the flight is still the same air."""
+        self.state = self.goal = None
         self.count = 0
         self.stamp = None
-        self.jumps = 0
-        self.cells = self.last = None
+        self.jumps = self.odd_sky = 0
+        self.pace = self.settle
+        self.cells = self.last = self.mean = None
 
     def _disagreement(self, g):
         s = self.state
@@ -549,34 +593,133 @@ class Atmosphere:
         now, old = (1.0 - np.exp(-1.0 / _plane_value(p, X, Y)) for p in (g['plane'], s['plane']))
         return max(colour, float(np.max(np.abs(now - old))) / 0.15)
 
-    def update(self, frame, stamp=None, cut=False, ignore=None):
+    def _accept(self, g):
+        """A new target for the slow quantities.  Returns the sky mask to use
+        from now on, or ``None`` to keep the present one."""
+        if self.state is None:
+            self.state, self.goal = dict(g), g
+            return None
+        # Sky does not come and go.  Near the limit of what can be told the
+        # finding flips from frame to frame, so a change has to be repeated:
+        # twice to appear, for about a second to disappear while the place it
+        # was seen in is still in view.
+        had, has = float(self.state['sky'].mean()) > 0.01, g['sky_conf'] > 0.0
+        self.odd_sky = self.odd_sky + 1 if had != has else 0
+        if 0 < self.odd_sky < (8 if had else 2):
+            return None
+        off = self._disagreement(g)
+        # One odd frame is ignored; a repeated disagreement is a new scene.
+        self.jumps = self.jumps + 1 if off > 1.0 else 0
+        if self.jumps == 1:
+            return None
+        if self.jumps >= 2:
+            self.pace = min(self.settle, 0.15)
+        elif off < 0.35:
+            self.pace = self.settle
+        self.goal = g
+        return g['sky']
+
+    def _follow_camera(self, cells, motion, frame_shape):
+        """Move everything remembered along with the camera; returns the moved
+        cell planes, where they are valid, and the exposure change."""
+        before = self.last
+        past = np.dstack([before.veil, before.tint, self.state['sky'], self.mean])
+        valid = None
+        if motion is not None:
+            past, valid = self._carry(past, motion, frame_shape)
+            if valid is not None:
+                for q in (self.state, self.goal):
+                    q['plane'] = move_plane(q['plane'], motion, frame_shape)
+        # The same ground before and after: a common factor is the exposure.
+        old, new = past[..., 5], cells.mean[..., 1]
+        use = (old > 0.01) & (new > 0.01) & (old < 0.9) & (new < 0.9)
+        if valid is not None:
+            use &= valid
+        change = 1.0
+        if motion is not None and use.sum() > 0.2 * use.size:
+            change = float(np.clip(np.exp(np.median(np.log(new[use] / old[use]))), 0.7, 1.4))
+        for q in (self.state, self.goal):
+            q['airlight'] = q['airlight'] * change
+        if self.usual is not None:
+            self.usual *= change
+        return past, valid, change
+
+    def contradicted(self, frame):
+        """Share of the structured ground that is darker than the light the
+        present air would add there: impossible in the same scene."""
+        cells = _Cells(frame)
+        air = self.last
+        if air is None or cells.shape != air.veil.shape:
+            return 1.0
+        light = air.airlight[1] * air.veil
+        level = cells.mean[..., 1]
+        structured = np.abs(level - _box(level, 1)) > 0.004
+        if structured.sum() < 0.05 * structured.size:
+            return 0.0
+        return float((level < 0.92 * light - 0.004)[structured].mean())
+
+    @staticmethod
+    def _carry(planes, motion, frame_shape):
+        """Move cell planes along with the camera; also where they are valid."""
+        h, w = planes.shape[:2]
+        S = np.array([[w / frame_shape[1], 0, 0.5 * w / frame_shape[1] - 0.5],
+                      [0, h / frame_shape[0], 0.5 * h / frame_shape[0] - 0.5], [0, 0, 1.0]])
+        M = S @ motion @ np.linalg.inv(S)
+        corners = np.array([[0, 0, 1], [w, 0, 1], [0, h, 1], [w, h, 1]], np.float64).T
+        q = M @ corners
+        if np.max(np.abs(q[:2] / q[2] - corners[:2])) < 0.05:
+            return planes, None
+        moved = cv2.warpPerspective(planes, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        inside = cv2.warpPerspective(np.ones((h, w), np.float32), M, (w, h), flags=cv2.INTER_LINEAR,
+                                     borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        return moved, inside > 0.98
+
+    def update(self, frame, stamp=None, cut=False, ignore=None, motion=None):
+        """``motion`` is a function that returns the 3x3 motion from the last
+        frame to this one, or ``None`` if it is not known.  It is called after
+        the measurements that do not need it, so it may still be running."""
         cells = _Cells(frame, ignore)
         if cut or (self.state is not None and self.state['sky'].shape != cells.shape):
             self.reset()
-        if self.state is None or self.count % self.every == 0:
-            g = measure_globals(cells, self.noise, None if self.state is None else self.state['plane'])
-            if self.state is None:
-                self.state = g
-            else:
-                dt = 1.0 / 30.0 * self.every if stamp is None or self.stamp is None else \
-                    float(np.clip(stamp - self.stamp, 0.0, 1.0))
-                rate = 1.0 - math.exp(-dt / self.settle)
-                off = self._disagreement(g)
-                # One odd frame is ignored; a repeated disagreement is a new scene.
-                self.jumps = self.jumps + 1 if off > 1.0 else 0
-                if self.jumps >= 2:
-                    rate = max(rate, 0.5)
-                s = self.state
-                s['airlight'] = np.exp((1 - rate) * np.log(s['airlight']) + rate * np.log(g['airlight']))
-                s['alpha'] = (1 - rate) * s['alpha'] + rate * g['alpha']
-                s['plane'] = (1 - rate) * s['plane'] + rate * g['plane']
-                s['error'], s['notes'] = g['error'], g['notes']
-                s['sky'], s['sky_conf'] = g['sky'], g['sky_conf']
-            self.stamp = stamp
-        self.count += 1
+        dt = 1.0 / 30.0 if stamp is None or self.stamp is None else float(np.clip(stamp - self.stamp, 0.0, 1.0))
+        self.stamp = stamp
         self.cells = cells
-        s = self.state
+        new = None
+        if self.state is None or self.count % self.every == 0:
+            new = measure_globals(cells, self.noise, None if self.state is None else self.state['plane'], self.usual)
+            # What the air of this flight looks like, learned where it shows clearly.
+            level = float(new['airlight'][1])
+            self.usual = level if self.usual is None and new['trusted'] > 0.5 else self.usual
+            if self.usual is not None:
+                self.usual *= (level / self.usual) ** (0.12 * new['trusted'])
+        self.count += 1
+        before, past, valid, found, change = self.last, None, None, None, 1.0
+        if before is not None:
+            found = motion() if motion is not None else None
+            past, valid, change = self._follow_camera(cells, found, frame.shape)
+            self.state['sky'] = past[..., 4]
+        was = None if past is None else (self.state['airlight'].copy(), before.gamma, past[..., 0].copy(), change)
+        sky = self._accept(new) if new is not None else None
+        s, g = self.state, self.goal
+        rate = 1.0 - math.exp(-dt / self.pace)
+        s['airlight'] = np.exp((1 - rate) * np.log(s['airlight']) + rate * np.log(g['airlight']))
+        s['alpha'] = (1 - rate) * s['alpha'] + rate * g['alpha']
+        s['plane'] = (1 - rate) * s['plane'] + rate * g['plane']
+        s['error'], s['notes'], s['sky_conf'] = g['error'], g['notes'], g['sky_conf']
+        if sky is not None:
+            s['sky'] = s['sky'] + 0.6 * (sky - s['sky'])
+            s['sky'][s['sky'] < 0.01] = 0.0
         air = measure_veil(cells, s['airlight'], s['alpha'], s['plane'], s['sky'])
+        if past is not None:
+            # Without a known motion the past counts for less.
+            k = 1.0 - math.exp(-dt / self.veil_settle)
+            k = np.float32(k if found is not None or motion is None else max(k, 0.5))
+            k = k if valid is None else np.where(valid, k, np.float32(1.0))
+            known = past[..., 0] * np.float32(was[0][1] / s['airlight'][1])
+            air.veil = np.clip(known + k * (air.veil - known), 0.0, MAX_VEIL).astype(np.float32)
+            air.tint = past[..., 1:4] + (k if np.ndim(k) == 0 else k[..., None]) * (air.tint - past[..., 1:4])
+            air.before = was
+        self.mean = cells.mean[..., 1]
         air.plane_error, air.notes = s['error'], list(s['notes'])
         self.last = air
         return air

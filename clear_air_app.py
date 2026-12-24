@@ -10,16 +10,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import threading
 import time
 from collections import deque
-from datetime import datetime
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from clear_air_engine import ClearAir
+from clear_air_ops import padded
 from fable_view_app import (ACCENT, AMBER, BG, BORDER, DEFAULT_URL, FG, RED, SECONDARY, SURFACE, Pump, Recorder,
                             Saver, aspect_fit, chip, in_rect, is_stream, load_script, open_source, place, text,
                             text_width)
@@ -31,6 +33,9 @@ ROOT = Path(__file__).resolve().parent
 MODES = ('clear', 'compare', 'raw')
 STRENGTHS = (0.0, 0.25, 0.5, 0.75, 0.9, 1.0)
 ZOOMS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
+STALE = 0.6                     # seconds without a new picture before its age is shown
+SLOW_MS = 48.0                  # a picture that takes longer than this is processed smaller
+WIDTHS = (1920, 1600, 1280, 960)
 
 
 def haze_word(tau):
@@ -41,8 +46,24 @@ def haze_word(tau):
     return 'Fog'
 
 
+@dataclass(frozen=True)
+class Shown:
+    """One finished picture.  The window draws from it without waiting for the
+    engine, which is already working on the next one."""
+    frame: np.ndarray
+    result: object
+    pts: float
+    at: float
+
+
 class Session:
-    """Engine, source state and operator settings.  ``Pump`` drives it."""
+    """Engine, source state and operator settings.  ``Pump`` drives it.
+
+    The engine thread publishes ``shown`` as one object; the window only reads
+    it.  The operator's settings live here and are handed to the engine between
+    two frames, so a key press never waits for a picture and every picture is
+    made with one consistent set.
+    """
 
     def __init__(self, device='auto', require_mps=False, captures=None, strength=1.0):
         self.engine = ClearAir(device, require_mps, strength=strength)
@@ -54,9 +75,13 @@ class Session:
         self.wipe, self.wipe_goal, self.wipe_rate = 0.5, 0.5, 0.0
         self.zoom, self.centre = 1.0, (0.5, 0.5)
         self.more = self.air_map = False
-        self.frame = self.result = None
-        self.pts = self.first_pts = None
+        self.shown = None
+        self.first_pts = None
         self.frames = 0
+        self.strength, self.crisp, self.steady = float(strength), 1.0, True
+        self.restart = False
+        self.governed = True
+        self.slow_since = None
         self.times = deque(maxlen=600)
         self.finished = deque(maxlen=60)
         self.message, self.message_until = '', 0.0
@@ -64,7 +89,25 @@ class Session:
     def notice(self, value, seconds=2.5):
         self.message, self.message_until = value, time.monotonic() + seconds
 
+    frame = property(lambda self: None if self.shown is None else self.shown.frame)
+    result = property(lambda self: None if self.shown is None else self.shown.result)
+    pts = property(lambda self: None if self.shown is None else self.shown.pts)
+
+    def age(self):
+        """Seconds since the picture on screen was finished."""
+        return 0.0 if self.shown is None else time.monotonic() - self.shown.at
+
+    def _hand_over(self):
+        engine = self.engine
+        engine.strength, engine.crisp = self.strength, self.crisp
+        if self.steady != (engine.memory is not None):
+            engine.set_steady(self.steady)
+        if self.restart:
+            self.restart = False
+            engine.reset()
+
     def process(self, frame, pts):
+        self._hand_over()
         t0 = time.perf_counter()
         result = self.engine.process(frame, pts)
         self.times.append(1000.0 * (time.perf_counter() - t0))
@@ -75,34 +118,56 @@ class Session:
             step = self.wipe_rate * max(0.0, pts - self.pts)
             gap = self.wipe_goal - self.wipe
             self.wipe += float(np.clip(gap, -step, step))
-        self.frame, self.result, self.pts = frame, result, pts
+        self.shown = Shown(frame, result, pts, time.monotonic())
         self.frames += 1
+        self._govern()
+
+    def _govern(self):
+        """Keep it live: if pictures take too long, work on a smaller one.
+
+        One step at a time, after at least 20 pictures at the present size, and
+        never back up by itself, so the picture does not pulse between sizes."""
+        if not self.governed or self.frames < 24:
+            return
+        if self.slow_since is None:
+            self.slow_since = self.frames
+        if self.frames - self.slow_since < 20:
+            return
+        recent = float(np.median(list(self.times)[-15:]))
+        width = min(self.engine.max_width, self.shown.frame.shape[1])
+        smaller = [w for w in WIDTHS if w < width]
+        if recent > SLOW_MS and smaller:
+            self.engine.max_width, self.slow_since = smaller[0], self.frames
+            self.notice('Working at %d wide to stay live' % smaller[0], 4)
 
     def fps(self):
         if len(self.finished) < 5:
             return 0.0
         return (len(self.finished) - 1) / max(1e-3, self.finished[-1] - self.finished[0])
 
-    def region(self):
+    def region(self, frame=None):
         """Visible part of the frame: x, y, w, h in frame pixels."""
-        h, w = self.frame.shape[:2]
+        h, w = (self.frame if frame is None else frame).shape[:2]
         cw, ch = w / self.zoom, h / self.zoom
         x = float(np.clip(self.centre[0] * w - cw / 2, 0, w - cw))
         y = float(np.clip(self.centre[1] * h - ch / 2, 0, h - ch))
         return int(round(x)), int(round(y)), int(round(cw)), int(round(ch))
 
     def save(self, view=None, source=''):
-        if self.result is None:
+        shown = self.shown
+        if shown is None:
             return self.notice('Nothing to save yet')
-        air = self.result.air
-        details = {'app': 'Clear Air', 'source': source, 'source_time': self.pts, 'device': str(self.device),
-                   'strength': self.engine.strength, 'steady': self.engine.memory is not None,
-                   'airlight_bgr_linear': air.airlight, 'exponent': air.alpha, 'ground_ramp': air.plane,
-                   'optical_depth_near_far': air.ground_tau, 'sky_fraction': air.sky_fraction,
-                   'contrast_gain': self.result.gain, 'looks': self.result.stacked, 'notes': air.notes,
-                   'meaning': 'raw.png is the decoded frame, untouched. clear.png is the same pixels with the '
-                              'estimated air removed; it contains no generated detail.'}
-        images = {'raw': self.frame, 'clear': self.result.image, 'air_map': air_picture(self), 'view': view}
+        air, made = shown.result.air, shown.result.settings
+        details = {'app': 'Clear Air', 'source': source, 'source_time': shown.pts, 'device': str(self.device),
+                   'made_with': made, 'airlight_bgr_linear': air.airlight, 'exponent': air.alpha,
+                   'ground_ramp': air.plane, 'optical_depth_near_far': air.ground_tau,
+                   'sky_fraction': air.sky_fraction, 'contrast_gain': shown.result.gain,
+                   'looks': shown.result.stacked, 'notes': air.notes,
+                   'meaning': 'raw.png is the decoded frame, untouched. clear.png is the same frame with the '
+                              'estimated air removed, made with the settings in made_with; it contains no '
+                              'generated detail. view.png is the window.'}
+        images = {'raw': shown.frame, 'clear': shown.result.image, 'air_map': air_picture(shown), 'view': view}
+        self.saver.error = None
         self.notice('Saving' if self.saver.request(images, details) else 'Still saving the last one')
 
     def close(self):
@@ -110,11 +175,28 @@ class Session:
         self.engine.close()
 
 
-def air_picture(s):
+def air_picture(shown):
     """How much of each point's light the air had taken, dark = none."""
-    air = s.result.air
-    veil = cv2.resize(air.veil, (s.frame.shape[1], s.frame.shape[0]), interpolation=cv2.INTER_LINEAR)
+    h, w = shown.result.image.shape[:2]
+    H, W = padded(h, w)                         # the engine measures on the padded frame
+    veil = cv2.resize(shown.result.air.veil, (W, H), interpolation=cv2.INTER_LINEAR)[:h, :w]
     return cv2.applyColorMap((veil * 255).astype(np.uint8), cv2.COLORMAP_INFERNO)
+
+
+def feed_state(s, source):
+    """What the pilot must know about the picture: word, colour, dimmed."""
+    live = getattr(source, 'live', False)
+    status = str(getattr(source, 'status', ''))
+    if s.paused:
+        return 'PAUSED', AMBER, False
+    if not live:
+        return ('REPLAY ENDED', AMBER, False) if getattr(source, 'ended', False) else ('REPLAY', SECONDARY, False)
+    age = s.age()
+    if status and status.lower() not in ('live', 'ok', 'connected'):
+        return '%s, PICTURE %.0f s OLD' % (status.upper(), age), RED, True
+    if age > STALE:
+        return 'NO NEW PICTURE FOR %.1f s' % age, RED, age > 1.5
+    return 'LIVE', ACCENT, False
 
 
 class View:
@@ -130,13 +212,14 @@ class View:
         bar = int(BAR_H * u)
         area = (0, 0, W, H - bar)
         self.buttons = []
-        if s.frame is None:
+        shown = s.shown
+        if shown is None:
             title = 'Waiting for video'
             text(canvas, title, (W - text_width(title, 30 * u, True)) // 2, H * 0.42, 30 * u, FG, True)
-            note = getattr(source, 'name', '')
-            text(canvas, note, (W - text_width(note, 17 * u)) // 2, H * 0.42 + 48 * u, 17 * u, SECONDARY)
+            for k, note in enumerate((getattr(source, 'name', ''), str(getattr(source, 'status', '')))):
+                text(canvas, note, (W - text_width(note, 17 * u)) // 2, H * 0.42 + (48 + 28 * k) * u, 17 * u, SECONDARY)
         else:
-            self._picture(canvas, area, u, s, source)
+            self._picture(canvas, area, u, s, source, shown)
         self._bar(canvas, (0, H - bar, W, bar), u, s)
         if s.more:
             self._drawer(canvas, area, u, s, source)
@@ -145,13 +228,16 @@ class View:
             chip(canvas, s.message, (W - w) // 2, area[3] - 56 * u, 20 * u)
         return canvas
 
-    def _picture(self, canvas, area, u, s, source):
-        x, y, w, h = s.region()
+    def _picture(self, canvas, area, u, s, source, shown):
+        x, y, w, h = s.region(shown.frame)
         self.video = rect = aspect_fit(area, w, h)
-        raw = s.frame[y:y + h, x:x + w]
-        shown = air_picture(s) if s.air_map else s.result.image
-        clear = shown[y:y + h, x:x + w]
+        raw = shown.frame[y:y + h, x:x + w]
+        done = air_picture(shown) if s.air_map else shown.result.image
+        k = done.shape[1] / shown.frame.shape[1]        # below 1 when the engine works smaller
+        clear = done[int(y * k):max(int(y * k) + 1, round((y + h) * k)),
+                     int(x * k):max(int(x * k) + 1, round((x + w) * k))]
         rx, ry, rw, rh = rect
+        before = 'Live feed' if getattr(source, 'live', False) else 'Decoded video'
         if s.mode == 'raw':
             place(canvas, rect, raw)
         else:
@@ -166,31 +252,29 @@ class View:
                 line = rx + cut
                 canvas[ry:ry + rh, max(rx, line - 1):line + 1] = (255, 255, 255)
             if cut > 130 * u:
-                chip(canvas, 'Live feed', rx + 14 * u, ry + rh - 44 * u, 17 * u)
+                chip(canvas, before, rx + 14 * u, ry + rh - 44 * u, 17 * u)
             if rw - cut > 130 * u:
                 label = 'Clear Air'
                 chip(canvas, label, rx + rw - text_width(label, 17 * u, True) - 36 * u, ry + rh - 44 * u, 17 * u, ACCENT)
         elif s.mode == 'raw':
-            chip(canvas, 'Live feed, untouched', rx + 14 * u, ry + rh - 44 * u, 17 * u, AMBER)
+            chip(canvas, before + ', untouched', rx + 14 * u, ry + rh - 44 * u, 17 * u, AMBER)
         elif s.air_map:
             chip(canvas, 'Air map: bright = hidden by haze', rx + 14 * u, ry + rh - 44 * u, 17 * u, AMBER)
         # State, top left: only what the pilot needs.
-        state, colour = ('LIVE', ACCENT) if getattr(source, 'live', False) else ('REPLAY', SECONDARY)
-        status = str(getattr(source, 'status', ''))
-        if getattr(source, 'live', False) and status and status.lower() not in ('live', 'ok', 'connected'):
-            state, colour = status.upper(), RED
-        if s.paused:
-            state, colour = 'PAUSED', AMBER
+        state, colour, dim = feed_state(s, source)
+        if dim:
+            view = canvas[ry:ry + rh, rx:rx + rw]
+            view[:] = view // 2
         after = chip(canvas, state, rx + 14 * u, ry + 12 * u, 16 * u, colour)
-        after = chip(canvas, haze_word(s.result.air.ground_tau[1]), after, ry + 12 * u, 16 * u)
+        after = chip(canvas, haze_word(shown.result.air.ground_tau[1]), after, ry + 12 * u, 16 * u)
         if s.zoom > 1:
             chip(canvas, '%.3gx zoom' % s.zoom, after, ry + 12 * u, 16 * u)
 
     def _bar(self, canvas, rect, u, s):
         x, y, w, h = rect
         canvas[y:y + h, x:x + w] = BG
-        items = [('raw', 'Live feed', s.mode == 'raw'), ('compare', 'Compare', s.mode == 'compare'),
-                 ('less', 'Less', False), ('strength', 'Clearing %d%%' % round(100 * s.engine.strength), None),
+        items = [('raw', 'Untouched', s.mode == 'raw'), ('compare', 'Compare', s.mode == 'compare'),
+                 ('less', 'Less', False), ('strength', 'Clearing %d%%' % round(100 * s.strength), None),
                  ('stronger', 'Stronger', False), ('zoom', 'Zoom %.3gx' % s.zoom, s.zoom > 1),
                  ('save', 'Save', False), ('more', 'More', s.more)]
         gap = int(8 * u)
@@ -207,14 +291,14 @@ class View:
                  ACCENT if active else FG, True)
 
     def _drawer(self, canvas, area, u, s, source):
-        w, h = int(430 * u), int(470 * u)
+        w, h = int(430 * u), int(495 * u)
         x, y = area[2] - w - int(16 * u), int(16 * u)
         panel = canvas[y:y + h, x:x + w]
         panel[:] = (panel * 0.12 + np.array(BG) * 0.88).astype(np.uint8)
         cv2.rectangle(canvas, (x, y), (x + w, y + h), BORDER, 1)
         row = y + int(14 * u)
-        for name, label, on in (('steady', 'Steady picture (hover)', s.engine.memory is not None),
-                                ('crisp', 'Restore sharpness', s.engine.crisp > 0),
+        for name, label, on in (('steady', 'Steady picture (hover)', s.steady),
+                                ('crisp', 'Restore sharpness', s.crisp > 0),
                                 ('air_map', 'Show the air map', s.air_map)):
             r = (x + int(14 * u), row, w - int(28 * u), int(40 * u))
             cv2.rectangle(canvas, (r[0], r[1]), (r[0] + r[2], r[1] + r[3]), ACCENT if on else BORDER, 1)
@@ -225,14 +309,17 @@ class View:
             self.buttons.append((name, r))
             row += int(48 * u)
         lines = []
-        if s.result is not None:
-            air = s.result.air
-            lines = ['%.0f pictures a second on %s' % (s.fps(), str(s.device).upper()),
-                     'Contrast given back: %.1fx on average' % s.result.gain,
+        shown = s.shown
+        if shown is not None:
+            air, size = shown.result.air, shown.result.settings.get('size', shown.frame.shape[1::-1])
+            lines = ['%.0f pictures a second on %s, %d x %d' % (s.fps(), str(s.device).upper(), *size),
+                     'Contrast given back: %.1fx on average' % shown.result.gain,
                      'Light lost to air: %d%% near, %d%% far' % tuple(
                          round(100 * (1 - float(np.exp(-t)))) for t in air.ground_tau),
-                     'Frames agreeing: %.0f' % s.result.stacked]
-        lines += ['', 'Space  live feed        C  compare', 'Up/Down  clearing       + / -  zoom',
+                     'Frames agreeing: %.0f' % shown.result.stacked]
+            if s.engine.warning:
+                lines.append(s.engine.warning[:52])
+        lines += ['', 'Space  untouched        C  compare', 'Up/Down  clearing       + / -  zoom',
                   'S  save     R  start over     M  more', 'P  pause     Q  quit', 'Click the picture to zoom in there.']
         row += int(6 * u)
         for line in lines:
@@ -254,43 +341,42 @@ class Controls:
         s = self.s
         self.actions += 1
         self.dirty = True
-        with s.lock:
-            if name == 'raw':
-                if s.mode == 'raw':
-                    s.mode = self.before_raw
-                else:
-                    self.before_raw, s.mode = s.mode, 'raw'
-            elif name == 'compare':
-                s.mode = 'clear' if s.mode == 'compare' else 'compare'
-            elif name in ('less', 'stronger'):
-                near = int(np.argmin([abs(v - s.engine.strength) for v in STRENGTHS]))
-                s.engine.strength = STRENGTHS[int(np.clip(near + (1 if name == 'stronger' else -1), 0, len(STRENGTHS) - 1))]
-            elif name == 'zoom':
-                self._zoom(1, wrap=True)
-            elif name in ('zoom_in', 'zoom_out'):
-                self._zoom(1 if name == 'zoom_in' else -1)
-            elif name == 'save':
-                s.save(self.canvas, getattr(self.source, 'name', ''))
-            elif name == 'more':
-                s.more = not s.more
-            elif name == 'air_map':
-                s.air_map = not s.air_map
-            elif name == 'steady':
-                s.engine.set_steady(s.engine.memory is None)
-            elif name == 'crisp':
-                s.engine.crisp = 0.0 if s.engine.crisp > 0 else 1.0
-            elif name == 'reset':
-                s.engine.reset()
-                s.zoom, s.centre = 1.0, (0.5, 0.5)
-                s.notice('Started over')
-            elif name == 'pause':
-                s.paused = not s.paused
-                if hasattr(self.source, 'hold'):
-                    self.source.hold()
-            elif name == 'quit':
-                self.quit = True
+        if name == 'raw':
+            if s.mode == 'raw':
+                s.mode = self.before_raw
             else:
-                raise ValueError('unknown action: %s' % name)
+                self.before_raw, s.mode = s.mode, 'raw'
+        elif name == 'compare':
+            s.mode = 'clear' if s.mode == 'compare' else 'compare'
+        elif name in ('less', 'stronger'):
+            near = int(np.argmin([abs(v - s.strength) for v in STRENGTHS]))
+            s.strength = STRENGTHS[int(np.clip(near + (1 if name == 'stronger' else -1), 0, len(STRENGTHS) - 1))]
+        elif name == 'zoom':
+            self._zoom(1, wrap=True)
+        elif name in ('zoom_in', 'zoom_out'):
+            self._zoom(1 if name == 'zoom_in' else -1)
+        elif name == 'save':
+            s.save(self.canvas, getattr(self.source, 'name', ''))
+        elif name == 'more':
+            s.more = not s.more
+        elif name == 'air_map':
+            s.air_map = not s.air_map
+        elif name == 'steady':
+            s.steady = not s.steady
+        elif name == 'crisp':
+            s.crisp = 0.0 if s.crisp > 0 else 1.0
+        elif name == 'reset':
+            s.restart = True
+            s.zoom, s.centre = 1.0, (0.5, 0.5)
+            s.notice('Started over')
+        elif name == 'pause':
+            s.paused = not s.paused
+            if hasattr(self.source, 'hold'):
+                self.source.hold()
+        elif name == 'quit':
+            self.quit = True
+        else:
+            raise ValueError('unknown action: %s' % name)
 
     def _zoom(self, step, wrap=False):
         s = self.s
@@ -317,14 +403,14 @@ class Controls:
     def click_frame(self, fx, fy):
         """Zoom in on a point given in frame pixels; the same again zooms out."""
         s = self.s
-        with s.lock:
-            if s.frame is None:
-                return
-            h, w = s.frame.shape[:2]
-            if s.zoom > 1.0:
-                s.zoom, s.centre = 1.0, (0.5, 0.5)
-            else:
-                s.zoom, s.centre = 3.0, (float(np.clip(fx / w, 0, 1)), float(np.clip(fy / h, 0, 1)))
+        frame = s.frame
+        if frame is None:
+            return
+        h, w = frame.shape[:2]
+        if s.zoom > 1.0:
+            s.zoom, s.centre = 1.0, (0.5, 0.5)
+        else:
+            s.zoom, s.centre = 3.0, (float(np.clip(fx / w, 0, 1)), float(np.clip(fy / h, 0, 1)))
         self.dirty = True
 
     def mouse(self, event, x, y, flags=0, _param=None):
@@ -391,6 +477,8 @@ def summarise(session, source, started, extra):
                                               'max': round(float(np.max(times)), 1)},
            'replay_frames_skipped': getattr(source, 'dropped', 0),
            'capture_stats': dict(getattr(getattr(source, 'inner', None), 'stats', {}) or {}),
+           'processed_size': None if session.result is None else session.result.settings.get('size'),
+           'gpu_path': session.engine.ops.name, 'gpu_warning': session.engine.warning,
            'saved': session.saver.saved, 'save_error': session.saver.error}
     if session.result is not None:
         air = session.result.air
@@ -411,6 +499,9 @@ def run(args):
     session = Session(args.device, args.require_mps, None if output is None else output / 'captures',
                       strength=args.strength)
     session.mode = args.mode
+    if args.max_width:
+        session.engine.max_width = args.max_width
+    session.governed = not (args.headless or args.every_frame)
     view = View()
     controls = Controls(session, view, source)
     script = load_script(args.script)
@@ -461,8 +552,7 @@ def run(args):
             if fitted is not None and now >= measure_at:
                 size, measure_at = window_size(), now + 0.5
             if fresh or controls.dirty or size != drawn_size or now - drawn_at > 0.25:
-                with session.lock:
-                    canvas = view.render(session, size, source)
+                canvas = view.render(session, size, source)
                 controls.canvas, controls.dirty, drawn_size, drawn_at = canvas, False, size, now
                 if args.record and fresh:
                     if recorder is None:
@@ -473,7 +563,10 @@ def run(args):
                 controls.key(cv2.waitKeyEx(1))
                 fitted = fit_window()
             controls.key(cv2.waitKeyEx(1 if fresh else 6))
-            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+            # On macOS a minimised window also reports as not visible, and the
+            # window has no close button there, so the check is for others.
+            if sys.platform != 'darwin' and cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+                window_open = False
                 break
             if args.max_frames and session.frames >= args.max_frames:
                 break
@@ -489,14 +582,14 @@ def run(args):
                 extra['recording_error'] = str(exc)
                 print('Recording failed: %s' % exc, flush=True)
         session.close()
-        if window_open:
-            cv2.destroyWindow(WINDOW)
-            cv2.waitKey(1)
         receipt = summarise(session, source, started, extra)
         if output is not None:
             (output / 'receipt.json').write_text(json.dumps(receipt, indent=2, default=str) + '\n')
         if args.headless or args.print_receipt:
             print(json.dumps(receipt, indent=2, default=str))
+        if window_open:
+            cv2.destroyWindow(WINDOW)
+            cv2.waitKey(1)
     return receipt
 
 
@@ -526,6 +619,7 @@ def build_parser():
     p.add_argument('--require-mps', action='store_true', help='stop instead of running without the Apple GPU')
     p.add_argument('--strength', type=float, default=1.0, help='0 shows the decoded picture, 1 removes all measured air')
     p.add_argument('--mode', choices=MODES, default='clear')
+    p.add_argument('--max-width', type=int, default=0, help='process pictures at most this wide (default 1920)')
     p.add_argument('--start-pts', type=float, help='begin a recording at this source time in seconds')
     p.add_argument('--every-frame', action='store_true', help='replay every decoded frame instead of pacing')
     p.add_argument('--headless', action='store_true', help='no window; process every frame of a recording')

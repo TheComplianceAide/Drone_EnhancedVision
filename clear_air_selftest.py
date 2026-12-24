@@ -15,7 +15,8 @@ import torch
 
 from clear_air_atmosphere import WAVELENGTH_BGR, axes, decode_transfer, envelope, solve
 from clear_air_engine import ClearAir
-from clear_air_memory import SceneMemory, sharp_sample
+from clear_air_memory import SceneMemory
+from clear_air_ops import POSE, TorchOps, best_ops, control_block, verify
 from fable_view_gpu import BackendError, select_device
 
 AIR = np.array([0.72, 0.68, 0.64], np.float32)
@@ -55,6 +56,13 @@ def behind_air(J, tau, noise=0.5, seed=1):
     code = encode(J * t + AIR * (1.0 - t)) * 255.0
     code = code + np.random.default_rng(seed).normal(0, noise, code.shape)
     return np.clip(code + 0.5, 0, 255).astype(np.uint8), t
+
+
+def remember(memory, y, c, motion):
+    """One step of a scene memory outside the renderer."""
+    step, pose = memory.plan(motion, *y.shape[-2:])
+    memory.ops.set_control(control_block((0.7, 0.7, 0.7), (1, 1, 1), 1.0, np.zeros((5, 2, 2)), pose), (5, 2, 2))
+    return memory.update(y, c, step)
 
 
 def spread(image, mask=None):
@@ -103,10 +111,17 @@ def run_selftest(device='auto', require_mps=False, quiet=False):
     check('veil error, rms', float(np.sqrt(np.mean((air.veil - veil) ** 2))), high=0.09)
     check('airlight error, worst channel', float(np.max(np.abs(air.airlight / AIR - 1))), high=0.12)
     check('colour exponent error', abs(air.alpha - ALPHA), high=0.6)
-    level = np.random.default_rng(0).random((40, 60)).astype(np.float32)
-    v = envelope(level, np.zeros_like(level), 0.02, 0.02, 0.0)
+    level = 0.8 + 0.2 * np.random.default_rng(0).random((104, 240)).astype(np.float32)
+    level[50, 3] = 0.0
+    v = envelope(level, np.zeros_like(level), 0.003, 0.003, 0.0)
     check('veil never above what the picture allows', float((v - level).max()), high=1e-6)
-    check('veil slope bound', float(np.abs(np.diff(v, axis=1)).max()), high=0.0201)
+    check('veil slope bound, over the whole width', float(np.abs(np.diff(v, axis=1)).max()), high=0.0031)
+    check('solver obeys its slope bound', float(np.abs(np.diff(solve(np.full_like(hazy, 200)).veil, axis=1)).max()), high=0.02)
+
+    # Sky: found, kept at its brightness, and not flickering near the limit of detection.
+    skyward = hazy.copy()
+    skyward[:h // 3] = np.clip(np.random.default_rng(0).normal(214, 0.6, (h // 3, w, 3)), 0, 255).astype(np.uint8)
+    check('sky found, share of the picture', solve(skyward).sky_fraction, low=0.28, high=0.38)
 
     # The picture.
     engine = ClearAir(dev, require_mps, steady=False)
@@ -162,22 +177,73 @@ def run_selftest(device='auto', require_mps=False, quiet=False):
           float((b.image[here].mean() - b.image[around].mean()) / (a.image[here].mean() - a.image[around].mean())),
           low=0.9, high=1.1)
     check('no trail behind the moving object', wake, high=9.0, unit=' codes')
-    after = steady.process(cv2.flip(255 - frame, 1), 21 / 30.0)
-    check('scene cut: nothing carried over, looks', after.stacked, high=1.01)
+    # A new scene looks as it does to an engine that never saw the old one, but
+    # for what the flight has taught about the brightness of its air.
+    other = cv2.flip(255 - frame, 1)
+    steady.process(other, 21 / 30.0)
+    after = steady.process(np.roll(other, 1, 1), 22 / 30.0)
+    fresh = ClearAir(dev, require_mps)
+    fresh.process(other, 21 / 30.0)
+    fresh = fresh.process(np.roll(other, 1, 1), 22 / 30.0)
+    check('scene cut: nothing carried over, mean difference', float(np.abs(after.image.astype(int) - fresh.image).mean()),
+          high=3.0, unit=' codes')
+    # One damaged frame leaves the intact part alone.
+    broken = np.roll(other, 2, 1)
+    broken[h // 2:] = 0
+    hurt = steady.process(broken, 23 / 30.0)
+    check('damaged frame: change in the intact part', float(np.abs(hurt.image[:h // 2 - 40].astype(int) -
+                                                                  after.image[:h // 2 - 40]).mean()), high=6.0, unit=' codes')
 
-    # Resampling identity.
-    img = torch.from_numpy(cv2.GaussianBlur(np.random.default_rng(2).random((40, 60)).astype(np.float32), (0, 0), 1.0)
+    # Faint movers over ground that has been averaged for a second.
+    ops = best_ops(dev)[0]
+    rng = np.random.default_rng(8)
+    still_y = 120 + 12 * cv2.GaussianBlur(rng.normal(0, 1, (96, 160)).astype(np.float32), (0, 0), 2.0)
+    for name, colour, limit in (('grey, 5 codes', (5.0, 0.0), 0.85), ('colour only, 20 codes', (0.0, 20.0), 0.80)):
+        memory = SceneMemory(ops)
+        for i in range(34):
+            y = still_y + cv2.GaussianBlur(rng.normal(0, 1.0, still_y.shape).astype(np.float32), (0, 0), 0.8)
+            c = np.zeros((2, 48, 80), np.float32)
+            at = 2 * (10 + i)
+            y[40:46, at:at + 6] += colour[0]
+            c[1, 20:23, at // 2:at // 2 + 3] += colour[1]
+            up_, tint, _ = remember(memory, torch.from_numpy(y)[None, None].to(dev), torch.from_numpy(c)[None].to(dev), np.eye(3))
+        got = (up_[0, 0].cpu().numpy() - still_y)[41:45, at + 1:at + 5].mean() / 5.0 if colour[0] else \
+            float(tint[0, 1, 20:23, at // 2:at // 2 + 3].mean()) / 20.0
+        check('faint mover kept (%s), share' % name, float(got), low=limit, high=1.3)
+        if colour[1]:
+            check('and leaves no colour behind', float(tint[0, 1, 20:23, 20:at // 2 - 6].abs().max()), high=1.5, unit=' codes')
+
+    # Resampling identity, and the first look.
+    memory = SceneMemory(ops)
+    img = torch.from_numpy(255 * cv2.GaussianBlur(np.random.default_rng(2).random((48, 64)).astype(np.float32), (0, 0), 1.0)
                            )[None, None].to(dev)
-    gy, gx = torch.meshgrid((torch.arange(40.0) * 2 + 1) / 40 - 1, (torch.arange(60.0) * 2 + 1) / 60 - 1, indexing='ij')
-    same = sharp_sample(img, torch.stack([gx, gy], -1)[None].to(dev))
-    check('resampling with no motion changes nothing', float((same - img).abs().max()), high=2e-4)
-    check('a fresh memory shows the decoded frame', float((SceneMemory(dev).update(img.repeat(1, 3, 1, 1), None)[0]
-                                                           - img).abs().max()), high=0.0)
+    tint = torch.zeros((1, 2, 24, 32), device=dev)
+    check('a fresh memory shows the decoded frame', float((remember(memory, img, tint, None)[0] - img).abs().max()), high=0.0)
+    check('resampling with no motion changes nothing', float((ops.warp(img, POSE) - img).abs().max()), high=0.05,
+          unit=' codes')
 
     if dev.type != 'cpu':
-        cpu = ClearAir('cpu', steady=False).process(hazy, 0.0).image.astype(int)
-        gpu = ClearAir(dev, require_mps, steady=False).process(hazy, 0.0).image.astype(int)
-        check('GPU and CPU pictures agree, mean difference', float(np.abs(cpu - gpu).mean()), high=0.6, unit=' codes')
+        # The GPU against the CPU: every fused step, then whole pictures with
+        # and without sky, single and steadied.  Patches of wrong pixels count,
+        # so the limit is on the worst thousandth, not on the mean.
+        if require_mps:
+            check('fused GPU steps in use', float(ops.name == 'metal'), low=1)
+        try:
+            check('GPU steps against the reference, largest difference', max(verify(ops).values()), high=1.0, unit=' codes')
+        except RuntimeError as exc:
+            print('FAIL  ' + str(exc))
+            failures.append('GPU steps')
+        for name, picture, hold in (('no sky', hazy, False), ('sky', skyward, False), ('steady', hazy, True)):
+            pair = []
+            for where in ('cpu', dev):
+                e = ClearAir(where, steady=hold)
+                for i in range(4 if hold else 1):
+                    got = e.process(np.roll(picture, i, 1), i / 30.0)
+                pair.append(got.image.astype(int))
+                e.close()
+            d = np.abs(pair[0] - pair[1])
+            check('GPU and CPU pictures agree (%s), worst thousandth' % name, float(np.percentile(d, 99.9)), high=4.0,
+                  unit=' codes')
 
     # Honest speed at the size of the feed.
     big = cv2.resize(hazy, (1920, 1080), interpolation=cv2.INTER_CUBIC)

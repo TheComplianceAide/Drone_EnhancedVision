@@ -23,23 +23,41 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 import clear_air_engine as E
+from clear_air_ops import TorchOps, box, padded, up
 from clear_air_validation import ROOT, put_behind_air, read_clip, sha256, through_link
-from fable_view_gpu import box_blur, upload_bgr
 
 EDGES = np.geomspace(0.004, 1000.0, 45)
 MIDDLE = np.sqrt(EDGES[1:] * EDGES[:-1])
 
 
-def tally(truth, decoded, to_ycc):
+OPS = TorchOps(torch.device('cpu'))
+BANDS = 4
+
+
+def split_bands(frame):
+    """The renderer's own bands: brightness at four sizes, colour at three
+    (the link sends colour at half size, so it has no finest band)."""
+    h, w = frame.shape[:2]
+    H, W = padded(h, w)
+    y, c = OPS.split(cv2.copyMakeBorder(frame, 0, H - h, 0, W - w, cv2.BORDER_REPLICATE))
+    half = OPS.down(y)
+    z1 = torch.cat([half, c], 1)
+    z2 = OPS.down(z1)
+    z3 = OPS.down(z2)
+    z4 = OPS.down(z3)
+    return [y - up(half, y), z1 - up(z2, z1), z2 - up(z3, z2), z3 - up(z4, z3)]
+
+
+def tally(truth, decoded):
     """Sums of true*decoded and decoded*decoded by local energy: [plane][band][bin]."""
-    a, _ = E.split_bands(E._mix(upload_bgr(truth, torch.device('cpu')), to_ycc))
-    b, _ = E.split_bands(E._mix(upload_bgr(decoded, torch.device('cpu')), to_ycc))
-    out = np.zeros((2, E.BANDS, len(MIDDLE), 3))
-    for k in range(E.BANDS):
-        energy = box_blur(b[k] * b[k], 3)
-        for plane, chans in enumerate(((0,), (1, 2))):
+    a, b = split_bands(truth), split_bands(decoded)
+    out = np.zeros((2, BANDS, len(MIDDLE), 3))
+    for k in range(BANDS):
+        energy = box(F.avg_pool2d(b[k] * b[k], 2), 1).repeat_interleave(2, -1).repeat_interleave(2, -2)
+        for plane, chans in enumerate(((0,), (1, 2)) if k else ((0,),)):
             e = energy[:, list(chans)].mean(1)[0].numpy()
             where = np.clip(np.digitize(e, EDGES) - 1, 0, len(MIDDLE) - 1).ravel()
             for c in chans:
@@ -79,7 +97,6 @@ def main(argv=None):
     args = p.parse_args(argv)
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=False)
-    to_ycc = torch.from_numpy(E._TO_YCC * 255.0).view(3, 3, 1, 1)
     results, pooled, clips = {}, 0, []
     for spec in args.clear:
         name, _, start = spec.partition('@')
@@ -90,13 +107,13 @@ def main(argv=None):
             got, _ = through_link(sent, out / f'{Path(name).stem}_{air}.mp4')
             total = 0
             for i in range(30, min(len(sent), len(got)), args.every):
-                total = total + tally(sent[i], got[i], to_ycc)
+                total = total + tally(sent[i], got[i])
             results[f'{Path(name).stem}_{air}'] = total
             pooled = pooled + total
     report = {'machine': platform.platform(), 'opencv': cv2.__version__, 'clips': clips, 'bands': {},
-              'code_sha256': {f: sha256(ROOT / f) for f in ('clear_air_evidence.py', 'clear_air_engine.py')}}
+              'code_sha256': {f: sha256(ROOT / f) for f in ('clear_air_evidence.py', 'clear_air_engine.py', 'clear_air_ops.py')}}
     for plane, (label, used) in enumerate((('luma', E.FLOOR_LUMA), ('chroma', E.FLOOR_CHROMA))):
-        for k in range(E.BANDS):
+        for k in range(plane, BANDS):
             floor, _ = fit_floor(pooled[plane, k])
             each = {n: None if fit_floor(r[plane, k])[0] is None else round(fit_floor(r[plane, k])[0], 4)
                     for n, r in results.items()}

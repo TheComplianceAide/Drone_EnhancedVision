@@ -41,11 +41,18 @@ LINK = ['-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-prof
 ZONES = (('near', 0.60, 1.01), ('middle', 0.30, 0.60), ('far', 0.12, 0.30), ('edge', 0.04, 0.12))
 LUMA = np.array([0.0722, 0.7152, 0.2126], dtype=np.float32)
 
-# name: airlight BGR, exponent, optical depth at the bottom and top of the ground, patchiness, sensor noise
+# name: airlight BGR, exponent, optical depth at the bottom and top of the
+# ground, patchiness, sensor noise, shape of the ground.  The first three match
+# what the solver expects (flat ground); the others are there because they do
+# not: hills that hide one another, air much darker than daylight haze, and
+# brown smoke.
 ATMOSPHERES = {
-    'light': ((0.70, 0.66, 0.62), 1.1, 0.12, 1.1, 0.0, 0.6),
-    'heavy': ((0.62, 0.60, 0.57), 0.9, 0.45, 2.4, 0.0, 0.6),
-    'patchy': ((0.80, 0.72, 0.66), 1.4, 0.35, 1.7, 0.35, 0.6),
+    'light': ((0.70, 0.66, 0.62), 1.1, 0.12, 1.1, 0.0, 0.6, 'flat'),
+    'heavy': ((0.62, 0.60, 0.57), 0.9, 0.45, 2.4, 0.0, 0.6, 'flat'),
+    'patchy': ((0.80, 0.72, 0.66), 1.4, 0.35, 1.7, 0.35, 0.6, 'flat'),
+    'hills': ((0.70, 0.66, 0.62), 1.1, 0.25, 2.0, 0.0, 0.6, 'hills'),
+    'dim': ((0.31, 0.30, 0.29), 1.1, 0.35, 1.9, 0.0, 0.6, 'flat'),
+    'smoke': ((0.35, 0.45, 0.55), 0.5, 0.35, 1.7, 0.25, 0.6, 'hills'),
 }
 
 
@@ -83,13 +90,18 @@ def read_clip(path, start, count):
     return frames
 
 
-def depth_map(h, w, bottom, top, patch, seed):
-    """Optical depth of the ground: a tilted plane, optionally with drifting
-    banks of haze that no plane explains."""
-    _, Y = axes(h, w)
-    span = (h - 1) / w
-    a, b = 1.0 / top, 1.0 / bottom
-    tau = 1.0 / (a + (b - a) * (Y / span + 0.5))
+def depth_map(h, w, bottom, top, patch, seed, shape='flat'):
+    """Optical depth of the ground: a tilted plane or hills, optionally with
+    drifting banks of haze that neither explains."""
+    if shape == 'hills':
+        r = hill_range(h, w, seed)
+        lo, hi = np.quantile(r[-h // 8:], 0.5), np.quantile(r[:h // 8], 0.5)
+        tau = np.clip(bottom + (top - bottom) * (r - lo) / (hi - lo), 0.5 * bottom, 1.3 * top)
+    else:
+        _, Y = axes(h, w)
+        span = (h - 1) / w
+        a, b = 1.0 / top, 1.0 / bottom
+        tau = 1.0 / (a + (b - a) * (Y / span + 0.5))
     if patch:
         rng = np.random.default_rng(seed)
         field = np.zeros((h, w), np.float32)
@@ -98,6 +110,30 @@ def depth_map(h, w, bottom, top, patch, seed):
             field += weight * cv2.resize(grid, (w, h), interpolation=cv2.INTER_CUBIC)
         tau = tau * np.exp(patch * field / field.std())
     return tau.astype(np.float32)
+
+
+def hill_range(h, w, seed):
+    """Distance to hilly ground seen from a drone, by marching rays outwards
+    column by column: near hills hide what is behind them, so the distance
+    jumps at every ridge."""
+    rng = np.random.default_rng(seed)
+    n, far = 700, 60.0
+    d = np.geomspace(1.0, far, n).astype(np.float32)            # distances, in flying heights
+    side = (np.arange(w, dtype=np.float32) - w / 2) / w * 1.2   # tangent of the bearing
+    ground = np.zeros((n, w), np.float32)
+    for wave, height in ((14.0, 1.1), (5.0, 0.35), (1.7, 0.06)):
+        for _ in range(5):
+            turn, phase = rng.uniform(0, np.pi), rng.uniform(0, 2 * np.pi)
+            k = 2 * np.pi / wave * rng.uniform(0.7, 1.4)
+            ground += height / 2.2 * np.sin(k * (d[:, None] * np.cos(turn) + d[:, None] * side * np.sin(turn)) + phase)
+    slope = (ground - 1.0) / d[:, None]                          # tangent of the elevation
+    seen = np.maximum.accumulate(slope, axis=0)
+    low, high = np.quantile(seen[0], 0.5), float(np.median(seen[-1]))
+    rows = np.linspace(high, low, h, dtype=np.float32)          # top of the picture first
+    out = np.empty((h, w), np.float32)
+    for x in range(w):
+        out[:, x] = d[np.minimum(np.searchsorted(seen[:, x], rows), n - 1)]
+    return out
 
 
 def sky_of(frame):
@@ -113,9 +149,14 @@ SKY_DEPTH = 2.2         # the sky sits behind all of the air
 
 
 def put_behind_air(frames, name, seed):
-    A, alpha, bottom, top, patch, noise = ATMOSPHERES[name]
+    A, alpha, bottom, top, patch, noise, shape = ATMOSPHERES[name]
     h, w = frames[0].shape[:2]
-    tau = depth_map(h, w, bottom, top, patch, seed)
+    # The ground reaches from the skyline to the bottom of the picture.
+    first = sky_of(frames[0])
+    line = int(np.median(np.where(first.max(0) > 0.5, h - np.argmax(first[::-1] > 0.5, axis=0), 0))) if first.any() else 0
+    line = min(line, h // 2)
+    tau = depth_map(h - line, w, bottom, top, patch, seed, shape)
+    tau = np.concatenate([np.repeat(tau[:1], line, axis=0), tau]) if line else tau
     gamma = ((WAVELENGTH_BGR[1] / WAVELENGTH_BGR) ** alpha).astype(np.float32)
     A = np.array(A, np.float32)
     lut = decode_transfer(np.arange(256) / 255.0)
@@ -235,9 +276,8 @@ def score(out, truth, t, ground):
     the contrast given back (1 = all of it) and its correlation with truth."""
     matched = tone_match(out, truth, ground)
     y_m, y_t = matched @ LUMA, truth.astype(np.float32) @ LUMA
-    y_o = out.astype(np.float32) @ LUMA
     s = ssim_map(y_m, y_t)
-    bo, bt = bands_of(y_o), bands_of(y_t)
+    bo, bt = bands_of(y_m), bands_of(y_t)
     lab = lambda v: cv2.cvtColor((np.clip(v, 0, 255) / 255.0).astype(np.float32), cv2.COLOR_BGR2LAB)[..., 1:]
     colour = np.linalg.norm(lab(cv2.GaussianBlur(matched, (0, 0), 2.0)) -
                             lab(cv2.GaussianBlur(truth.astype(np.float32), (0, 0), 2.0)), axis=2)
@@ -263,6 +303,19 @@ def score(out, truth, t, ground):
     return result
 
 
+def flicker(before, now, truth_before, truth_now, t, ground):
+    """Change from one frame to the next that did not happen in the scene, rms
+    per zone, on tone-matched pictures."""
+    a, b = tone_match(before, truth_before, ground) @ LUMA, tone_match(now, truth_now, ground) @ LUMA
+    wrong = (b - a) - (truth_now.astype(np.float32) - truth_before.astype(np.float32)) @ LUMA
+    out = {}
+    for name, lo, hi in ZONES:
+        m = ground & (t[..., 1] >= lo) & (t[..., 1] < hi)
+        if m.mean() >= 0.01:
+            out[name] = round(float(np.sqrt(np.mean(wrong[m] ** 2))), 3)
+    return out
+
+
 def mean_rows(rows):
     out = {}
     for zone in {z for r in rows for z in r}:
@@ -279,7 +332,7 @@ def label(image, text):
 
 
 def run_case(job):
-    clip, start, air, args, work, names = job
+    clip, start, air, view, args, work, names = job
     count = args.frames
     if args.jobs > 1:
         import torch
@@ -288,25 +341,33 @@ def run_case(job):
     truth = read_clip(clip, start, count)
     seed = 7 + sum(map(ord, air))
     hazy, light, skies, A, alpha = put_behind_air(truth, air, seed)
-    decoded, command = through_link(hazy, work / f'{Path(clip).stem}_{air}.mp4')
+    name = f'{Path(clip).stem}_{air}' + ('' if view == 'wide' else '_' + view)
+    decoded, command = through_link(hazy, work / f'{name}.mp4')
     n = min(len(decoded), len(truth))
+    if view == 'zoom':
+        # The middle of the frame below its centre line: no sky, little depth.
+        hh, ww = truth[0].shape[:2]
+        part = (slice(int(hh * 0.45) // 2 * 2, int(hh * 0.45) // 2 * 2 + hh // 2), slice(ww // 4, ww // 4 + ww // 2))
+        truth, decoded, light, skies = ([np.ascontiguousarray(f[part]) for f in v] for v in (truth, decoded, light, skies))
     h, w = truth[0].shape[:2]
     methods = make_methods(args.device, args.require_mps, names)
     engine = methods.pop('_engine', None)
     picks = set(np.linspace(min(20, n - 4), n - 1, args.samples).astype(int).tolist())
     rows, timing, air_error, sheet = {m: [] for m in methods}, {m: [] for m in methods}, [], None
-    rows['oracle'] = []
+    rows['oracle'], last = [], {}
     for i in range(n):
         shots = {}
         for name, call in methods.items():
             stateful = name in ('clear_air', 'landscape', 'imagescout')
-            if not stateful and i not in picks:
+            if not stateful and i not in picks and i + 1 not in picks:
                 continue
             t0 = time.perf_counter()
             shots[name] = call(decoded[i], i / 30.0)
             timing[name].append(1000 * (time.perf_counter() - t0))
+        previous, last = last, shots
         if i not in picks:
             continue
+        shots = dict(shots)
         t = light[i].astype(np.float32)
         ground = cv2.erode((~skies[i]).astype(np.uint8), np.ones((9, 9), np.uint8), borderType=cv2.BORDER_REPLICATE) > 0
         ground[:8] = ground[-8:] = False
@@ -314,6 +375,10 @@ def run_case(job):
         shots['oracle'] = oracle(decoded[i], t, A)
         for name, image in shots.items():
             rows[name].append(score(image, truth[i], t, ground))
+            if name in previous:
+                for zone, v in flicker(previous[name], image, truth[i - 1], truth[i], t, ground).items():
+                    if zone in rows[name][-1]:
+                        rows[name][-1][zone]['flicker'] = v
         if engine is not None:
             est = engine.atmosphere.last
             true_veil = cv2.resize(1.0 - t[..., 1], est.veil.shape[::-1], interpolation=cv2.INTER_AREA)
@@ -328,10 +393,10 @@ def run_case(job):
             while len(cells) % 2:
                 cells.append(np.zeros_like(cells[0]))
             sheet = np.vstack([np.hstack(cells[j:j + 2]) for j in range(0, len(cells), 2)])
-    cv2.imwrite(str(work / f'{Path(clip).stem}_{air}.jpg'), sheet, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    cv2.imwrite(str(work / f'{name}.jpg'), sheet, [cv2.IMWRITE_JPEG_QUALITY, 90])
     spread = lambda v: {'median': round(float(np.median(v)), 1), 'p90': round(float(np.percentile(v, 90)), 1),
                         'max': round(float(np.max(v)), 1)} if v else None
-    return {'clip': Path(clip).name, 'clip_sha256': sha256(clip), 'start_seconds': start, 'frames': n, 'air': air,
+    return {'clip': Path(clip).name, 'clip_sha256': sha256(clip), 'start_seconds': start, 'frames': n, 'air': air, 'view': view,
             'sky_share': round(float(np.mean([k.mean() for k in skies])), 3), 'encode': command, 'scores': {m: mean_rows(r) for m, r in rows.items()},
             'milliseconds': {m: spread(v) for m, v in timing.items()},
             'veil_rms': None if not air_error else round(float(np.mean([e[0] for e in air_error])), 4),
@@ -339,11 +404,67 @@ def run_case(job):
             'exponent_error': None if not air_error else round(float(np.mean([e[2] for e in air_error])), 3)}
 
 
+# Small things that move over the ground: height, width, pixels a frame, colour
+# added (B, G, R), place as a share of the picture.
+MOVERS = ((3, 3, 2.0, (5, 5, 5), 0.52, 0.25), (3, 4, 2.0, (-6, -6, -6), 0.58, 0.40), (4, 4, 1.5, (4, 4, 4), 0.55, 0.55),
+          (6, 6, 1.0, (3, 3, 3), 0.70, 0.40), (6, 6, 1.5, (5, 5, 5), 0.36, 0.20), (8, 8, 0.5, (5, 5, 5), 0.88, 0.60),
+          (10, 8, 1.0, (2, 2, 2), 0.80, 0.30), (8, 5, 1.5, (0, -9, 30), 0.40, 0.70), (6, 6, 2.0, (0, -7, 25), 0.30, 0.45))
+
+
+def hover_case(spec, args, work):
+    """A real hover, twice through the link: as recorded, and with small moving
+    objects added.  How much of each object is left in the picture, and how
+    much the still ground shimmers, with and without the hover memory."""
+    path, _, start = spec.partition('@')
+    clean = read_clip(path, float(start or 0), 60)
+    first, H, W = 24, *clean[0].shape[:2]
+    place = lambda m, i: (int(m[4] * H), int(round(m[5] * W + m[2] * (i - first))))
+    marked = []
+    for i, frame in enumerate(clean):
+        f = frame.astype(np.float32)
+        for m in MOVERS if i >= first - 12 else ():
+            y, x = place(m, i)
+            f[y:y + m[0], x:x + m[1]] += np.array(m[3], np.float32)
+        marked.append(np.clip(f + 0.5, 0, 255).astype(np.uint8))
+    stem = f'hover_{Path(path).stem}_{float(start or 0):.0f}'
+    link = [through_link(v, work / f'{stem}_{k}.mp4')[0] for k, v in (('plain', clean), ('marked', marked))]
+    from clear_air_engine import ClearAir
+    engines = {k: [ClearAir(args.device, args.require_mps) for _ in link] for k in ('steady', 'single')}
+    for e in engines['single']:
+        e.set_steady(False)
+    left = {k: np.zeros(len(MOVERS)) for k in engines}
+    shimmer, looks, last = {k: [] for k in ('decoded', *engines)}, [], {}
+    for i in range(len(clean)):
+        got = {k: [e.process(v[i], i / 30.0) for e, v in zip(pair, link)] for k, pair in engines.items()}
+        if i < first + 6:
+            continue
+        looks.append(got['steady'][0].stacked)
+        for k, picture in (('decoded', link[0][i]), *((k, v[0].image) for k, v in got.items())):
+            y = picture.astype(np.float32) @ LUMA
+            fine = y - cv2.GaussianBlur(y, (0, 0), 4.0)
+            if k in last:
+                shimmer[k].append(float(np.abs(fine - last[k]).mean()))
+            last[k] = fine
+        for n, m in enumerate(MOVERS):
+            y, x = place(m, i)
+            z = (slice(y, y + m[0]), slice(x, x + m[1]))
+            for k, (plain, with_it) in got.items():
+                left[k][n] += ((with_it.image[z].astype(np.float32) - plain.image[z]) @ np.array(m[3], np.float32)).mean()
+    share = left['steady'] / left['single']
+    names = [f'{m[0]}x{m[1]} px, {m[3]} codes, {m[2]} px a frame' for m in MOVERS]
+    return {'clip': Path(path).name, 'clip_sha256': sha256(path), 'start_seconds': float(start or 0), 'frames': len(clean),
+            'looks': round(float(np.mean(looks)), 1), 'shimmer': {k: round(float(np.mean(v)), 3) for k, v in shimmer.items()},
+            'mover_kept': dict(zip(names, np.round(share, 2).tolist()))}
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--clear', action='append', required=True, metavar='FILE[@SECONDS]',
                    help='clear drone footage')
-    p.add_argument('--air', default='light,heavy,patchy')
+    p.add_argument('--hover', action='append', default=[], metavar='FILE[@SECONDS]',
+                   help='real hover footage for the shimmer and small-mover check')
+    p.add_argument('--air', default=','.join(ATMOSPHERES))
+    p.add_argument('--view', default='wide,zoom', help='wide: whole frame; zoom: its lower middle, without sky')
     p.add_argument('--frames', type=int, default=90)
     p.add_argument('--samples', type=int, default=4)
     p.add_argument('--methods', default='decoded,clahe,dark_channel,imagescout,landscape,clear_air')
@@ -359,30 +480,40 @@ def main(argv=None):
     for spec in args.clear:
         parts = spec.split('@')
         for air in args.air.split(','):
-            jobs.append((parts[0], float(parts[1]) if len(parts) > 1 else 0.0, air, args, out, names))
+            for view in args.view.split(','):
+                jobs.append((parts[0], float(parts[1]) if len(parts) > 1 else 0.0, air, view, args, out, names))
     if args.jobs > 1:
         with multiprocessing.get_context('spawn').Pool(args.jobs) as pool:
             cases = pool.map(run_case, jobs, chunksize=1)
     else:
         cases = [run_case(j) for j in jobs]
     for case in cases:
-        print(f"\n{case['clip']} / {case['air']}: veil error {case['veil_rms']}, airlight error "
+        print(f"\n{case['clip']} / {case['air']} / {case['view']}: veil error {case['veil_rms']}, airlight error "
               f"{case['airlight_error']}, exponent error {case['exponent_error']}")
         for m, zones in case['scores'].items():
             print(f'  {m:13s}' + '  '.join(
                 f"{z}: {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
                 f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in zones.items()))
-    print('\nmean over cases')
-    for m in cases[0]['scores']:
-        mean = mean_rows([c['scores'][m] for c in cases])
-        print(f'  {m:13s}' + '  '.join(
-            f"{z}: {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
-            f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in mean.items()))
-    code = ['clear_air_atmosphere.py', 'clear_air_engine.py', 'clear_air_memory.py', 'clear_air_validation.py']
+    means = {}
+    for view in args.view.split(','):
+        print(f'\nmean over the {view} cases')
+        means[view] = {}
+        for m in cases[0]['scores']:
+            mean = means[view][m] = mean_rows([c['scores'][m] for c in cases if c['view'] == view])
+            print(f'  {m:13s}' + '  '.join(
+                f"{z}: {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
+                f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in mean.items()))
+    hovers = [hover_case(v, args, out) for v in args.hover]
+    for r in hovers:
+        print(f"\nhover {r['clip']}@{r['start_seconds']:.0f}: {r['looks']} frames agree, shimmer " +
+              ', '.join(f'{k} {v}' for k, v in r['shimmer'].items()))
+        for name, v in r['mover_kept'].items():
+            print(f'  kept {v:5.2f}  {name}')
+    code = ['clear_air_atmosphere.py', 'clear_air_engine.py', 'clear_air_memory.py', 'clear_air_ops.py', 'clear_air_validation.py']
     report = {'command': ' '.join([Path(sys.argv[0]).name, *(argv or sys.argv[1:])]), 'machine': platform.platform(),
               'python': platform.python_version(), 'opencv': cv2.__version__, 'device': args.device,
               'atmospheres': {k: ATMOSPHERES[k] for k in args.air.split(',')},
-              'code_sha256': {c: sha256(ROOT / c) for c in code}, 'cases': cases}
+              'code_sha256': {c: sha256(ROOT / c) for c in code}, 'means': means, 'cases': cases, 'hovers': hovers}
     (out / 'scores.json').write_text(json.dumps(report, indent=1))
     print('\nwrote', out / 'scores.json')
     return 0

@@ -1,6 +1,8 @@
 """Contracts of Clear Air: the solver, the renderer, the memory and the operator app."""
 import json
+import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -9,14 +11,22 @@ import cv2
 import numpy as np
 import torch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import clear_air_app as app
 import clear_air_atmosphere as air_model
+import clear_air_ops as ops
 import clear_air_selftest as scene
-from clear_air_engine import ClearAir, encode, linear
+from clear_air_engine import ClearAir
 from clear_air_memory import SceneMemory
+from clear_air_ops import encode, linear
 from m5_field_launch import CLEAR_AIR, mission_arguments
 
 SIZE = dict(h=216, w=384, margin=24)
+
+
+def encode_transfer(x):
+    return encode(torch.from_numpy(np.asarray(x, np.float32))).numpy()
 
 
 def hazy_frame(near=0.35, far=1.9, seed=3, noise=0.5):
@@ -61,6 +71,58 @@ class Solver(unittest.TestCase):
             for value in (got.airlight, got.veil, got.plane, got.tint):
                 self.assertTrue(np.isfinite(value).all())
             self.assertLessEqual(float(got.veil.max()), air_model.MAX_VEIL + 1e-6)
+
+    def test_one_dark_point_is_felt_across_the_picture(self):
+        level = np.full((104, 240), 0.9, np.float32)
+        level[50, 3] = 0.0
+        got = air_model.envelope(level, np.zeros_like(level), 0.003, 0.003, 0.0)
+        self.assertLess(float(np.abs(np.diff(got, axis=1)).max()), 0.0031)
+        self.assertAlmostEqual(float(got[50, 233]), 0.69, delta=0.01)
+
+    def test_sky_does_not_flicker(self):
+        """Findings that flip around the detection limit leave the sky alone."""
+        frame, _, _ = hazy_frame()
+        frame[:70] = np.clip(np.random.default_rng(0).normal(214, 0.6, (70, 384, 3)), 0, 255).astype(np.uint8)
+        real, model, seen = air_model.find_sky, air_model.Atmosphere(every=1), []
+        for i in range(30):
+            weak = lambda small, noise: (real(small, noise)[0], 0.30 if i % 2 else 0.40)
+            with patch.object(air_model, 'find_sky', weak):
+                seen.append(model.update(frame, i / 30).sky_fraction)
+        self.assertGreater(min(seen), 0.25)
+        self.assertLess(max(seen) - min(seen), 0.03)
+
+    def test_the_veil_follows_the_camera(self):
+        frame, _, _ = hazy_frame()
+        model = air_model.Atmosphere()
+        first = model.update(frame, 0.0).veil.copy()
+        shift = np.array([[1, 0, 16.0], [0, 1, 0], [0, 0, 1]])
+        got = model.update(np.roll(frame, 16, 1), 1 / 30, motion=lambda: shift).veil
+        self.assertLess(float(np.abs(got[:, 8:] - first[:, :-8]).mean()), 0.02)     # 2 pixels a cell
+
+    def test_the_ramp_moves_with_the_camera(self):
+        """Magnified about the middle, the same ground has a ramp half as steep."""
+        double = np.array([[2.0, 0, -(384 - 1) / 2], [0, 2.0, -(216 - 1) / 2], [0, 0, 1]])
+        got = air_model.move_plane(np.array([3.0, 0.4, 2.0]), double, (216, 384, 3))
+        self.assertTrue(np.allclose(got, [3.0, 0.2, 1.0], atol=1e-6))
+
+    def test_automatic_exposure_does_not_change_the_air(self):
+        frame, _, _ = hazy_frame()
+        model, still = air_model.Atmosphere(), lambda: np.eye(3)
+        for i in range(8):
+            first = model.update(frame, i / 30, motion=still)
+        brighter = encode_transfer(np.clip(air_model.decode_transfer(frame / 255.0) * 1.25, 0, 1))
+        brighter = np.clip(255 * brighter + 0.5, 0, 255).astype(np.uint8)
+        second = model.update(brighter, 8 / 30, motion=still)
+        self.assertAlmostEqual(second.airlight[1] / first.airlight[1], 1.25, delta=0.03)
+        self.assertLess(float(np.abs(second.veil - first.veil).max()), 0.03)
+
+    def test_a_bird_does_not_thin_the_air_behind_it(self):
+        frame, _, _ = hazy_frame()
+        clean = air_model.solve(frame)
+        marked = frame.copy()
+        marked[24:32, 200:210] = 4
+        got = air_model.solve(marked)
+        self.assertLess(float(np.abs(got.veil - clean.veil).max()), 0.08)
 
     def test_one_odd_frame_does_not_move_the_state(self):
         frame, _, _ = hazy_frame()
@@ -110,6 +172,65 @@ class Renderer(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ClearAir('cpu').process(bad)
 
+    def test_a_damaged_frame_does_not_disturb_the_rest(self):
+        engine, frame = ClearAir('cpu'), hazy_frame()[0]
+        for i in range(8):
+            shot = np.clip(frame + np.random.default_rng(i).normal(0, 0.6, frame.shape) + 0.5, 0, 255).astype(np.uint8)
+            if i == 6:
+                shot[100:] = 0
+            out = engine.process(shot, i / 30)
+            if i == 5:
+                before = out.image[:80].astype(int)
+            elif i > 5:
+                self.assertLess(float(np.abs(out.image[:80] - before).mean()), 3.0)
+        self.assertGreater(out.stacked, 4.0)
+
+    def test_brightness_holds_through_an_exposure_change(self):
+        """The camera brightens by a third of a stop in one frame."""
+        engine, frame = ClearAir('cpu'), hazy_frame()[0]
+        light = air_model.decode_transfer(frame / 255.0)
+        levels = []
+        for i in range(16):
+            shot = np.clip(255 * encode_transfer(np.clip(light * (1.25 if i >= 8 else 1.0), 0, 1)) + 0.5 +
+                           np.random.default_rng(i).normal(0, 0.5, frame.shape), 0, 255).astype(np.uint8)
+            levels.append(float(engine.process(shot, i / 30).image.mean()))
+        self.assertLess(abs(levels[8] - levels[7]), 3.0)
+        self.assertLess(max(np.abs(np.diff(levels[2:]))), 3.0)
+
+    def test_a_new_scene_starts_clean(self):
+        engine, frame = ClearAir('cpu'), hazy_frame()[0]
+        other = cv2.flip(255 - frame, 1)
+        for i in range(6):
+            engine.process(np.roll(frame, i, 1), i / 30)
+        engine.process(other, 6 / 30)
+        got = engine.process(np.roll(other, 1, 1), 7 / 30)
+        fresh = ClearAir('cpu')
+        fresh.process(other, 6 / 30)
+        want = fresh.process(np.roll(other, 1, 1), 7 / 30)
+        self.assertLessEqual(got.stacked, 2.01)
+        self.assertLess(float(np.abs(got.image.astype(int) - want.image).mean()), 1.0)
+
+    def test_a_frozen_feed_is_not_evidence(self):
+        engine, frame = ClearAir('cpu'), hazy_frame()[0]
+        first = engine.process(frame, 0.0)
+        for i in range(1, 6):
+            self.assertIs(engine.process(frame, i / 30), first)
+
+    def test_less_clearing_changes_less(self):
+        frame = hazy_frame(near=0.02, far=0.05)[0]
+        change = [float(np.abs(ClearAir('cpu', strength=s).process(frame, 0.0).image.astype(int) - frame).mean())
+                  for s in (0.01, 0.5, 1.0)]
+        # The generated frame has colour noise in single pixels, which no video
+        # link sends and the renderer averages: that alone is worth 1.6.
+        self.assertLess(change[0], 2.0)
+        self.assertLess(change[0], 0.5 * change[1])
+        self.assertLess(change[1], change[2])
+
+    def test_tiny_and_extreme_frames(self):
+        for size in ((17, 17), (300, 60), (60, 300)):
+            frame = cv2.resize(hazy_frame()[0], size)
+            self.assertEqual(ClearAir('cpu').process(frame, 0.0).image.shape, (size[1], size[0], 3))
+
     def test_unavailable_gpu_stops_instead_of_running_on_cpu(self):
         with patch('torch.backends.mps.is_available', return_value=False):
             with self.assertRaises(app.G.BackendError):
@@ -117,40 +238,103 @@ class Renderer(unittest.TestCase):
 
 
 class Memory(unittest.TestCase):
+    def setUp(self):
+        self.memory = SceneMemory(ops.TorchOps(torch.device('cpu')))
+
     def test_a_faint_mover_is_not_averaged_away(self):
         """Six code units over 6x6 pixels crossing a still scene stay visible."""
-        memory, base = SceneMemory(torch.device('cpu')), torch.full((1, 3, 80, 120), 0.5)
+        base, tint = torch.full((1, 1, 80, 128), 128.0), torch.zeros((1, 2, 40, 64))
         rng = torch.Generator().manual_seed(0)
         for i in range(24):
-            x = base + torch.randn(base.shape, generator=rng) * 0.6 / 255
-            x[..., 40:46, 10 + 4 * i:16 + 4 * i] += 6 / 255
-            out, _ = memory.update(x, np.eye(3))
+            x = base + torch.randn(base.shape, generator=rng) * 0.6
+            x[..., 40:46, 10 + 4 * i:16 + 4 * i] += 6
+            out, _, _ = scene.remember(self.memory, x, tint, np.eye(3))
         at = 10 + 4 * 23
-        contrast = float((out[..., 41:45, at + 1:at + 5].mean() - 0.5) * 255)
-        self.assertGreater(contrast, 5.0)
-        wake = float((out[..., 41:45, 20:at - 14].mean() - 0.5) * 255)
-        self.assertLess(abs(wake), 0.5)
+        self.assertGreater(float(out[..., 41:45, at + 1:at + 5].mean() - 128), 5.0)
+        self.assertLess(abs(float(out[..., 41:45, 20:at - 14].mean() - 128)), 0.5)
+
+    def test_colour_alone_counts_as_a_change(self):
+        y, c = torch.full((1, 1, 64, 96), 90.0), torch.zeros((1, 2, 32, 48))
+        for _ in range(10):
+            scene.remember(self.memory, y, c, np.eye(3))
+        red = c.clone()
+        red[:, 1, 10:14, 20:24] = 25.0
+        _, out, _ = scene.remember(self.memory, y, red, np.eye(3))
+        self.assertGreater(float(out[0, 1, 10:14, 20:24].min()), 24.0)
+        _, out, _ = scene.remember(self.memory, y, c, np.eye(3))
+        self.assertLess(float(out[0, 1].abs().max()), 1.0)
 
     def test_lost_registration_shows_the_new_frame(self):
-        memory = SceneMemory(torch.device('cpu'))
-        memory.update(torch.rand(1, 3, 40, 60), None)
-        new = torch.rand(1, 3, 40, 60)
-        out, looks = memory.update(new, None)
+        c = torch.rand(1, 2, 24, 32)
+        scene.remember(self.memory, torch.rand(1, 1, 48, 64), c, None)
+        new = torch.rand(1, 1, 48, 64)
+        out, _, looks = scene.remember(self.memory, new, c, None)
         self.assertTrue(torch.equal(out, new))
         self.assertEqual(float(looks.max()), 1.0)
 
     def test_a_long_pan_rekeys_and_stays_registered(self):
         J = cv2.resize(scene.ground(seed=5, **SIZE), None, fx=2, fy=2)
         truth = (np.clip(scene.encode(J), 0, 1)).astype(np.float32)
-        memory, out = SceneMemory(torch.device('cpu')), None
+        step = np.array([[1, 0, -3.0], [0, 1, 0], [0, 0, 1]])
         for i in range(30):
-            view = truth[40:240, 20 + 3 * i:340 + 3 * i]
+            view = truth[40:232, 20 + 3 * i:340 + 3 * i]
             x = torch.from_numpy(view.copy()).permute(2, 0, 1)[None]
-            step = np.array([[1, 0, -3.0], [0, 1, 0], [0, 0, 1]])
-            out, looks = memory.update(x, step if i else None)
-        self.assertGreaterEqual(memory.rekeys, 3)
-        self.assertLess(float((out - x)[..., 8:-8, 8:-8].abs().mean() * 255), 0.6)
-        self.assertGreater(float(looks[..., 8:-8, 8:200].median()), 6.0)
+            ycc = self.memory.ops.ycc(x)
+            y, c = ycc[:, :1], torch.nn.functional.avg_pool2d(ycc[:, 1:], 2)
+            out, _, looks = scene.remember(self.memory, y, c, step if i else None)
+        self.assertGreaterEqual(self.memory.rekeys, 3)
+        self.assertLess(float((out - y)[..., 8:-8, 8:-8].abs().mean()), 0.6)
+        self.assertGreater(float(looks[..., 4:-4, 4:100].median()), 6.0)
+
+    def test_zooming_leaves_no_frame_of_old_picture(self):
+        """Every pixel is refreshed after each step of a zoom, the border too."""
+        c = torch.zeros((1, 2, 48, 80))
+        zoom = np.array([[1.04, 0, -0.02 * 159], [0, 1.04, -0.02 * 95], [0, 0, 1]])
+        for i in range(8):
+            y = torch.full((1, 1, 96, 160), 100.0 + 0.8 * i)
+            out, _, _ = scene.remember(self.memory, y, c, zoom if i else None)
+        middle, border = float(out[..., 30:60, 40:120].mean()), out[..., :3, :]
+        self.assertGreater(self.memory.rekeys, 4)
+        self.assertLess(float((border - middle).abs().max()), 0.2)
+
+
+class GpuSteps(unittest.TestCase):
+    """The Metal kernels, compiled for this machine's processor."""
+
+    @classmethod
+    def setUpClass(cls):
+        from metal_on_host import HostLibrary
+        try:
+            cls.library = HostLibrary(ops.METAL)
+        except RuntimeError as exc:
+            if 'no C++ compiler' in str(exc):
+                raise unittest.SkipTest(str(exc))
+            raise
+
+    def test_every_step_agrees_with_the_reference(self):
+        found = ops.verify(ops.ShaderOps(torch.device('cpu'), self.library))
+        self.assertGreaterEqual(len(found), 13)
+
+    def test_whole_pictures_agree(self):
+        frame = hazy_frame()[0]
+        frame[:70] = np.clip(np.random.default_rng(0).normal(214, 0.6, (70, 384, 3)), 0, 255).astype(np.uint8)
+        cpu = torch.device('cpu')
+        plain, fused = ClearAir('cpu'), ClearAir('cpu', ops=ops.ShaderOps(cpu, self.library))
+        for i in range(5):
+            view = np.roll(frame, 2 * i, 1)
+            a, b = plain.process(view, i / 30).image.astype(int), fused.process(view, i / 30).image.astype(int)
+        self.assertLessEqual(float(np.percentile(np.abs(a - b), 99.9)), 2.0)
+
+    def test_a_wrong_kernel_is_caught(self):
+        class Broken:
+            def __init__(self, real): self.real = real
+            def __getattr__(self, name):
+                run = getattr(self.real, name)
+                def call(*args, threads):
+                    run(*args, threads=threads - 40 if name == 'develop_picture' else threads)
+                return call
+        with self.assertRaises(RuntimeError):
+            ops.verify(ops.ShaderOps(torch.device('cpu'), Broken(self.library)))
 
 
 class OperatorApp(unittest.TestCase):
@@ -217,11 +401,80 @@ class OperatorApp(unittest.TestCase):
         details = json.loads((folder / 'frame.json').read_text())
         self.assertEqual(set(details['sha256']), {'raw.png', 'clear.png', 'air_map.png', 'view.png'})
 
+    def test_a_save_records_what_the_picture_was_made_with(self):
+        self.session.process(self.frame, 0.0)
+        self.show()
+        for key in (ord('['), ord('[')):
+            self.controls.key(key)
+        self.controls.act('steady')
+        self.controls.act('save')
+        self.session.saver.close()
+        details = json.loads((Path(self.session.saver.saved[0]) / 'frame.json').read_text())
+        self.assertEqual(details['made_with']['strength'], 1.0)
+        self.assertTrue(details['made_with']['steady'])
+        self.session.process(np.roll(self.frame, 2, 1), 0.03)
+        self.assertEqual(self.session.result.settings['strength'], 0.75)
+        self.assertFalse(self.session.result.settings['steady'])
+
+    def test_the_window_never_waits_for_the_engine(self):
+        self.session.process(self.frame, 0.0)
+        busy, done = threading.Event(), threading.Event()
+
+        def hold():
+            with self.session.lock:
+                busy.set()
+                done.wait(10)
+        worker = threading.Thread(target=hold)
+        worker.start()
+        busy.wait(5)
+
+        def use():
+            self.show()
+            for code in self.controls.KEYS:
+                self.controls.key(code)
+            self.show()
+        user = threading.Thread(target=use)
+        user.start()
+        user.join(8)
+        waited = user.is_alive()
+        done.set()
+        worker.join()
+        user.join()
+        self.assertFalse(waited)
+
+    def test_an_old_picture_says_so(self):
+        class Feed:
+            live, status, ended = True, 'live', False
+        self.session.process(self.frame, 0.0)
+        self.assertEqual(app.feed_state(self.session, Feed)[0], 'LIVE')
+        with patch('clear_air_app.time.monotonic', return_value=self.session.shown.at + 2.0):
+            word, _, dim = app.feed_state(self.session, Feed)
+        self.assertIn('2.0 s', word)
+        self.assertTrue(dim)
+        Feed.live, Feed.ended = False, True
+        self.assertEqual(app.feed_state(self.session, Feed)[0], 'REPLAY ENDED')
+
+    def test_slow_pictures_make_the_engine_work_smaller(self):
+        big = cv2.resize(self.frame, (1920, 1080))
+        self.session.process(big, 0.0)
+        self.session.frames = 60
+        self.session.slow_since = 30
+        self.session.times.extend([90.0] * 20)
+        self.session._govern()
+        self.assertEqual(self.session.engine.max_width, 1600)
+        self.session._govern()
+        self.assertEqual(self.session.engine.max_width, 1600)       # gives the new size time to show
+        self.session.process(np.roll(big, 4, 1), 0.03)
+        self.assertEqual(self.session.result.image.shape[1], 1600)
+        for mode in app.MODES:
+            self.session.mode = mode
+            self.show()
+
     def test_replay_of_a_recording_writes_a_receipt(self):
         clip = Path(self.folder.name) / 'clip.avi'
         writer = cv2.VideoWriter(str(clip), cv2.VideoWriter_fourcc(*'MJPG'), 30, self.frame.shape[1::-1])
-        for _ in range(6):
-            writer.write(self.frame)
+        for i in range(6):
+            writer.write(np.roll(self.frame, i, 1))
         writer.release()
         out = Path(self.folder.name) / 'run'
         args = app.build_parser().parse_args(['--source', str(clip), '--headless', '--device', 'cpu',

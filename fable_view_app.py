@@ -238,9 +238,10 @@ class FileSource:
                 self._pending = None
                 return frame, pts, True
             now = time.monotonic()
-            if self._t0 is None:
-                self._t0 = (now, pts)
-            due = self._t0[0] + (pts - self._t0[1])
+            origin = self._t0                       # ``hold`` may clear it from the window thread
+            if origin is None:
+                origin = self._t0 = (now, pts)
+            due = origin[0] + (pts - origin[1])
             if now < due:
                 return None, None, False             # not yet time for this frame
             self._pending = None
@@ -248,7 +249,7 @@ class FileSource:
             nxt, npts = self._next()
             if nxt is not None:
                 self._pending = (nxt, npts)
-                if now >= self._t0[0] + (npts - self._t0[1]):
+                if now >= origin[0] + (npts - origin[1]):
                     self.dropped += 1
                     continue
             return frame, pts, True
