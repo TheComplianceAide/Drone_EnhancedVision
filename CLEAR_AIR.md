@@ -9,7 +9,7 @@ Takes the haze out of the live drone picture. Open **Start_DroneVision_Ops.comma
 
 The launcher requires the Apple GPU and stops visibly if it is missing. The default input is the local relay, `rtmp://127.0.0.1:1935/live/mavic3`. Recorded-file review needs FFmpeg for decoded timestamps.
 
-Clear Air is an experimental flight-evaluation app. It has not flown. The launcher's default mission is unchanged.
+Clear Air is an experimental flight-evaluation app. It has not flown. It has run on an Apple GPU only in GitHub's virtual Mac, where a 1920 x 1080 frame takes about 100 ms; its speed on the MacBook is not measured yet. The launcher's default mission is unchanged.
 
 ## What you do
 
