@@ -29,7 +29,7 @@ class Net:
 
     def __init__(self, name, device, folder=WEIGHTS, shapes=None, try_coreml=True, module=None):
         self.name, self.device, self.report, self.lock = name, torch.device(device), {}, threading.Lock()
-        found = parts(folder)[name] if module is None else module
+        found = parts(folder, (name,))[name] if module is None else module
         self.module, example, self.inputs, self.outputs = found
         self.module = self.module.to(self.device)
         if shapes is not None:

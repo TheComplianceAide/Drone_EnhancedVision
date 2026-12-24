@@ -264,6 +264,12 @@ def make_methods(device, require_mps, names):
         engine = ClearAir(device, require_mps)
         out['clear_air'] = lambda f, s: engine.process(f, s).image
         out['_engine'] = engine
+    if 'one_vision' in names:
+        import fable_view_gpu as G
+        from one_vision_engine import SeeingAir
+        from one_vision_run import Net
+        eyes = SeeingAir(Net('air', G.select_device(device, require_mps)), device)
+        out['one_vision'] = lambda f, s: eyes.process(f, s).image
     return out
 
 

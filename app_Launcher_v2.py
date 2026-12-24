@@ -260,6 +260,8 @@ class App:
         self.master.protocol("WM_DELETE_WINDOW", self.on_exit)
 
     def _script_label(self, script: str) -> str:
+        if script == "_OneVision.py":
+            return "Astra One Vision"
         if script == "_ClearAir.py":
             return "Astra Clear Air"
         if script == "_FableView.py":
@@ -777,6 +779,12 @@ class App:
 
         all_scripts = [s for s in sorted(os.listdir(self.path)) if s.startswith("_") and s.endswith(".py")]
         featured = [
+            (
+                "_OneVision.py",
+                "\u25c9",
+                "Astra One Vision",
+                "EXPERIMENTAL: movers, haze, dark and zoom by neural net",
+            ),
             (
                 "_ClearAir.py",
                 "\u25d1",

@@ -34,7 +34,10 @@ class Watch(nn.Module):
         return torch.cat([torch.sigmoid(cue[:, :1]), cue[:, 1:]], 1), share
 
 
-def parts(folder=None):
+NAMES = ('air', 'watch', 'zoom')
+
+
+def parts(folder=None, names=NAMES):
     """name -> (module, example inputs, input names, output names)"""
     def load(net, name):
         path = None if folder is None else Path(folder) / f'{name}.pt'
@@ -43,13 +46,14 @@ def parts(folder=None):
         return net.eval()
     h, w = FRAME
     n = len(zoom.LAGS)
-    return {
-        'air': (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT),), ('picture',), ('maps', 'numbers')),
-        'watch': (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
+    made = {
+        'air': lambda: (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT),), ('picture',), ('maps', 'numbers')),
+        'watch': lambda: (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
                   ('luma', 'chroma'), ('cues', 'shares')),
-        'zoom': (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * WINDOW, 2 * WINDOW), torch.rand(1, 2 * n, WINDOW, WINDOW)),
+        'zoom': lambda: (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * WINDOW, 2 * WINDOW), torch.rand(1, 2 * n, WINDOW, WINDOW)),
                  ('stack', 'phase'), ('shares', 'taps')),
     }
+    return {n: made[n]() for n in names}
 
 
 class Builder:
@@ -193,9 +197,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(0)
     report = {}
-    for name, (module, inputs, names, results) in parts(a.weights).items():
-        if name not in a.only.split(','):
-            continue
+    for name, (module, inputs, names, results) in parts(a.weights, a.only.split(',')).items():
         path = out / f'one_vision_{name}.mlpackage'
         t = time.time()
         convert(name, module, inputs, names, results).save(str(path))

@@ -46,3 +46,12 @@ jobs:
           cat tests.log
           echo "::notice title=Clear Air tests on a Mac, exit $code::$(tail -40 tests.log | cut -c1-200 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
           exit $code
+      - name: One Vision tests on a Mac
+        if: always()
+        env: {DRONE_VISION_NO_RELAUNCH: '1'}
+        run: |
+          set +e
+          python -m unittest tests.test_one_vision > one.log 2>&1; code=$?
+          tail -80 one.log
+          echo "::notice title=One Vision tests on a Mac, exit $code::$(tail -40 one.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+          exit $code

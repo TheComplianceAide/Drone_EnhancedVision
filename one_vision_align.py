@@ -86,11 +86,12 @@ class Fitter:
                 moved = G.sample(other, grid, 'bilinear')
                 r = (F.avg_pool2d(F.pad(moved, (1, 1, 1, 1), mode='replicate'), 3, 1) - calm)[0, 0]
                 use = valid[0, 0] * edge
-                r = r - (r * use).sum() / use.sum().clamp_min(1.0)
+                mean = (r * use).sum() / use.sum().clamp_min(1.0)
+                r = r - mean
                 spread = 1.5 + 2.0 * (r.abs() * use).sum() / use.sum().clamp_min(1.0)
                 q = (use / (1.0 + (r / spread) ** 2) ** 2).view(1, -1)
                 last = (torch.log1p((r / 4.0) ** 2) * use).sum() / use.sum().clamp_min(1.0)
-                systems.append(torch.cat([(J * q) @ J.T, ((J * q) @ r.view(-1, 1)), last.expand(10, 1)], 1))
+                systems.append(torch.cat([(J * q) @ J.T, ((J * q) @ r.view(-1, 1)), last.expand(10, 1), mean.expand(10, 1)], 1))
             systems = torch.stack(systems).cpu().numpy().astype(np.float64)
             for k, s in enumerate(systems):
                 if cost[k] is not None and not s[0, 11] < cost[k][0]:
@@ -118,7 +119,7 @@ class Fitter:
                     continue
                 better = backs[k] @ D
                 backs[k] = better / better[2, 2]
-                lights[k] = 1.0 + p[8] * 32.0 / 128.0, 32.0 * p[9] - p[8] * 32.0
+                lights[k] = 1.0 + p[8] * 32.0 / 128.0, 32.0 * p[9] - p[8] * 32.0 + s[0, 12]
         return backs, lights
 
 
