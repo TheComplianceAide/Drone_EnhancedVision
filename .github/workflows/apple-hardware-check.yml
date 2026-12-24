@@ -1,0 +1,42 @@
+name: Apple hardware check
+# Runs the parts that need a Mac on GitHub's own Mac machines. Reads the code
+# only: no secrets, no write access, no deploy.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/apple-hardware-check.yml', 'one_vision*', 'tools/apple_probe.py', 'clear_air_*.py']
+permissions:
+  contents: read
+concurrency:
+  group: apple-hardware-check
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 1}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: python -m pip install -q torch numpy opencv-python-headless coremltools scipy psutil Pillow
+      - name: What this machine offers, and how fast a net runs on it
+        run: python tools/apple_probe.py
+      - name: Clear Air on the Apple GPU, self-test
+        if: always()
+        env: {DRONE_VISION_NO_RELAUNCH: '1'}
+        run: |
+          set +e
+          python _ClearAir.py --selftest --device mps --require-mps > clear.log 2>&1; code=$?
+          cat clear.log
+          echo "::notice title=Clear Air self-test on mps, exit $code::$(tail -40 clear.log | cut -c1-200 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+          exit $code
+      - name: Clear Air tests, with the ones that need a Mac
+        if: always()
+        env: {DRONE_VISION_NO_RELAUNCH: '1'}
+        run: |
+          set +e
+          python -m unittest tests.test_clear_air > tests.log 2>&1; code=$?
+          cat tests.log
+          echo "::notice title=Clear Air tests on a Mac, exit $code::$(tail -40 tests.log | cut -c1-200 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+          exit $code
