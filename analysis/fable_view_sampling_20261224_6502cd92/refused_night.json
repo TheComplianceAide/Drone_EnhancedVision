@@ -1,0 +1,30 @@
+{
+  "torch": "2.10.0+cu128",
+  "device": "cpu",
+  "native_bicubic": false,
+  "grid_sample": "refuses border padding and bicubic mode, as PyTorch 2.10.0 MPS",
+  "passed": true,
+  "checks": [
+    {
+      "check": "night noise reduction (hover)",
+      "passed": true,
+      "detail": "+12.4 dB against the noise-free scene, exposure x3.2, 22 frames per pixel",
+      "gain_db": 12.428020809644998,
+      "exposure": 3.2265882355231024
+    },
+    {
+      "check": "night noise reduction (pan)",
+      "passed": true,
+      "detail": "+12.3 dB against the noise-free scene, exposure x3.2, 22 frames per pixel",
+      "gain_db": 12.297040065982848,
+      "exposure": 3.170323350838186
+    },
+    {
+      "check": "moving object not ghosted",
+      "passed": true,
+      "detail": "object at 92% of its true brightness; residue where it was 0.0074 (limit 0.02)",
+      "object_ratio": 0.923984169960022,
+      "residue": 0.007391474209725857
+    }
+  ]
+}

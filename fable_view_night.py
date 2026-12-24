@@ -147,11 +147,10 @@ class NightAccumulator:
         shift and copies values; otherwise the mean is resampled once."""
         valid = ((grid[..., 0].abs() <= 1.0) & (grid[..., 1].abs() <= 1.0)).to(torch.float32).unsqueeze(1)
         mode = 'nearest' if exact else 'bicubic'
-        self.mean = (F.grid_sample(self.mean, grid, mode=mode, padding_mode='border', align_corners=False)
-                     * valid).clamp_(0.0, 1.0)
+        self.mean = (G.sample(self.mean, grid, mode) * valid).clamp_(0.0, 1.0)
         other = 'nearest' if exact else 'bilinear'
-        self.count = F.grid_sample(self.count, grid, mode=other, padding_mode='border', align_corners=False) * valid
-        self.age = F.grid_sample(self.age, grid, mode=other, padding_mode='border', align_corners=False) * valid
+        self.count = G.sample(self.count, grid, other) * valid
+        self.age = G.sample(self.age, grid, other) * valid
         self.was_changed = torch.zeros_like(self.was_changed)
 
     def n_cap(self, median_intensity, strength, display_gain=1.0, night_level=1.0):

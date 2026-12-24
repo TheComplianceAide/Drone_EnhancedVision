@@ -1,0 +1,5 @@
+PASS  stabilised zoom (hover)            3.0x: 31.5 dB stacked against 29.1 dB for one frame (+2.4 dB), 24 frames per pixel
+PASS  stabilised zoom (pan)              3.0x: 30.3 dB stacked against 28.4 dB for one frame (+1.8 dB), 24 frames per pixel
+PASS  zoom from a larger source          3840x2160 JPEG-30 source under a 1920-wide overview: 22 frames per pixel (11 with the noise correction off), stack +0.5 dB against one frame, correction x1.59
+PASS  moving objects (pan)               6 of 6 confirmed, slowest after 1.5 s, 0 false tracks, 2 canvas re-keys
+PASS 4 checks 776 s

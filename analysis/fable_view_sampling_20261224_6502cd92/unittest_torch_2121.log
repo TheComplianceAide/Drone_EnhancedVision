@@ -1,0 +1,33 @@
+test_rotation_rekey_resamples (test_fable_view.Canvas.test_rotation_rekey_resamples) ... ok
+test_translation_rekey_is_a_whole_pixel_move (test_fable_view.Canvas.test_translation_rekey_is_a_whole_pixel_move) ... ok
+test_entry_script_imports_without_relaunching (test_fable_view.LaunchContract.test_entry_script_imports_without_relaunching) ... ok
+test_launcher_requires_the_gpu (test_fable_view.LaunchContract.test_launcher_requires_the_gpu) ... ok
+test_parser_defaults (test_fable_view.LaunchContract.test_parser_defaults) ... ok
+test_required_gpu_is_never_replaced_by_cpu (test_fable_view.LaunchContract.test_required_gpu_is_never_replaced_by_cpu) ... ok
+test_moving_object_is_confirmed_and_tracked (test_fable_view.Motion.test_moving_object_is_confirmed_and_tracked) ... ok
+test_static_scene_raises_nothing (test_fable_view.Motion.test_static_scene_raises_nothing) ... ok
+test_accumulation_reduces_noise_without_blur (test_fable_view.Night.test_accumulation_reduces_noise_without_blur) ... ok
+test_night_off_returns_the_source (test_fable_view.Night.test_night_off_returns_the_source) ... ok
+test_repeated_timestamp_restarts_instead_of_averaging (test_fable_view.Night.test_repeated_timestamp_restarts_instead_of_averaging) ... ok
+test_click_inspects_a_point_and_keys_change_state (test_fable_view.Operator.test_click_inspects_a_point_and_keys_change_state) ... ok
+test_follow_without_a_target_waits_honestly (test_fable_view.Operator.test_follow_without_a_target_waits_honestly) ... ok
+test_landscape_looks_carry_the_dusk_picture_and_natural_does_not (test_fable_view.Operator.test_landscape_looks_carry_the_dusk_picture_and_natural_does_not) ... skipped 'the dusk picture runs on the Apple GPU only'
+test_rehearsal_script_fires_actions (test_fable_view.Operator.test_rehearsal_script_fires_actions) ... ok
+test_save_writes_source_processed_and_receipt (test_fable_view.Operator.test_save_writes_source_processed_and_receipt) ... ok
+test_waiting_screen_and_first_frame_render (test_fable_view.Operator.test_waiting_screen_and_first_frame_render) ... ok
+test_blank_frames_report_failure (test_fable_view.Registration.test_blank_frames_report_failure) ... ok
+test_known_motion_is_recovered (test_fable_view.Registration.test_known_motion_is_recovered) ... ok
+test_raised_structure_shows_as_slide_and_flat_ground_does_not (test_fable_view.Registration.test_raised_structure_shows_as_slide_and_flat_ground_does_not) ... ok
+test_bicubic_without_native_support_matches_border_padding (test_fable_view.Sampling.test_bicubic_without_native_support_matches_border_padding) ... ok
+test_engine_runs_where_border_and_bicubic_are_refused (test_fable_view.Sampling.test_engine_runs_where_border_and_bicubic_are_refused) ... ok
+test_nearest_and_bilinear_match_border_padding (test_fable_view.Sampling.test_nearest_and_bilinear_match_border_padding) ... ok
+test_only_a_refusal_selects_the_indexed_bicubic (test_fable_view.Sampling.test_only_a_refusal_selects_the_indexed_bicubic) ... ok
+test_one_save_at_a_time (test_fable_view.SaverTests.test_one_save_at_a_time) ... ok
+test_following_a_missing_track_reports_lost (test_fable_view.Zoom.test_following_a_missing_track_reports_lost) ... ok
+test_lost_target_holds_the_ground_it_was_last_seen_on (test_fable_view.Zoom.test_lost_target_holds_the_ground_it_was_last_seen_on) ... ok
+test_point_zoom_stacks_frames (test_fable_view.Zoom.test_point_zoom_stacks_frames) ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 118.113s
+
+OK (skipped=1)

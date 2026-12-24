@@ -1,0 +1,160 @@
+{
+  "app": "Fable View",
+  "device": "cpu",
+  "torch": "2.10.0+cu128",
+  "opencv": "5.1.0",
+  "passed": true,
+  "seconds": 3101.7,
+  "native_bicubic": true,
+  "frame_ms_p50_1080p_with_detection": 1524.86,
+  "scope": "synthetic scenes with known truth; not flight acceptance",
+  "checks": [
+    {
+      "check": "registration accuracy",
+      "passed": true,
+      "detail": "worst corner error 0.115 px over 15 steps of ~6.6 px",
+      "worst_px": 0.11476756450685366
+    },
+    {
+      "check": "night noise reduction (hover)",
+      "passed": true,
+      "detail": "+12.4 dB against the noise-free scene, exposure x3.2, 22 frames per pixel",
+      "gain_db": 12.379913187602437,
+      "exposure": 3.2096312675364733
+    },
+    {
+      "check": "night noise reduction (pan)",
+      "passed": true,
+      "detail": "+12.3 dB against the noise-free scene, exposure x3.2, 22 frames per pixel",
+      "gain_db": 12.286199001847809,
+      "exposure": 3.1758529337581436
+    },
+    {
+      "check": "moving object not ghosted",
+      "passed": true,
+      "detail": "object at 92% of its true brightness; residue where it was 0.0080 (limit 0.02)",
+      "object_ratio": 0.924165666103363,
+      "residue": 0.007953344844281673
+    },
+    {
+      "check": "daylight left alone",
+      "passed": true,
+      "detail": "exposure x1.00, 45.7 dB to the clean scene, clipped highlight minimum 255",
+      "psnr_db": 45.65682499693437,
+      "clipped_min": 255
+    },
+    {
+      "check": "scene change not blended",
+      "passed": true,
+      "detail": "first frame after the cut is 29.6 dB to the new scene (single-frame level 26.4 dB)",
+      "psnr_db": 29.55048051410747,
+      "single_db": 26.430453835606418
+    },
+    {
+      "check": "moving objects (hover)",
+      "passed": true,
+      "detail": "6 of 6 confirmed, slowest after 1.5 s, 0 false tracks, 0 canvas re-keys",
+      "confirmed": 6,
+      "false_tracks": 0,
+      "first_frames": [
+        14,
+        15,
+        17,
+        17,
+        19,
+        46
+      ],
+      "frame_ms_p50": 1524.8646000000008
+    },
+    {
+      "check": "moving objects (pan)",
+      "passed": true,
+      "detail": "6 of 6 confirmed, slowest after 1.5 s, 0 false tracks, 2 canvas re-keys",
+      "confirmed": 6,
+      "false_tracks": 0,
+      "first_frames": [
+        14,
+        15,
+        16,
+        16,
+        21,
+        46
+      ],
+      "frame_ms_p50": 1652.0859719998953
+    },
+    {
+      "check": "empty scene stays quiet (hover)",
+      "passed": true,
+      "detail": "0 false tracks in 5 s with no moving object",
+      "false_tracks": 0
+    },
+    {
+      "check": "empty scene stays quiet (pan)",
+      "passed": true,
+      "detail": "0 false tracks in 5 s with no moving object",
+      "false_tracks": 0
+    },
+    {
+      "check": "compressed video stays quiet",
+      "passed": true,
+      "detail": "JPEG quality 60 on every frame: 0 false tracks on an empty scene, 6 of 6 objects confirmed with 0 false",
+      "empty_false": 0,
+      "confirmed": 6,
+      "false_tracks": 0
+    },
+    {
+      "check": "faint object needs accumulation",
+      "passed": true,
+      "detail": "5-code object in 2-code noise: confirmed at 0.8 s with path accumulation (held 126 of 150 frames), confirmed at 3.3 s without",
+      "with_accumulation_first": 24,
+      "without_accumulation_first": 99,
+      "tracked_frames": 126
+    },
+    {
+      "check": "raised structure is not a mover",
+      "passed": true,
+      "detail": "camera travelling 2.2 px/frame past three static blocks a quarter of the way up to it: 0 marked (8 with the camera-motion allowance switched off), 2 of 2 real movers confirmed, 0 other",
+      "structure_tracks": 0,
+      "structure_tracks_without_allowance": 8,
+      "movers_confirmed": 2,
+      "other_tracks": 0
+    },
+    {
+      "check": "stabilised zoom (hover)",
+      "passed": true,
+      "detail": "3.0x: 31.5 dB stacked against 29.1 dB for one frame (+2.4 dB), 24 frames per pixel",
+      "gain_db": 2.37860218094659,
+      "frames": 23.96791648864746,
+      "magnification": 3.0
+    },
+    {
+      "check": "stabilised zoom (pan)",
+      "passed": true,
+      "detail": "3.0x: 30.3 dB stacked against 28.4 dB for one frame (+1.8 dB), 24 frames per pixel",
+      "gain_db": 1.846527526629501,
+      "frames": 23.985605239868164,
+      "magnification": 3.0
+    },
+    {
+      "check": "zoom from a larger source",
+      "passed": true,
+      "detail": "3840x2160 JPEG-30 source under a 1920-wide overview: 22 frames per pixel (11 with the noise correction off), stack +0.5 dB against one frame, correction x1.59",
+      "frames": 21.796281814575195,
+      "frames_without_correction": 11.138587951660156,
+      "gain_db": 0.4931464568407975,
+      "noise_gain": 1.5859728613413946
+    },
+    {
+      "check": "zoom follows a moving object",
+      "passed": true,
+      "detail": "followed=True, window within 0.7 px of the object, alignment 1.12, detail ratio 1.68",
+      "centre_error_px": 0.697704898742991,
+      "detail_ratio": 1.6758707792610021
+    },
+    {
+      "check": "CPU and GPU agree",
+      "passed": true,
+      "detail": "skipped: Apple GPU not available"
+    }
+  ]
+}

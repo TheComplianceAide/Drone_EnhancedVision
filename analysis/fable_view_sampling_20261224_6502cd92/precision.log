@@ -1,0 +1,9 @@
+2.10.0+cu128
+(1, 1) nearest new-native 0.0e+00 | native-f64 0.0e+00 new-f64 0.0e+00 ; bilinear new-native 0.0e+00 | native-f64 0.0e+00 new-f64 0.0e+00 ; bicubic new-native 1.5e-06 | native-f64 1.5e-06 new-f64 2.4e-07 ; clamp+zeros bicubic err 0.00
+(2, 3) nearest new-native 0.0e+00 | native-f64 0.0e+00 new-f64 0.0e+00 ; bilinear new-native 0.0e+00 | native-f64 1.3e-07 new-f64 1.3e-07 ; bicubic new-native 1.8e-06 | native-f64 1.8e-06 new-f64 3.0e-07 ; clamp+zeros bicubic err 0.26
+(37, 53) nearest new-native 0.0e+00 | native-f64 0.0e+00 new-f64 0.0e+00 ; bilinear new-native 4.2e-07 | native-f64 3.4e-06 new-f64 3.4e-06 ; bicubic new-native 2.9e-06 | native-f64 4.0e-06 new-f64 3.9e-06 ; clamp+zeros bicubic err 0.19
+(540, 960) nearest new-native 0.0e+00 | native-f64 5.7e-01 new-f64 5.7e-01 ; bilinear new-native 7.6e-06 | native-f64 6.5e-05 new-f64 6.5e-05 ; bicubic new-native 3.9e-05 | native-f64 7.6e-05 new-f64 7.6e-05 ; clamp+zeros bicubic err 0.20
+(1240, 2200) nearest new-native 0.0e+00 | native-f64 7.2e-01 new-f64 7.2e-01 ; bilinear new-native 6.0e-07 | native-f64 1.9e-04 new-f64 1.9e-04 ; bicubic new-native 1.3e-04 | native-f64 2.5e-04 new-f64 2.5e-04 ; clamp+zeros bicubic err 0.20
+(2160, 3840) nearest new-native 0.0e+00 | native-f64 9.0e-01 new-f64 9.0e-01 ; bilinear new-native 2.1e-05 | native-f64 2.2e-04 new-f64 2.2e-04 ; bicubic new-native 1.2e-04 | native-f64 2.9e-04 new-f64 2.9e-04 ; clamp+zeros bicubic err 0.18
+native 74 ms
+composed 730 ms
