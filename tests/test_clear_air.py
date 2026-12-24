@@ -138,12 +138,13 @@ class Solver(unittest.TestCase):
 
     def test_ground_of_one_colour_does_not_colour_the_air(self):
         """A lawn or red soil with nothing dark on it: all windows agree, on the ground's colour.  Air is
-        never green, and what looks like the ground is no proof of smoke."""
+        never green, and what looks like the ground is no proof of smoke.  A share of what was seen,
+        ``AS_SEEN``, is let through on purpose; following it all the way gives 0.26 to 0.38."""
         plain = 0.15 + 0.2 * scene.ground(seed=3, **SIZE)[24:-24, 24:-24].mean(2, keepdims=True)
         for name, colour in (('lawn', (0.40, 1.0, 0.70)), ('red soil', (0.60, 1.0, 1.9))):
             for near, far in ((0.15, 0.4), (0.4, 0.9)):
                 frame, t = scene.behind_air(plain * np.array(colour, np.float32), scene.depth(*plain.shape[:2], near, far))
-                self.assertLess(self._colour_taken(frame, scene.AIR, t), 0.10, (name, near))
+                self.assertLess(self._colour_taken(frame, scene.AIR, t), 0.20, (name, near))
 
     def test_colour_behind_thick_air_is_not_made_up(self):
         """Where little of the ground's light gets through, a small error in the air's colour must not

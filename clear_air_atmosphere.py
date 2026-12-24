@@ -52,6 +52,7 @@ DAYLIGHT = 0.05              # spread of that colour, log
 OTHER_AIR = (0.3, 0.06, 0.1) # any other air: spread from blue to brown and from green to magenta, log; how likely
 MOSTLY_GROUND = (0.5, 0.1, 0.1)   # what looks like air is ground: share of ground, spread, log; how likely
 ALPHA_SPREAD = (0.4, 0.7)    # spread of the exponent, for daylight haze and for any other air
+AS_SEEN = 0.3                # how far the light is taken out in the colour it was seen in rather than in the air's
 COLOUR_NOISE = (0.08, 0.5)   # error of the measured colour, log: at least, and per unit the windows disagree
 COLOUR_DOUBT = (0.05, 0.6)   # what is still wrong with the colour of the added light, log; how colourful ground is
 AIR_PRIOR = (0.55, 0.5)       # airlight in a daylight exposure: linear level, spread in stops
@@ -585,7 +586,14 @@ def air_colour(seen, error, ground, veil, known=None):
             chance += weight.sum()
     if chance < 1e-200:
         return kinds[0][0] @ turn, ALPHA_PRIOR
-    return total[:2] / chance @ turn, float(total[2] / chance)
+    colour, alpha = total[:2] / chance, float(total[2] / chance)
+    if known is None:
+        # The veil is read off the darkest things, which are not quite black,
+        # so a little of the ground's own light goes with it.  Taken out in the
+        # air's colour that would turn a lawn garish; taken out in the colour
+        # it was seen in, the ground gets darker and keeps its hue.
+        colour = colour + AS_SEEN * (seen - turn @ added_colour(np.zeros(2), alpha, veil) - colour)
+    return colour @ turn, alpha
 
 
 def vanishing_airlight(low, contrast, usual=None, light=None):
