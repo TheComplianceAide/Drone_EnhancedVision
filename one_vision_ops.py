@@ -423,7 +423,7 @@ def verify(ops, seed=5):
     rng, dev, found = np.random.default_rng(seed), ops.device, {}
 
     def same(name, a, b, limit, share=1.0):
-        a, b = (torch.as_tensor(v).to('cpu', torch.float64) for v in (a, b))
+        a, b = (torch.as_tensor(v).cpu().double() for v in (a, b))
         worst = math.inf
         if a.shape == b.shape:
             d = (a - b).abs().flatten()
