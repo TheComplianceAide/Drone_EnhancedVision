@@ -34,12 +34,12 @@ Three nets make decisions. None of them outputs a picture.
 
 | Net | Looks at | Answers | Size |
 | --- | --- | --- | --- |
-| Haze | the whole picture at 480 x 270 | how much light the air adds at every place, the colour of that light, where the sky is, how far the camera closed down | 1.34 million numbers |
+| Haze | the whole picture at 480 x 270, and what Clear Air measured in it | what is wrong with that measurement: how much light the air adds at every place, the colour of that light, where the sky is, how far the camera closed down | 1.34 million numbers |
 | Movement | five frames over half a second, laid exactly on top of each other, at full size | what moves over the ground, how fast, how big; and which of the five may be averaged at each place | 0.84 million numbers |
 | Zoom | a window from eight frames, on a grid of double density | how much of each frame to take at every pixel, and a 5 x 5 filter whose weights add up to one | 0.71 million numbers |
 
 - **Neural Engine**: the nets, through Core ML, in half precision and fixed sizes.
-- **GPU**: lays the earlier frames onto the present one, averages them, takes the air out and develops the picture, with the Metal kernels of Clear Air.
+- **GPU**: lays the earlier frames onto the present one, averages them, takes the air out and develops the picture, with single Metal passes (`one_vision_ops.py`, `clear_air_ops.py`). Each is compared with a plain PyTorch form at every start.
 - **Processor**: camera motion, track numbers, the window.
 
 At the start every net gets the same test picture on every processor there is. One whose answer differs from the reference by more than 3 % is refused, and of the others the fastest is used; the Neural Engine is preferred when it is nearly as fast, because that leaves the GPU to the picture. **More** and the receipt show what was chosen and why. Without Core ML everything runs on the GPU.
