@@ -137,6 +137,8 @@ class ClearAir:
         # it is.  The ground alone counts, since the sky keeps its light.
         same = math.log2(max(float(y0[ground].mean()), 2e-3) / max(float(y[ground].mean()), 2e-3))
         target = min(max(target, mid + GIVE_BACK * held), mid + max(same, 0.0))
+        if air.held is not None:
+            target = mid + air.held
         lift = float(np.clip(target - mid, 0.0, 2.2)) * self.brighten
         room = math.log2(0.90) - (mid + lift)
         slope = float(np.clip(min(room / max(top - mid, 0.5), 3.6 / max(mid - lo, 0.5)), 0.55, 1.0))

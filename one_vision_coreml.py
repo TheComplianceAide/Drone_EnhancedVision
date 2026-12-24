@@ -1,0 +1,211 @@
+"""Turn the nets into Core ML models for the Apple Neural Engine and GPU.
+
+Runs on any machine; checking the result needs a Mac (``--check``).  Every
+model has fixed sizes and half precision, and only operations the Neural
+Engine has.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+
+import one_vision_air as air
+import one_vision_watch as watch
+import one_vision_zoom as zoom
+
+FRAME = (1088, 1920)            # the whole picture, filled up to a multiple of 32
+WINDOW = 320                    # the zoom window, in pixels of the live picture
+
+
+class Watch(nn.Module):
+    """The watch net with its inputs packed by itself."""
+
+    def __init__(self, net):
+        super().__init__()
+        self.net = net
+
+    def forward(self, luma, chroma):
+        cue, share = self.net(watch.pack(luma, chroma))
+        return torch.cat([torch.sigmoid(cue[:, :1]), cue[:, 1:]], 1), share
+
+
+def parts(folder=None):
+    """name -> (module, example inputs, input names, output names)"""
+    def load(net, name):
+        path = None if folder is None else Path(folder) / f'{name}.pt'
+        if path is not None:
+            net.load_state_dict(torch.load(path, map_location='cpu', weights_only=True)['net'])
+        return net.eval()
+    h, w = FRAME
+    n = len(zoom.LAGS)
+    return {
+        'air': (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT),), ('picture',), ('maps', 'numbers')),
+        'watch': (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
+                  ('luma', 'chroma'), ('cues', 'shares')),
+        'zoom': (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * WINDOW, 2 * WINDOW), torch.rand(1, 2 * n, WINDOW, WINDOW)),
+                 ('stack', 'phase'), ('shares', 'taps')),
+    }
+
+
+class Builder:
+    """The nets once more, written in Core ML's own operations.  Batch norms
+    are folded into the convolutions before them."""
+
+    def __init__(self):
+        from coremltools.converters.mil import Builder as mb
+        self.mb = mb
+
+    def conv(self, x, layer, norm=None):
+        w = layer.weight.detach().double()
+        b = torch.zeros(len(w), dtype=torch.double) if layer.bias is None else layer.bias.detach().double()
+        if norm is not None:
+            scale = norm.weight.detach().double() / torch.sqrt(norm.running_var.double() + norm.eps)
+            w = w * scale.view(-1, 1, 1, 1)
+            b = b * scale + norm.bias.detach().double() - norm.running_mean.double() * scale
+        p = layer.padding[0]
+        return self.mb.conv(x=x, weight=w.float().numpy(), bias=b.float().numpy(), strides=list(layer.stride),
+                            pad_type='custom', pad=[p, p, p, p])
+
+    def run(self, x, module):
+        """Any nesting of the pieces the nets are made of."""
+        if isinstance(module, air.Block):
+            y = self.run(x, module.a)
+            return self.mb.relu(x=self.mb.add(x=x, y=self.conv(y, module.b[0], module.b[1])))
+        if isinstance(module, nn.Conv2d):
+            return self.conv(x, module)
+        if isinstance(module, nn.ReLU):
+            return self.mb.relu(x=x)
+        if not isinstance(module, nn.Sequential):
+            raise TypeError(f'no Core ML form for {type(module).__name__}')
+        steps, i = list(module), 0
+        while i < len(steps):
+            if isinstance(steps[i], nn.Conv2d) and i + 1 < len(steps) and isinstance(steps[i + 1], nn.BatchNorm2d):
+                x, i = self.conv(x, steps[i], steps[i + 1]), i + 2
+            else:
+                x, i = self.run(x, steps[i]), i + 1
+        return x
+
+    def cat(self, *xs):
+        return self.mb.concat(values=list(xs), axis=1)
+
+    def twice(self, x, like=None):
+        x = self.mb.upsample_bilinear(x=x, scale_factor_height=2, scale_factor_width=2, align_corners=False)
+        if like is not None and x.shape[2:] != like.shape[2:]:
+            x = self.mb.slice_by_size(x=x, begin=[0, 0, 0, 0], size=[1, x.shape[1], *like.shape[2:]])
+        return x
+
+    def channels(self, x, first, count):
+        return self.mb.slice_by_size(x=x, begin=[0, first, 0, 0], size=[1, count, *x.shape[2:]])
+
+    def scaled(self, x, k, plus=0.0):
+        x = self.mb.mul(x=x, y=np.float32(k))
+        return self.mb.add(x=x, y=np.float32(plus)) if plus else x
+
+    def air(self, net, x):
+        mb = self.mb
+        two = dict(kernel_sizes=[2, 2], strides=[2, 2], pad_type='valid')
+        dark = self.scaled(mb.max_pool(x=self.scaled(x, -1.0), **two), -1.0)
+        x = self.scaled(self.cat(mb.avg_pool(x=x, **two), dark, mb.max_pool(x=x, **two)), 2.0, -1.0)
+        e0 = self.run(x, net.stem)
+        e1 = self.run(e0, net.down1)
+        e2 = self.run(e1, net.down2)
+        e3 = self.run(e2, net.down3)
+        whole = mb.reduce_mean(x=self.run(e3, net.whole), axes=[2, 3], keep_dims=True)
+        y = mb.relu(x=mb.add(x=e3, y=self.run(whole, net.back)))
+        y = self.run(self.cat(self.twice(y, e2), e2), net.up2)
+        y = self.run(self.cat(self.twice(y, e1), e1), net.up1)
+        y = self.run(self.cat(self.twice(y, e0), e0), net.up0)
+        numbers = mb.add(x=mb.mul(x=self.run(whole, net.globals), y=net.spread.numpy()), y=net.centre.numpy(), name='numbers')
+        return mb.sigmoid(x=self.run(y, net.maps), name='maps'), numbers
+
+    def watch(self, module, luma, chroma):
+        mb, net = self.mb, module.net
+        now, old = self.channels(luma, 0, 1), self.channels(luma, 1, len(watch.LAGS) - 1)
+        y = self.cat(self.scaled(now, 2.0, -1.0), self.scaled(mb.sub(x=old, y=now), 8.0))
+        c = self.cat(self.scaled(self.channels(chroma, 0, 2), 4.0), self.scaled(self.channels(chroma, 2, 4), 16.0))
+        x = self.cat(mb.pixel_unshuffle(x=y, downscale_factor=np.uint32(4)), mb.pixel_unshuffle(x=c, downscale_factor=np.uint32(2)))
+        x = mb.clip(x=x, alpha=-4.0, beta=4.0)
+        e0 = self.run(x, net.stem)
+        e1 = self.run(e0, net.down1)
+        e2 = self.run(e1, net.down2)
+        y = self.run(self.cat(self.twice(e2), e1), net.up1)
+        y = self.run(self.cat(self.twice(y), e0), net.up0)
+        cue = self.run(y, net.cue)
+        cues = mb.concat(values=[mb.sigmoid(x=self.channels(cue, 0, 1)), self.channels(cue, 1, 5)], axis=1, name='cues')
+        return cues, mb.identity(x=self.run(y, net.share), name='shares')
+
+    def zoom(self, net, stack, phase):
+        mb, n = self.mb, len(zoom.LAGS)
+        now, old = self.channels(stack, 0, 1), self.channels(stack, 1, n - 1)
+        x = self.cat(self.scaled(now, 2.0, -1.0), self.scaled(mb.sub(x=old, y=now), 8.0))
+        x = mb.pixel_unshuffle(x=mb.clip(x=x, alpha=-4.0, beta=4.0), downscale_factor=np.uint32(2))
+        x = self.run(self.run(self.cat(x, phase), net.stem), net.body)
+        x = self.run(self.run(self.cat(x, self.twice(self.run(x, net.down))), net.up), net.tail)
+        return mb.identity(x=self.run(x, net.share), name='shares'), mb.identity(x=self.run(x, net.taps), name='taps')
+
+
+def convert(name, module, inputs, names, results):
+    import coremltools as ct
+    from coremltools.converters.mil.mil import Function, Program
+    build = Builder()
+    kinds = {n: build.mb.placeholder(shape=tuple(x.shape)) for n, x in zip(names, inputs)}
+    program = Program()
+    with Function(kinds, opset_version=ct.target.macOS15) as body:
+        body.set_outputs(list(getattr(build, name)(module, *(body.inputs[n] for n in names))))
+        program.add_function('main', body)
+    return ct.convert(program, convert_to='mlprogram', compute_precision=ct.precision.FLOAT16,
+                      minimum_deployment_target=ct.target.macOS15)
+
+
+def check(path, module, inputs, names, results, units):
+    """Time on each processor, and the largest difference from PyTorch."""
+    import coremltools as ct
+    with torch.no_grad():
+        truth = [t.numpy() for t in module(*inputs)]
+    feed = {n: x.numpy().astype(np.float32) for n, x in zip(names, inputs)}
+    out = {}
+    for unit in units:
+        model = ct.models.MLModel(str(path), compute_units=getattr(ct.ComputeUnit, unit))
+        model.predict(feed)
+        took = []
+        for _ in range(15):
+            t = time.perf_counter()
+            got = model.predict(feed)
+            took.append(1000 * (time.perf_counter() - t))
+        off = {n: round(float(np.abs(got[n] - v).max() / max(np.abs(v).max(), 1e-6)), 5) for n, v in zip(results, truth)}
+        out[unit] = {'median_ms': round(float(np.median(took)), 1), 'slowest_ms': round(max(took), 1), 'largest_difference': off}
+    return out
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--weights', help='folder with air.pt, watch.pt and zoom.pt; without it untrained nets, for speed only')
+    p.add_argument('--out', required=True)
+    p.add_argument('--check', action='store_true', help='run the models; needs a Mac')
+    p.add_argument('--only', default='air,watch,zoom')
+    a = p.parse_args()
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(0)
+    report = {}
+    for name, (module, inputs, names, results) in parts(a.weights).items():
+        if name not in a.only.split(','):
+            continue
+        path = out / f'one_vision_{name}.mlpackage'
+        t = time.time()
+        convert(name, module, inputs, names, results).save(str(path))
+        report[name] = {'numbers': sum(q.numel() for q in module.parameters()), 'converted_seconds': round(time.time() - t, 1)}
+        if a.check:
+            report[name]['run'] = check(path, module, inputs, names, results, ('CPU_ONLY', 'CPU_AND_GPU', 'CPU_AND_NE'))
+        print(name, json.dumps(report[name]), flush=True)
+    (out / 'report.json').write_text(json.dumps(report, indent=1))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

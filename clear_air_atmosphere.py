@@ -91,6 +91,7 @@ class AirEstimate:
     notes: list = field(default_factory=list)
     before: tuple | None = None          # last airlight, gamma and veil, moved to this frame; exposure change
     change: float = 1.0                  # how much brighter the same ground is than one frame ago
+    held: float | None = None            # light the camera held back because of the air, in stops, if it was measured
 
 
 def _erode(a, r):
@@ -969,6 +970,14 @@ class Atmosphere:
         self.pace = self.settle
         self.cells = self.last = self.mean = self.haziest = None
 
+    def _globals(self, cells):
+        """The slowly varying quantities as this frame alone shows them."""
+        return measure_globals(cells, self.noise, None if self.state is None else self.state['plane'], self.usual)
+
+    def _veil(self, cells, s):
+        """The veil of this frame, given the slowly varying quantities."""
+        return measure_veil(cells, s['airlight'], s['alpha'], s['plane'], s['sky'], s['lost'])
+
     def _disagreement(self, g):
         s = self.state
         colour = float(np.max(np.abs(np.log(g['airlight'] / s['airlight'])))) / 0.18
@@ -1087,7 +1096,7 @@ class Atmosphere:
         self.cells = cells
         new = None
         if self.state is None or self.count % self.every == 0:
-            new = measure_globals(cells, self.noise, None if self.state is None else self.state['plane'], self.usual)
+            new = self._globals(cells)
             # What the air of this flight looks like, learned where it shows clearly.
             level = float(new['airlight'][1])
             self.usual = level if self.usual is None and new['trusted'] > 0.5 else self.usual
@@ -1122,7 +1131,7 @@ class Atmosphere:
         if sky is not None:
             s['sky'] = s['sky'] + 0.6 * (sky - s['sky'])
             s['sky'][s['sky'] < 0.01] = 0.0
-        air = measure_veil(cells, s['airlight'], s['alpha'], s['plane'], s['sky'], s['lost'])
+        air = self._veil(cells, s)
         if past is not None:
             # Without a known motion the past counts for less.
             k = 1.0 - math.exp(-dt / self.veil_settle)
