@@ -107,6 +107,60 @@ class Solver(unittest.TestCase):
             self.assertLess(air[1] / (exposure * smoke[1]), 2.5, exposure)
             self.assertLess(air[0] / air[2], 0.85, exposure)          # the smoke is 0.64; daylight haze 1.17
 
+    def test_the_veil_colour_is_found_whatever_the_ground_leaks_into_it(self):
+        """The darkest level of a window holds some of the ground's own colour, and how much is not known."""
+        rng = np.random.default_rng(5)
+        air = np.array((0.64, 1.0, 1.22))
+        for leak in (0.0, 0.15, 0.3, 0.45):
+            veil = rng.uniform(0.10, 0.30, 400)[:, None] * air
+            ground = rng.uniform(0.03, 0.15, 400)[:, None] * np.exp(rng.normal((-0.6, 0.0, 0.3), 0.25, (400, 3)))
+            seen, error, _ = air_model.veil_colour(veil + leak * ground, veil + ground)
+            self.assertLess(float(np.abs(seen - np.log(air[[0, 2]])).max()), 0.05, leak)
+            self.assertLess(error, 0.12, leak)
+
+    @staticmethod
+    def _colour_taken(frame, air, t):
+        """Colour of the light the solver takes out against that of the light the air added, log."""
+        got = air_model.solve(frame)
+        taken = (got.airlight * (1 - (1 - got.veil[..., None]) ** got.gamma)).mean((0, 1))
+        added = (air * (1 - t)).mean((0, 1))
+        return float(np.abs(np.log(taken / taken[1]) - np.log(added / added[1])).max())
+
+    def test_smoke_over_dry_grass_does_not_turn_ochre(self):
+        """Warm ground of many shades in thin smoke: the light taken out has the smoke's colour, not that
+        of blue haze."""
+        smoke = np.array((0.35, 0.45, 0.55), np.float32)
+        warm = scene.ground(seed=3, **SIZE)[24:-24, 24:-24] * np.array((0.8, 1.0, 1.25), np.float32)
+        tau = scene.depth(*warm.shape[:2], 0.25, 0.7)
+        for exposure in (1.0, 0.3):
+            frame, t = scene.behind_air(exposure * warm, tau, air=exposure * smoke)
+            self.assertLess(self._colour_taken(frame, exposure * smoke, t), 0.12, exposure)
+
+    def test_ground_of_one_colour_does_not_colour_the_air(self):
+        """A lawn or red soil with nothing dark on it: all windows agree, on the ground's colour.  Air is
+        never green, and what looks like the ground is no proof of smoke."""
+        plain = 0.15 + 0.2 * scene.ground(seed=3, **SIZE)[24:-24, 24:-24].mean(2, keepdims=True)
+        for name, colour in (('lawn', (0.40, 1.0, 0.70)), ('red soil', (0.60, 1.0, 1.9))):
+            for near, far in ((0.15, 0.4), (0.4, 0.9)):
+                frame, t = scene.behind_air(plain * np.array(colour, np.float32), scene.depth(*plain.shape[:2], near, far))
+                self.assertLess(self._colour_taken(frame, scene.AIR, t), 0.10, (name, near))
+
+    def test_colour_behind_thick_air_is_not_made_up(self):
+        """Where little of the ground's light gets through, a small error in the air's colour must not
+        come out as a coloured field."""
+        frame, _, _ = hazy_frame(near=0.5, far=3.0)
+        cells = air_model._Cells(frame)
+        got = air_model.solve(frame)
+        wrong = got.airlight * np.array((1.06, 1.0, 0.96))
+        air = air_model.measure_veil(cells, wrong, got.alpha, got.plane, got.sky)
+        far = air.veil > np.quantile(air.veil, 0.9)
+        share = 1 - (1 - air.veil[..., None]) ** air.gamma
+        plain = ((cells.mean - air.airlight * share) / (1 - share))[far].mean(0)
+        shown = ((cells.mean - air.airlight * (share + air.tint)) / (1 - share))[far].mean(0)
+        cast = lambda c: float(np.abs(c - c[1]).max())
+        self.assertGreater(cast(plain), 0.05)                         # it would be a yellow field
+        self.assertLess(cast(shown), 0.6 * cast(plain))      # without the rule the two are equal
+
     def test_smooth_ground_at_the_top_is_not_taken_for_air(self):
         """A lake or a pale lot seen from above has an edge; ground lost in air has none."""
         for far in (0.5, 1.0, 2.0):
@@ -359,6 +413,16 @@ class Renderer(unittest.TestCase):
             rms = lambda a: float(np.sqrt(np.mean((a - code[1]) ** 2)))
             self.assertLess(abs(float(out.mean() - code[1].mean())), 24.0, far)       # 40 without it
             self.assertLess(rms(out), 0.85 * rms(frame.astype(np.float32)), far)      # 1.08 and more without it
+
+    def test_dark_ground_is_not_shown_brighter_than_it_came(self):
+        """Clearing the air takes light away and gives it back; it does not turn dusk into day."""
+        for exposure in (1.0, 0.3, 0.1):
+            J = exposure * scene.ground(seed=3, **SIZE)[24:-24, 24:-24]
+            frame, _ = scene.behind_air(J, scene.depth(*J.shape[:2], 0.3, 1.0), air=exposure * scene.AIR)
+            shown = ClearAir('cpu').process(frame, 0.0).image
+            light = [float(air_model.decode_transfer(x[..., 1] / 255.0).mean()) for x in (frame, shown)]
+            self.assertLess(light[1] / light[0], 1.1, exposure)
+            self.assertGreater(light[1] / light[0], 0.45, exposure)
 
     def test_brightness_holds_through_an_exposure_change(self):
         """The camera brightens by a third of a stop in one frame."""

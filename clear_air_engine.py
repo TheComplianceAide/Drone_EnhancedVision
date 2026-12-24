@@ -125,8 +125,7 @@ class ClearAir:
         lo, mid = np.percentile(log[ground], (4, 50))
         top = float(np.percentile(log[ground], 99.3))
         mid0 = float(np.log2(max(float(np.median(y0)), 2e-3)))
-        # The cleared ground is shown about as bright as the hazy picture was,
-        # within limits, so the operator does not lose the shadows.
+        # A level at which the shadows can be read, whatever the air took.
         target = float(np.clip(HAZY_LEVEL * mid0 + (0.5 - HAZY_LEVEL) * mid + 0.5 * math.log2(0.17),
                                math.log2(0.08), math.log2(0.40)))
         # Haze adds light, and an automatic exposure answers by closing down.
@@ -134,7 +133,10 @@ class ClearAir:
         # light the camera held back is given back.  Not all of it, because
         # the camera may have been at its limit or set by hand.
         held = math.log2(max(float(y0.mean()), 2e-3) / max(float(np.where(ground, y, y0).mean()), 2e-3))
-        target = max(target, mid + GIVE_BACK * held)
+        # Never more than all of it, though: a dark scene is shown as dark as
+        # it is.  The ground alone counts, since the sky keeps its light.
+        same = math.log2(max(float(y0[ground].mean()), 2e-3) / max(float(y[ground].mean()), 2e-3))
+        target = min(max(target, mid + GIVE_BACK * held), mid + max(same, 0.0))
         lift = float(np.clip(target - mid, 0.0, 2.2)) * self.brighten
         room = math.log2(0.90) - (mid + lift)
         slope = float(np.clip(min(room / max(top - mid, 0.5), 3.6 / max(mid - lo, 0.5)), 0.55, 1.0))

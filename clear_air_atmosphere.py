@@ -48,6 +48,12 @@ CELL = 2                     # dark-level cell, in work pixels
 MAX_VEIL = 0.94
 LOST_VEIL = 0.70             # most that is taken out where nothing but air is left
 AIR_COLOUR = np.log([1.08, 1.0, 0.92])      # usual colour of daylight haze, B G R
+DAYLIGHT = 0.05              # spread of that colour, log
+OTHER_AIR = (0.3, 0.06, 0.1) # any other air: spread from blue to brown and from green to magenta, log; how likely
+MOSTLY_GROUND = (0.5, 0.1, 0.1)   # what looks like air is ground: share of ground, spread, log; how likely
+ALPHA_SPREAD = (0.4, 0.7)    # spread of the exponent, for daylight haze and for any other air
+COLOUR_NOISE = (0.08, 0.5)   # error of the measured colour, log: at least, and per unit the windows disagree
+COLOUR_DOUBT = (0.05, 0.6)   # what is still wrong with the colour of the added light, log; how colourful ground is
 AIR_PRIOR = (0.55, 0.5)       # airlight in a daylight exposure: linear level, spread in stops
 GROUND_SHARE = (0.28, 0.8)     # light of the ground itself as a share of the airlight, spread in stops
 BANK_SLOPE = 1.2             # steepest change of a local bank against the ramp, per picture width
@@ -491,7 +497,95 @@ def _windows(cells, on_ground):
     under = cv2.blur(np.maximum(mean - level, 0.0), size)
     low = np.maximum(mean - 3.0 * under, _erode(cells.dark, half))[half::half, half::half]
     use = (share > 0.98) & (power > 1e-9)
-    return low[use].astype(np.float64), np.sqrt(power[use]).astype(np.float64)
+    light = cv2.blur(cells.mean, size)[half::half, half::half]
+    return low[use].astype(np.float64), np.sqrt(power[use]).astype(np.float64), light[use].astype(np.float64)
+
+
+def veil_colour(level, light):
+    """Colour of the light the air adds, from dark level and mean per window.
+
+    The dark level of a window is the veil and a little of the ground's own
+    light: ``D = V + e (M - V)`` with ``M`` the mean.  The ground has another
+    colour in every window, the air has the same in all of them.  So on the
+    line from ``M`` through ``D`` and on, away from the ground's colour, the
+    windows meet in the colour of the air.  How far to go on is ``e``, and
+    where they agree best tells it: nothing has to be assumed about how dark
+    the darkest things on the ground are.
+
+    Returns ``(colour, error, ground)``, natural logarithms of blue and red
+    over green; ``ground`` is the usual colour of the ground's own light.  Or
+    ``(None, inf, None)``.
+    """
+    found = []
+    for reach in np.linspace(0.0, 0.7, 15):
+        rest = level - reach * light
+        use = rest[:, 1] > 0.15 * level[:, 1]
+        if use.sum() < max(20, len(level) // 2):
+            break
+        rest, weight = rest[use], rest[use, 1] / level[use, 1]
+        colour, spread = [], []
+        for c in (0, 2):
+            ratio = rest[:, c] / rest[:, 1]
+            order = np.argsort(ratio)
+            run = np.cumsum(weight[order])
+            middle = max(float(ratio[order][np.searchsorted(run, 0.5 * run[-1])]), 0.05)
+            colour.append(math.log(middle))
+            spread.append(1.48 * float(np.median(np.abs(ratio - middle))) / middle)
+        found.append((*colour, max(math.hypot(*spread), 1e-3)))
+    if not found:
+        return None, math.inf, None
+    found = np.array(found)
+    # A sharp average instead of the single best, so it moves without jumps.
+    weight = (found[:, 2] / found[:, 2].min()) ** -16.0
+    blue, red, spread = weight @ found / weight.sum()
+    own = np.maximum(light - level, 1e-6)
+    ground = np.median(np.log(own[:, [0, 2]] / own[:, 1:2]), axis=0)
+    return np.array([blue, red]), math.hypot(COLOUR_NOISE[0], COLOUR_NOISE[1] * spread), ground
+
+
+def added_colour(colour, alpha, veil):
+    """Colour of the light that air of a given airlight colour adds at a green
+    veil of ``veil``: thin air scatters more blue than its airlight shows."""
+    share = 1.0 - (1.0 - veil) ** (WAVELENGTH_BGR[1] / WAVELENGTH_BGR[[0, 2]]) ** alpha
+    return colour + np.log(share / veil)
+
+
+def air_colour(seen, error, ground, veil, known=None):
+    """The airlight's colour and the exponent that best explain the colour of
+    the light the air adds at a green veil of ``veil``.
+
+    Either the air is daylight haze, whose colour is known well, or it is
+    something else: smoke, dust, fog in a low sun.  That runs from blue to
+    brown and is never green or magenta.  And either the air was seen, or
+    what was seen is half ``ground``, as over a lawn or bare red soil, where
+    all windows have one colour and agree on the wrong one.  How well each of
+    these explains the measurement decides between them.  Averaged over every
+    exponent, because one colour cannot tell a blue airlight from air that
+    scatters blue.  ``known`` is the airlight's colour where the airlight
+    itself is in view.
+    """
+    if seen is None:
+        return (AIR_COLOUR[[0, 2]] if known is None else known), ALPHA_PRIOR
+    turn = np.array([[1.0, -1.0], [1.0, 1.0]]) / math.sqrt(2.0)       # blue to brown, green to magenta
+    kinds = [(turn @ AIR_COLOUR[[0, 2]], np.array([DAYLIGHT, DAYLIGHT]), 1.0 - OTHER_AIR[2], ALPHA_SPREAD[0]),
+             (np.zeros(2), np.array(OTHER_AIR[:2]), OTHER_AIR[2], ALPHA_SPREAD[1])]
+    if known is not None:
+        kinds = [(turn @ known, np.array([0.03, 0.03]), 1.0, ALPHA_SPREAD[1])]
+    exponents = np.linspace(0.0, 2.6, 27)
+    bent = np.array([added_colour(np.zeros(2), a, veil) for a in exponents]) @ turn.T
+    seen, ground = turn @ seen, turn @ ground
+    total, chance = np.zeros(3), 0.0
+    for centre, spread, share, bend in kinds:
+        for leak, noise, odds in ((0.0, error, 1.0 - MOSTLY_GROUND[2]), MOSTLY_GROUND):
+            off = seen - (1.0 - leak) * (centre + bent) - leak * ground
+            both = ((1.0 - leak) * spread) ** 2 + noise ** 2
+            weight = share * odds / (bend * math.sqrt(both.prod())) * np.exp(
+                -0.5 * ((off ** 2 / both).sum(1) + ((exponents - ALPHA_PRIOR) / bend) ** 2))
+            total += weight @ np.column_stack([centre + off * (1.0 - leak) * spread ** 2 / both, exponents])
+            chance += weight.sum()
+    if chance < 1e-200:
+        return kinds[0][0] @ turn, ALPHA_PRIOR
+    return total[:2] / chance @ turn, float(total[2] / chance)
 
 
 def vanishing_airlight(low, contrast, usual=None, light=None):
@@ -617,7 +711,8 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
         notes.append('no ground in view')
     X, Y = axes(hc, wc)
 
-    low, contrast = _windows(cells, on_ground)
+    low, contrast, light = _windows(cells, on_ground)
+    seen = veil_colour(low, light)
 
     # -- airlight ---------------------------------------------------------
     wide = _erode(dark, 3)
@@ -625,7 +720,7 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
     dark_top = haziest(cells, on_ground)
     pick = on_ground & (wide[..., 1] >= np.quantile(order, 0.985))
     airlight = np.median(mean[pick], axis=0)
-    trusted, lost = 1.0, 0.0
+    trusted, lost, alpha = 1.0, 0.0, ALPHA_PRIOR
     # A sliver of sky over a near roof or tree is not the sky at the horizon.
     from_sky = sky_conf * float(np.clip((float(sky.mean()) - 0.03) / 0.08, 0.0, 1.0))
     if from_sky < 1.0:
@@ -635,13 +730,10 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
         green, veil, trusted = vanishing_airlight(low, contrast, usual, float(mean[..., 1][on_ground].mean()))
         if veil is None:
             veil = np.maximum(np.median(wide[pick], axis=0), 1e-3)
-        depth = -math.log(max(1.0 - veil[1] / green, 0.02))
-        airlight = veil / (1.0 - np.exp(-depth * (WAVELENGTH_BGR[1] / WAVELENGTH_BGR) ** ALPHA_PRIOR))
-        # A thin veil says little about colour; then daylight haze decides.
-        trust = (veil[1] / green) ** 2
-        trust /= trust + 0.35 ** 2
-        airlight = np.exp(trust * np.log(airlight / airlight[1]) + (1.0 - trust) * AIR_COLOUR)
-        airlight *= max(green, 1.01 * dark_top[1])
+        green = max(green, 1.01 * dark_top[1])
+        typical = float(np.clip((np.median(low[:, 1]) if len(low) else veil[1]) / green, 0.02, 0.9))
+        colour, alpha = air_colour(*seen, typical)
+        airlight = green * np.exp(np.array([colour[0], 0.0, colour[1]]))
         colour, lost = lost_in_air(cells, noise)
         if lost > 0.0:
             airlight = np.exp((1.0 - lost) * np.log(airlight) + lost * np.log(np.maximum(colour, 1e-3)))
@@ -660,21 +752,14 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
     airlight = np.maximum(np.maximum(airlight, dark_top * 1.01), 0.02).astype(np.float64)
 
     # -- spectral exponent ------------------------------------------------
-    # From the colour of the dark level in every window.  A shadow that is not
-    # quite black is lit foliage or soil, which is warm and pulls the value
-    # down, so the purest windows are the upper ones.
+    # Where the airlight itself is in view, the colour of the light the air
+    # adds to the ground gives the exponent alone.
     fraction = np.clip(cells.dark / airlight, 0.0, 0.985)
     tau = -np.log1p(-fraction)
-    alpha = ALPHA_PRIOR
-    dark_tau = -np.log1p(-np.clip(low / airlight, 1e-4, 0.95))
-    probe = (dark_tau[:, 1] > 0.15) & (dark_tau[:, 1] < 2.5)
-    if probe.sum() >= 20:
-        ratio = np.log(dark_tau[probe][:, (0, 2)] / dark_tau[probe][:, 1:2])
-        scale = np.log(WAVELENGTH_BGR[1] / WAVELENGTH_BGR[[0, 2]])
-        seen = float(np.quantile(ratio @ scale / (scale @ scale), 0.75))
-        trust = 0.6 * float(np.clip((np.median(dark_tau[probe, 1]) - 0.15) / 0.5, 0.0, 1.0) *
-                            np.clip(probe.mean() / 0.2, 0.0, 1.0))
-        alpha = ALPHA_PRIOR + trust * (float(np.clip(seen, 0.0, 2.6)) - ALPHA_PRIOR)
+    direct = max(from_sky, lost)
+    if direct > 0.0:
+        typical = float(np.clip((np.median(low[:, 1]) if len(low) else 0.0) / airlight[1], 0.02, 0.9))
+        alpha += direct * (air_colour(*seen, typical, np.log(airlight[[0, 2]] / airlight[1]))[1] - alpha)
 
     # -- ground ramp ------------------------------------------------------
     gamma = (WAVELENGTH_BGR[1] / WAVELENGTH_BGR) ** alpha
@@ -766,6 +851,20 @@ def measure_veil(cells, airlight, alpha, plane, sky, lost=0.0):
     left = np.maximum(_erode(cells.dark, 2) / A - share, 0.0) / (1.0 - share)
     tint = np.maximum(left - left[..., 1:2] - SHADE_BLUE, 0.0) * (1.0 - share)
     tint = np.minimum(cv2.GaussianBlur(tint, (0, 0), 3.0), MAX_TINT * share).astype(np.float32)
+    # The colour of the air is never known exactly, and what is left of the
+    # ground is divided by the light that got through.  So the thicker the
+    # air, the less its colour can be trusted: behind a tenth of the light a
+    # small error of the air's colour looks like a yellow or a violet field.
+    # A broad colour is shown as far as it exceeds that error; the rest is grey.
+    through = 1.0 - share
+    lit = cv2.GaussianBlur(cells.mean, (0, 0), 3.0) - A * share
+    grey = np.maximum(lit[..., 1:2] / through[..., 1:2], 0.0)
+    error = COLOUR_DOUBT[0] * A * share
+    own = COLOUR_DOUBT[1] * grey * through
+    unknown = error ** 2 / (error ** 2 + own ** 2 + 1e-9) * (1.0 - sky[..., None])
+    doubt = np.clip(unknown * (lit - grey * through) / A, -MAX_TINT * share, MAX_TINT * share)
+    doubt[..., 1] = 0.0
+    tint = np.where(tint > 0.0, np.maximum(tint, doubt), doubt).astype(np.float32)
     ground = sky <= 0.02
     if ground.sum() < 50:
         ground = np.ones_like(ground)

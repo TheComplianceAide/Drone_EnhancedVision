@@ -40,13 +40,17 @@ Haze does two things to a picture: it adds its own light in front of the ground,
 
 Smoke and thick haze often have no skyline at all: the ground just fades until nothing is left. Where the last trace of ground is gone, what you see *is* the air, so its colour is read off there. A flat lake or parking lot at the top of the picture is not mistaken for that, because it starts at an edge, while ground lost in smoke comes back little by little.
 
+**What colour is the air?** Zoomed in, there is often no air on its own to look at, only air over ground. The darkest thing in a patch shows the air plus a little of the ground's own light, and how much is not known. But the ground has a different colour in every patch, and the air has the same colour in all of them. So Clear Air draws a line, for every patch, from its average colour through its darkest colour and beyond; the lines meet in the colour of the air. How far beyond is found by where they meet best. Then it asks what explains that colour best: daylight haze, something else such as smoke (which runs from blue to brown and is never green), or the ground itself, because over a lawn or bare red soil every patch has the same colour and the lines meet in the wrong place. Where the picture cannot settle it, ordinary haze is assumed.
+
 **How much air is in front of each point?** Every patch of ground has something nearly black in it, and what that black thing shows is the air alone. The distance to flat ground, seen by any camera at any tilt, makes a straight ramp in one over the haze. The two together give the haze at every point: a surface that fits under the dark level everywhere, bends only so fast, and cannot run far ahead of the ramp. The ramp may never get thicker towards the camera, which is what keeps open water from turning brown.
 
 **Trees, masts and towers against the sky.** They are not on the ground ramp, and the sky behind them needs no clearing. Clear Air cuts them out by their outline (a step, where a cloud is soft), and each upright thing gets one veil from its own darkest parts.
 
 **What may be amplified?** Undoing haze multiplies contrast, and would multiply the damage from the video link too. Measured on drone footage sent through H.264 at the link's rate, the share of a detail that is real depends almost only on how strong that detail is in the decoded picture. That gives one curve per detail size. Proven detail gets the full correction; unproven detail is left exactly as strong as it arrived.
 
-**Brightness.** Haze is bright, and the camera answers it by closing down. Once the haze is gone the ground would be too dark by just that much, so at least three quarters of the light the camera held back, in stops, is given back.
+**Colour far away.** Behind thick air, a small error in the colour of the air turns into a yellow or violet field. So the thicker the air, the less colour is shown: broad colour is kept as far as it is stronger than that error can be, and the rest is grey.
+
+**Brightness.** Haze is bright, and the camera answers it by closing down. Once the haze is gone the ground would be too dark by just that much, so at least three quarters of the light the camera held back, in stops, is given back. Never more than all of it: the ground is not shown brighter than it arrived, so dusk still looks like dusk.
 
 **Sharpness.** Aerial scenes carry about equal contrast from one size to the next. Lens, zoom, air and codec break that at the fine end. The shortfall is measured on the picture itself and only that much is restored, with a limit on how far an edge may overshoot.
 
@@ -57,8 +61,8 @@ Smoke and thick haze often have no skyline at all: the ground just fades until n
 - It cannot show what the air has hidden completely. Where less than about a tenth of the light gets through, the ground stays hazy.
 - It adds no optical resolution and generates nothing. Every pixel comes from decoded pixels by a measured gain.
 - Drifting fog banks are thinned, not removed.
-- Smoke is cleared well when the ground fades out somewhere in the picture. Zoomed into smoke with no sky in view, the thickest part is only thinned, and over warm ground such as dry grass the picture can still turn ochre. In dark pictures it helps less than in daylight, and shows the scene brighter than it was. Very dim haze is cleared less than ordinary haze.
-- Pale ground, such as light roofs, paving and bare winter trees, can partly read as haze and come out too dark. Press Less.
+- Smoke is cleared well when the ground fades out somewhere in the picture. Zoomed into smoke with no sky in view, the thickest part is only thinned. Over ground of a single colour, such as a plain lawn or bare red soil, the picture cannot tell smoke from haze; haze is assumed, so a lawn behind brown smoke comes out too green. Very dim haze is cleared less than ordinary haze.
+- Ground with nothing black in it, such as light roofs, paving, gravel, a sports field or bare winter trees, can partly read as haze and come out too dark. Press Less.
 - Deep shade in the distance can lean teal, and far shade can lean violet.
 - In a very fast pan or zoom-out the picture can be a little too bright for a few frames while the air is measured again.
 - On a wide view of open water the haze is somewhat over-estimated, so the water comes out darker than it was.
