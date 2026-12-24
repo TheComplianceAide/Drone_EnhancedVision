@@ -85,7 +85,7 @@ Two clips are a small sample, and `shore` was looked at once for the fix for tre
 
 Worse than the untouched picture as shown: houses light wide near -0.6 dB; houses patchy wide near -2.8 dB; houses hills wide near -2.2 dB; houses light zoom near -2.3 dB; houses heavy zoom near -4.4 dB; houses patchy zoom near -4.5 dB; houses hills zoom near -2.7 dB; houses dim zoom near -3.4 dB; houses smoke zoom near -1.3 dB; houses heavy zoom middle -1.7 dB; houses smoke zoom middle -0.5 dB; forest smoke zoom far -2.2 dB.
 
-`houses` is a pale scene, and pale ground partly reads as haze: [the worst of them](sheets/worse_houses_heavy_zoom.jpg). [Smoke over the zoomed forest](sheets/worse_forest_smoke_zoom.jpg) turns ochre: with no sky and no place where the ground is lost, the colour of smoke is guessed wrong.
+`houses` is a pale scene, and pale ground partly reads as haze: [the worst of them](sheets/worse_houses_heavy_zoom.jpg). [Smoke over the zoomed forest](sheets/worse_forest_smoke_zoom.jpg) turns ochre. The cause is known and not fixed: the picture is dark, there is no sky and no place where the ground is lost, so the app falls back on its usual brightness for air (0.55 in linear light, where 99.5 percent of this picture is below 0.12). The smoke then counts as a thin veil, and a thin veil gets the colour of daylight haze instead of its own. A repair changes the air in every view without sky, so it needs the whole set of scores and real recordings again.
 
 ### Fixed exposure, as in the first receipt
 
