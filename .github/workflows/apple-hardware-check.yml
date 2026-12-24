@@ -4,7 +4,7 @@ name: Apple hardware check
 on:
   push:
     branches: [claude/apple-neural-vision]
-    paths: ['.github/workflows/apple-hardware-check.yml', 'one_vision*', 'clear_air_*.py', 'tests/metal_on_host.py']
+    paths: ['.github/workflows/apple-hardware-check.yml', 'one_vision*', 'clear_air_*.py', 'tests/metal_on_host.py', 'tools/one_vision/rehearse.py']
 permissions:
   contents: read
 concurrency:
@@ -54,4 +54,14 @@ jobs:
           python -m unittest tests.test_one_vision > one.log 2>&1; code=$?
           tail -80 one.log
           echo "::notice title=One Vision tests on a Mac, exit $code::$(tail -40 one.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+          exit $code
+      - name: One Vision end to end on the Apple GPU
+        if: always()
+        env: {DRONE_VISION_NO_RELAUNCH: '1'}
+        run: |
+          set +e
+          test -d one_vision_weights && W="--weights one_vision_weights"
+          python tools/one_vision/rehearse.py --device mps --agree $W > whole.log 2>&1; code=$?
+          tail -60 whole.log
+          echo "::notice title=One Vision end to end on mps, exit $code::$(grep -v 'passes/s\|ops/s' whole.log | tail -30 | cut -c1-900 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
           exit $code
