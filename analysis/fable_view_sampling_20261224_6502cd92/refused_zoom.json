@@ -1,0 +1,50 @@
+{
+  "torch": "2.10.0+cu128",
+  "device": "cpu",
+  "native_bicubic": false,
+  "grid_sample": "refuses border padding and bicubic mode, as PyTorch 2.10.0 MPS",
+  "passed": true,
+  "checks": [
+    {
+      "check": "stabilised zoom (hover)",
+      "passed": true,
+      "detail": "3.0x: 31.5 dB stacked against 29.1 dB for one frame (+2.4 dB), 24 frames per pixel",
+      "gain_db": 2.37857076248849,
+      "frames": 23.96791648864746,
+      "magnification": 3.0
+    },
+    {
+      "check": "stabilised zoom (pan)",
+      "passed": true,
+      "detail": "3.0x: 30.3 dB stacked against 28.4 dB for one frame (+1.8 dB), 24 frames per pixel",
+      "gain_db": 1.8464927965472597,
+      "frames": 23.985605239868164,
+      "magnification": 3.0
+    },
+    {
+      "check": "zoom from a larger source",
+      "passed": true,
+      "detail": "3840x2160 JPEG-30 source under a 1920-wide overview: 22 frames per pixel (11 with the noise correction off), stack +0.5 dB against one frame, correction x1.59",
+      "frames": 21.796302795410156,
+      "frames_without_correction": 11.138611793518066,
+      "gain_db": 0.49314271059767734,
+      "noise_gain": 1.5859719724826369
+    },
+    {
+      "check": "moving objects (pan)",
+      "passed": true,
+      "detail": "6 of 6 confirmed, slowest after 1.5 s, 0 false tracks, 2 canvas re-keys",
+      "confirmed": 6,
+      "false_tracks": 0,
+      "first_frames": [
+        14,
+        15,
+        16,
+        16,
+        21,
+        46
+      ],
+      "frame_ms_p50": 2533.2865609998407
+    }
+  ]
+}

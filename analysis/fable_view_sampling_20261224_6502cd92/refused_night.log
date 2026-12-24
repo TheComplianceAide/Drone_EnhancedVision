@@ -1,0 +1,4 @@
+PASS  night noise reduction (hover)      +12.4 dB against the noise-free scene, exposure x3.2, 22 frames per pixel
+PASS  night noise reduction (pan)        +12.3 dB against the noise-free scene, exposure x3.2, 22 frames per pixel
+PASS  moving object not ghosted          object at 92% of its true brightness; residue where it was 0.0074 (limit 0.02)
+PASS 3 checks 472 s

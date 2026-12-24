@@ -7,6 +7,7 @@ pixel coordinates when it is used to build a sampling grid.
 """
 from __future__ import annotations
 
+import functools
 import math
 
 import numpy as np
@@ -113,7 +114,75 @@ class GridCache:
 
 
 def sample(image, grid, mode='bilinear'):
-    return F.grid_sample(image, grid, mode=mode, padding_mode='border', align_corners=False)
+    """Sample ``image`` at ``grid``; beyond the edge the outermost pixel repeats.
+
+    The result is that of ``grid_sample(padding_mode='border')``.  PyTorch's
+    Apple GPU backend raises for border padding, and for bicubic mode with any
+    padding, before version 2.11, so neither is asked of it there.
+    """
+    if mode == 'bicubic':
+        if native_bicubic(image.device.type):
+            return F.grid_sample(image, grid, mode=mode, padding_mode='border', align_corners=False)
+        return bicubic_border(image, grid)
+    # Held at the centres of the outermost pixels, no sample reaches the
+    # zeros outside, so zero padding gives the border result.
+    h, w = image.shape[-2:]
+    held = torch.stack((grid[..., 0].clamp(1.0 / w - 1.0, 1.0 - 1.0 / w),
+                        grid[..., 1].clamp(1.0 / h - 1.0, 1.0 - 1.0 / h)), dim=-1)
+    return F.grid_sample(image, held, mode=mode, padding_mode='zeros', align_corners=False)
+
+
+@functools.lru_cache(maxsize=None)
+def native_bicubic(device_type):
+    """Whether this PyTorch can sample bicubic with border padding on the device."""
+    image = torch.zeros(1, 1, 4, 4, device=device_type)
+    grid = torch.zeros(1, 1, 1, 2, device=device_type)
+    try:
+        F.grid_sample(image, grid, mode='bicubic', padding_mode='border', align_corners=False)
+    except RuntimeError as error:
+        if 'Unsupported' not in str(error):
+            raise
+        return False
+    return True
+
+
+def _cubic_weights(t):
+    """Weights of the four pixels around fraction ``t``; PyTorch's kernel, a = -0.75."""
+    a = -0.75
+    u = 1.0 - t
+    return (a * t * u * u,
+            ((a + 2.0) * t - (a + 3.0)) * t * t + 1.0,
+            ((a + 2.0) * u - (a + 3.0)) * u * u + 1.0,
+            a * u * t * t)
+
+
+def bicubic_border(image, grid):
+    """Bicubic sampling with border padding from plain indexing, one image at a time.
+
+    The kernel reaches two pixels past the edge, so holding the coordinates
+    inside the picture (enough for bilinear) would change the outer rim.  The
+    picture is extended by replication instead.
+    """
+    if image.shape[0] != 1 or grid.shape[0] != 1:
+        raise ValueError('bicubic_border takes a batch of one, not %d and %d' % (image.shape[0], grid.shape[0]))
+    _, c, h, w = image.shape
+    # From two pixels outside, all four taps read the edge pixel: coordinates
+    # further out give the same result and are held there.
+    x = (((grid[0, ..., 0] + 1.0) * w - 1.0) * 0.5).clamp(-2.0, float(w)).reshape(-1)
+    y = (((grid[0, ..., 1] + 1.0) * h - 1.0) * 0.5).clamp(-2.0, float(h)).reshape(-1)
+    left, top = x.floor(), y.floor()
+    pad = 3
+    stride = w + 2 * pad
+    pixels = F.pad(image, (pad, pad, pad, pad), mode='replicate').reshape(c, -1)
+    first = (top.to(torch.int32) + pad - 1) * stride + left.to(torch.int32) + pad - 1
+    across, down = _cubic_weights(x - left), _cubic_weights(y - top)
+    out = torch.zeros(c, first.numel(), dtype=image.dtype, device=image.device)
+    for j in range(4):
+        row = torch.index_select(pixels, 1, first + j * stride) * across[0]
+        for i in range(1, 4):
+            row.addcmul_(torch.index_select(pixels, 1, first + (j * stride + i)), across[i])
+        out.addcmul_(row, down[j])
+    return out.reshape(1, c, grid.shape[1], grid.shape[2])
 
 
 def gaussian_kernel1d(sigma, device, radius=None):

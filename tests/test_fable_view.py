@@ -9,9 +9,12 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import cv2
 import numpy as np
+import torch
+import torch.nn.functional as F
 
 import fable_view_gpu as G
 from fable_view_app import Controls, Saver, Session, View, build_parser, fire, load_script
@@ -110,6 +113,114 @@ class Canvas(unittest.TestCase):
         stab.advance(turn)
         _, exact = stab.rekey()
         self.assertFalse(exact)
+
+
+def apple_gpu_before_2_11(image, grid, mode='bilinear', padding_mode='zeros', align_corners=None,
+                          _native=F.grid_sample):
+    """``grid_sample`` with the refusals of PyTorch 2.10.0's Apple GPU backend
+    (aten/src/ATen/native/mps/operations/GridSampler.mm), in its order."""
+    if padding_mode == 'border':
+        raise RuntimeError('MPS: Unsupported Border padding mode')
+    if mode == 'bicubic':
+        raise RuntimeError('MPS: Unsupported Bicubic interpolation')
+    return _native(image, grid, mode=mode, padding_mode=padding_mode, align_corners=align_corners)
+
+
+class Sampling(unittest.TestCase):
+    """``fable_view_gpu.sample`` is border padding, without asking for it."""
+
+    @staticmethod
+    def points(h, w, dtype):
+        """Points inside, in a band around every edge, far outside, and on
+        the exact pixel centres, picture edges and pixel boundaries."""
+        rng = np.random.default_rng(h * 1000 + w)
+        size = np.array([w, h], np.float64)
+        inside = rng.uniform(-1.0, 1.0, (4000, 2))
+        band = np.sign(rng.uniform(-1.0, 1.0, (8000, 2))) * (1.0 + rng.uniform(-8.0, 8.0, (8000, 2)) / size)
+        one_axis = np.where(rng.random((4000, 1)) < 0.5, [[1.0, 0.0]], [[0.0, 1.0]])
+        band[:4000] = band[:4000] * one_axis + inside * (1.0 - one_axis)
+        far = rng.uniform(-50.0, 50.0, (2000, 2))
+        special = [np.array([-1e6, -4.0, -1.0, 0.0, 1.0, 4.0, 1e6] +
+                            [(2.0 * k + 1.0) / n - 1.0 for k in (-3, -2.5, -2, -1, -0.5, 0, n - 1, n - 0.5, n, n + 1, n + 2)])
+                   for n in (w, h)]
+        corners = np.stack(np.meshgrid(*special), axis=-1).reshape(-1, 2)
+        return torch.as_tensor(np.concatenate((inside, band, far, corners)), dtype=dtype).view(1, 1, -1, 2)
+
+    def check(self, sampler, mode):
+        for dtype in (torch.float64, torch.float32):
+            for h, w in ((1, 1), (2, 3), (37, 53), (540, 960), (1216, 2160)):
+                with self.subTest(mode=mode, dtype=dtype, size=(h, w)):
+                    image = torch.rand(1, 3, h, w, dtype=dtype, generator=torch.Generator().manual_seed(h + w))
+                    grid = self.points(h, w, dtype)
+                    border = F.grid_sample(image, grid, mode=mode, padding_mode='border', align_corners=False)
+                    # What rounding a coordinate this size can move a sample by.
+                    allowed = 4.0 * torch.finfo(dtype).eps * max(h, w, 8)
+                    self.assertLessEqual(float((sampler(image, grid) - border).abs().max()), allowed)
+
+    def test_nearest_and_bilinear_match_border_padding(self):
+        for mode in ('nearest', 'bilinear'):
+            self.check(lambda image, grid: G.sample(image, grid, mode), mode)
+
+    def test_bicubic_without_native_support_matches_border_padding(self):
+        self.check(G.bicubic_border, 'bicubic')
+
+    def test_only_a_refusal_selects_the_indexed_bicubic(self):
+        self.addCleanup(G.native_bicubic.cache_clear)
+        for patch, expected in ((F.grid_sample, True), (apple_gpu_before_2_11, False)):
+            G.native_bicubic.cache_clear()
+            with mock.patch.object(F, 'grid_sample', patch):
+                self.assertIs(G.native_bicubic('cpu'), expected)
+        G.native_bicubic.cache_clear()
+        with mock.patch.object(F, 'grid_sample', side_effect=RuntimeError('MPS backend out of memory')):
+            with self.assertRaisesRegex(RuntimeError, 'out of memory'):
+                G.native_bicubic('cpu')
+
+    def run_engine(self, motions=None):
+        """Night accumulation, detection, zoom, a whole-pixel canvas move and
+        a resampled one.  Returns the denoised estimates, the zoom, the kinds
+        of canvas move and the measured camera motions.
+
+        ``motions`` replays an earlier run's camera motions.  Registration
+        measures on the previous output picture, so otherwise a difference in
+        the last bit moves the tracked points and grows from frame to frame.
+        """
+        G.native_bicubic.cache_clear()
+        self.addCleanup(G.native_bicubic.cache_clear)
+        rng = np.random.default_rng(12)
+        engine = FableEngine(FableConfig(device='cpu', night='max', detect=True))
+        measure = engine.ego.update
+        measured, moves, estimates = [], [], []
+
+        def update(frame, reference=None):
+            measured.append(measure(frame, reference=reference) if motions is None else motions[len(measured)])
+            return measured[-1]
+
+        engine.ego.update = update
+        for i in range(16):
+            turn = cv2.getRotationMatrix2D((550.0, 380.0), 1.5 * max(0, i - 8), 1.0)
+            turn[:, 2] += (-9.0 * min(i, 8), 0.0)
+            view = cv2.warpAffine(WORLD, turn, (WORLD.shape[1], WORLD.shape[0]), flags=cv2.INTER_LINEAR,
+                                  borderMode=cv2.BORDER_REFLECT)[200:560, 230:870]
+            noisy, _ = low_light(view, rng, scale=0.12)
+            result = engine.process(noisy, i / 30.0)
+            if i == 0:
+                engine.zoom.roi = 96.0
+                engine.zoom.set_point(320.0, 180.0, engine.stab.to_canvas)
+                rekey = engine.acc.rekey
+                engine.acc.rekey = lambda grid, exact=False: (moves.append(exact), rekey(grid, exact))
+            estimates.append(estimate(engine))
+        return estimates, result.zoom.image, moves, measured
+
+    def test_engine_runs_where_border_and_bicubic_are_refused(self):
+        native, native_zoom, moves, motions = self.run_engine()
+        self.assertEqual(set(moves), {True, False})               # both kinds of canvas move happened
+        with mock.patch.object(F, 'grid_sample', apple_gpu_before_2_11):
+            refused, zoom, same_moves, _ = self.run_engine(motions)
+            self.assertFalse(G.native_bicubic('cpu'))
+        self.assertEqual(moves, same_moves)
+        for a, b in zip(native, refused):
+            self.assertLess(float(np.abs(a - b).max()), 1e-4)     # a fortieth of one 8-bit level
+        self.assertLessEqual(int(np.abs(native_zoom.astype(int) - zoom.astype(int)).max()), 1)
 
 
 class Night(unittest.TestCase):

@@ -587,6 +587,7 @@ def run_selftest(device='auto', require_mps=False, output_dir=None):
         (out / 'selftest.json').write_text(json.dumps({
             'app': 'Fable View', 'device': name, 'torch': torch.__version__, 'opencv': cv2.__version__,
             'passed': report.ok, 'seconds': round(elapsed, 1),
+            'native_bicubic': G.native_bicubic(name),
             'frame_ms_p50_1080p_with_detection': round(float(np.median(times)), 2),
             'scope': 'synthetic scenes with known truth; not flight acceptance', 'checks': report.rows},
             indent=2, default=str) + '\n')
