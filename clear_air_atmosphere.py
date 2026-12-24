@@ -33,7 +33,7 @@ single-frame measurement.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import cv2
 import numpy as np
@@ -46,6 +46,7 @@ STAND_DARK = 0.35            # least darkness of a thing standing against the sk
 STAND_CRISP = 0.42           # step at most of the outline of a thing standing against the sky, share of its depth
 CELL = 2                     # dark-level cell, in work pixels
 MAX_VEIL = 0.94
+LOST_VEIL = 0.70             # most that is taken out where nothing but air is left
 AIR_COLOUR = np.log([1.08, 1.0, 0.92])      # usual colour of daylight haze, B G R
 AIR_PRIOR = (0.55, 0.5)       # airlight in a daylight exposure: linear level, spread in stops
 BANK_SLOPE = 1.2             # steepest change of a local bank against the ramp, per picture width
@@ -538,6 +539,46 @@ def haziest(cells, on_ground):
     return np.array([np.quantile(wide[:, c], 0.995) for c in range(3)])
 
 
+def lost_in_air(cells, noise=0.7):
+    """Colour of the top of the picture where the ground is lost in the air.
+
+    Smoke and thick haze have no skyline: the ground fades until nothing is
+    left of it.  Where the last structure is gone the air is opaque, and its
+    colour is the airlight itself, so nothing needs to be guessed.  Four
+    things set this apart from a smooth lake or a wall at the top of the
+    picture: no structure over a band of rows, one colour all along it, a dark
+    level that has come up to that colour before the band begins, and
+    structure that returns little by little.  An edge shows it all at once: a
+    quarter or more of the usual within four rows, against 0.18 at most where
+    ground is lost in air.
+
+    Returns ``(colour, confidence)``.
+    """
+    luma = cv2.cvtColor(cells.small, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    side = cv2.blur(np.abs(luma - cv2.blur(luma, (7, 1))), (15, 3))
+    calm = np.quantile(side, 0.7, axis=1) < 0.9 * noise
+    hc, wc = cells.shape
+    first = len(calm) if calm.all() else int(np.argmin(calm))
+    rows = first * hc // len(calm)
+    if not 2 <= rows <= hc // 2 or hc - rows < 10:
+        return None, 0.0
+    along = np.median(side, axis=1)
+    returns = float(along[first:first + 4].mean() / max(float(np.median(along[(2 * first + len(along)) // 3:])), 1e-3))
+    band = cells.mean[:(rows + 1) // 2]          # its lower part may still hold ground too faint to see
+    colour = np.median(band.reshape(-1, 3), axis=0)
+    spread = float(np.subtract(*np.quantile(band[..., 1], (0.95, 0.05)))) / max(float(colour[1]), 1e-3)
+    dark = np.median(_erode(cells.dark, 3)[..., 1], axis=1) / max(float(colour[1]), 1e-3)
+    risen = float(dark[rows + 3:rows + 7].mean())
+    # From there on down the veil thins, and never thickens again by much.
+    below = dark[rows + 3:]
+    thins = float(below[-max(2, len(below) // 6):].mean())
+    back = float((below - np.minimum.accumulate(below)).max())
+    confidence = (np.clip((rows / hc - 0.04) / 0.03, 0.0, 1.0) * np.clip((0.09 - spread) / 0.04, 0.0, 1.0) *
+                  np.clip((risen - 0.60) / 0.12, 0.0, 1.0) * np.clip((risen - thins - 0.08) / 0.1, 0.0, 1.0) *
+                  np.clip((0.35 - back) / 0.15, 0.0, 1.0) * np.clip((0.24 - returns) / 0.05, 0.0, 1.0))
+    return colour, float(confidence)
+
+
 def measure_globals(cells, noise=0.7, start=None, usual=None):
     """Airlight, spectral exponent, ground ramp and sky from one frame."""
     dark, mean = cells.dark, cells.mean
@@ -569,7 +610,7 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
     dark_top = haziest(cells, on_ground)
     pick = on_ground & (wide[..., 1] >= np.quantile(order, 0.985))
     airlight = np.median(mean[pick], axis=0)
-    trusted = 1.0
+    trusted, lost = 1.0, 0.0
     # A sliver of sky over a near roof or tree is not the sky at the horizon.
     from_sky = sky_conf * float(np.clip((float(sky.mean()) - 0.03) / 0.08, 0.0, 1.0))
     if from_sky < 1.0:
@@ -586,6 +627,14 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
         trust /= trust + 0.35 ** 2
         airlight = np.exp(trust * np.log(airlight / airlight[1]) + (1.0 - trust) * AIR_COLOUR)
         airlight *= max(green, 1.01 * dark_top[1])
+        colour, lost = lost_in_air(cells, noise)
+        if lost > 0.0:
+            airlight = np.exp((1.0 - lost) * np.log(airlight) + lost * np.log(np.maximum(colour, 1e-3)))
+            trusted = max(trusted, lost)
+            # What is brighter than the opaque air is a pale field or a roof,
+            # not haze.
+            dark_top = (1.0 - lost) * dark_top + lost * np.minimum(dark_top, colour)
+            notes.append('airlight where the ground is lost')
     if from_sky > 0.0:
         # Looking level, the air is opaque: the sky just above the skyline is
         # the airlight.
@@ -622,7 +671,8 @@ def measure_globals(cells, noise=0.7, start=None, usual=None):
     if open_sky is not None:
         sky = open_sky
     return dict(airlight=airlight, alpha=float(alpha), plane=np.asarray(plane, dtype=np.float64),
-                error=float(error), sky=sky.astype(np.float32), sky_conf=sky_conf, notes=notes, trusted=trusted)
+                error=float(error), sky=sky.astype(np.float32), sky_conf=sky_conf, notes=notes, trusted=trusted,
+                lost=lost)
 
 
 def _upright(low, sky):
@@ -647,7 +697,7 @@ def _upright(low, sky):
     return stands, own
 
 
-def measure_veil(cells, airlight, alpha, plane, sky):
+def measure_veil(cells, airlight, alpha, plane, sky, lost=0.0):
     """The veil of this frame given the slowly varying quantities."""
     hc, wc = cells.shape
     X, Y = axes(hc, wc)
@@ -672,6 +722,14 @@ def measure_veil(cells, airlight, alpha, plane, sky):
     if stands is not None:
         expected = np.where(stands, np.maximum(expected, own), expected)
         ceiling = np.where(stands, np.maximum(ceiling, own), ceiling)
+    if lost > 0.0:
+        # From the top down to where the first thing shows there is only air.
+        # Any veil leaves it the colour it has; a thick one would only enlarge
+        # the traces of compression.
+        off = np.maximum(np.abs(cells.mean[..., 1] / A[1] - 1.0), 1.0 - cells.dark[..., 1] / A[1])
+        nothing = np.minimum.accumulate(np.clip((0.12 - _dilate(off.astype(np.float32), 2)) / 0.06, 0.0, 1.0), axis=0)
+        nothing = lost * cv2.GaussianBlur(nothing.astype(np.float32), (0, 0), 2.0)
+        ceiling = ceiling - nothing * np.maximum(ceiling - LOST_VEIL, 0.0)
     edge = cv2.GaussianBlur(_erode(veil_cap, 2), (0, 0), 1.2)
     # The envelope is taken of the veil *relative to the ground ramp*, whose
     # own steepness near the horizon then costs nothing.
@@ -710,9 +768,19 @@ def solve(frame, previous=None, noise=0.7, ignore=None):
     """
     cells = _Cells(frame, ignore)
     g = measure_globals(cells, noise, None if previous is None else previous.plane)
-    air = measure_veil(cells, g['airlight'], g['alpha'], g['plane'], g['sky'])
+    air = measure_veil(cells, g['airlight'], g['alpha'], g['plane'], g['sky'], g['lost'])
     air.plane_error, air.notes = g['error'], g['notes']
     return air
+
+
+def possible(veil, cells, airlight, gamma):
+    """A remembered veil, thinned where this picture is too dark to lie behind it."""
+    fraction = np.clip(cells.dark / airlight, 0.0, 0.985)
+    most = 1.0 - np.exp(-(-np.log1p(-fraction) / gamma).min(-1))
+    most = cv2.GaussianBlur(_erode(most, 1), (0, 0), 1.6).astype(np.float32)
+    wrong = np.clip((veil / np.maximum(_dilate(most, 2), 1e-3) - 1.1) / 0.3, 0.0, 1.0)
+    wrong = cv2.GaussianBlur(_dilate(wrong.astype(np.float32), 2), (0, 0), 2.0)
+    return np.minimum(veil, (1.0 - wrong) * veil + wrong * 0.75 * most)
 
 
 def exposure_change(old, new):
@@ -856,6 +924,19 @@ class Atmosphere:
             return 0.0
         return float((level < 0.92 * light - 0.004)[structured].mean())
 
+    def glimpse(self, frame):
+        """The present air for one frame that does not seem to belong to it.
+
+        Nothing is learned.  But air cannot add more light than a place shows,
+        so where this frame is darker than the present air allows there is
+        less of it; without that limit the place would come out black.  Some
+        haze is left on purpose: the colour of this air may be another one."""
+        cells, air = _Cells(frame), self.last
+        if cells.shape != air.veil.shape:
+            return air
+        veil = possible(air.veil, cells, air.airlight, air.gamma)
+        return replace(air, veil=veil, tint=air.tint * (veil / np.maximum(air.veil, 1e-4))[..., None], before=None)
+
     @staticmethod
     def _carry(planes, motion, frame_shape):
         """Move cell planes along with the camera; also where they are valid."""
@@ -908,15 +989,18 @@ class Atmosphere:
         seen = haziest(cells, ground) if ground.sum() >= 50 else None
         if seen is not None and self.haziest is not None:
             least = np.minimum(seen, self.haziest * exposure)
+            # Unless the air itself was measured: then brighter ground is just pale.
+            least = (1.0 - g['lost']) * least + g['lost'] * np.minimum(least, g['airlight'])
             s['airlight'] = s['airlight'] * max(1.0, float((least / s['airlight']).max()))
         self.haziest = seen
         s['alpha'] = (1 - rate) * s['alpha'] + rate * g['alpha']
         s['plane'] = (1 - rate) * s['plane'] + rate * g['plane']
+        s['lost'] = (1 - rate) * s['lost'] + rate * g['lost']
         s['error'], s['notes'], s['sky_conf'] = g['error'], g['notes'], g['sky_conf']
         if sky is not None:
             s['sky'] = s['sky'] + 0.6 * (sky - s['sky'])
             s['sky'][s['sky'] < 0.01] = 0.0
-        air = measure_veil(cells, s['airlight'], s['alpha'], s['plane'], s['sky'])
+        air = measure_veil(cells, s['airlight'], s['alpha'], s['plane'], s['sky'], s['lost'])
         if past is not None:
             # Without a known motion the past counts for less.
             k = 1.0 - math.exp(-dt / self.veil_settle)

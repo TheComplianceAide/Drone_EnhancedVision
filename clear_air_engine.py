@@ -49,6 +49,7 @@ COLOUR_STEP = 1.2                # coarse colour error of the decoded picture, c
 # Contrast per octave in sharp aerial footage: level from size to size.
 SHARP_RATIO = (0.92, 0.92)
 HAZY_LEVEL = 0.25                # share of the hazy picture's own brightness in the exposure of the clear one
+GIVE_BACK = 0.75                # least share, in stops, of the light an automatic exposure held back for the haze
 LEAST_SLOPE = 0.46               # least brightness range kept between ground and horizon
 CRISP_LIMIT = (2.8, 1.75)        # most any band may be restored
 SCENE_CHANGE = 18.0              # mean change of the coarse picture that is no camera move, code units
@@ -128,6 +129,12 @@ class ClearAir:
         # within limits, so the operator does not lose the shadows.
         target = float(np.clip(HAZY_LEVEL * mid0 + (0.5 - HAZY_LEVEL) * mid + 0.5 * math.log2(0.17),
                                math.log2(0.08), math.log2(0.40)))
+        # Haze adds light, and an automatic exposure answers by closing down.
+        # With the haze gone the ground is too dark by just that much: the
+        # light the camera held back is given back.  Not all of it, because
+        # the camera may have been at its limit or set by hand.
+        held = math.log2(max(float(y0.mean()), 2e-3) / max(float(np.where(ground, y, y0).mean()), 2e-3))
+        target = max(target, mid + GIVE_BACK * held)
         lift = float(np.clip(target - mid, 0.0, 2.2)) * self.brighten
         room = math.log2(0.90) - (mid + lift)
         slope = float(np.clip(min(room / max(top - mid, 0.5), 3.6 / max(mid - lo, 0.5)), 0.55, 1.0))
@@ -389,7 +396,7 @@ class ClearAir:
                 self.memory.reset()
         found = None
         if judged == 'odd' and self.tone is not None:
-            air, tone = self.atmosphere.last, self.tone
+            air, tone = self.atmosphere.glimpse(frame), self.tone
         else:
             # Camera motion and atmosphere are independent; measure them side by side.
             motion = self.helper.submit(self.motion.update, frame)

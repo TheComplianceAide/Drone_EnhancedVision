@@ -74,6 +74,36 @@ class Solver(unittest.TestCase):
                 frame, _ = scene.behind_air(J, tau)
                 self.assertLess(air_model.solve(frame).sky_fraction, 0.01, (dark, near, far))
 
+    def test_smoke_without_a_skyline_shows_its_own_colour(self):
+        """The ground is lost in the air at the top, so the air is seen there and not guessed;
+        a pale field brighter than it is no haze, and traces of compression in it stay small."""
+        up = np.linspace(1, 0, 216)[:, None]
+        J = scene.ground(seed=3, **SIZE)[24:-24, 24:-24].copy()
+        J[130:180, 250:350] = (0.55, 0.62, 0.60)
+        y, x = np.mgrid[0:216, 0:384]
+        for air, bend, far in (((0.24, 0.30, 0.36), 2, 3.0), ((0.31, 0.30, 0.29), 2, 4.0), ((0.35, 0.45, 0.55), 3, 5.0)):
+            air = np.array(air, np.float32)
+            frame, _ = scene.behind_air(J, np.repeat(0.3 + far * up ** bend, 384, axis=1).astype(np.float32), air=air)
+            cells = air_model._Cells(frame)
+            self.assertGreater(float(air_model.haziest(cells, np.ones(cells.shape, bool))[1]), 1.02 * air[1])
+            self.assertLess(float(np.max(np.abs(air_model.solve(frame).airlight / air - 1))), 0.06, air)
+            top = np.median(frame[:16], (0, 1)).round() + ((x // 16 + y // 16) % 2)[:16, :, None]
+            frame[:16] = top.astype(np.uint8)
+            engine = ClearAir('cpu')
+            engine.process(frame)
+            out = engine.process(frame).image[3:12, 8:-8].astype(np.float32)
+            self.assertLess(float(out.std((0, 1)).max()), 3.0, air)
+
+    def test_smooth_ground_at_the_top_is_not_taken_for_air(self):
+        """A lake or a pale lot seen from above has an edge; ground lost in air has none."""
+        for far in (0.5, 1.0, 2.0):
+            clean, _, _ = hazy_frame(near=0.3, far=far)
+            for level in (None, 60, 90, 120, 150, 180, 200):
+                frame = clean.copy()
+                if level is not None:
+                    frame[:40] = level
+                self.assertLess(air_model.lost_in_air(air_model._Cells(frame))[1], 0.05, (far, level))
+
     def test_a_sliver_of_blue_sky_does_not_colour_the_air(self):
         """A roof or a tree close by meets the sky, not the air at the horizon."""
         frame, _, _ = hazy_frame(near=0.35, far=1.4)
@@ -283,6 +313,39 @@ class Renderer(unittest.TestCase):
             elif i > 5:
                 self.assertLess(float(np.abs(out.image[:80] - before).mean()), 3.0)
         self.assertGreater(out.stacked, 4.0)
+
+    def test_the_first_frame_after_a_jump_is_not_black(self):
+        """One frame cannot tell damage from a new view, so it is shown with the old air; that air
+        must not take more light than the frame has."""
+        old = hazy_frame(near=0.3, far=2.6)[0]
+        new = hazy_frame(near=0.5, far=0.9, seed=9)[0][::-1].copy()
+        engine = ClearAir('cpu')
+        for i in range(6):
+            engine.process(old, i / 30)
+        with patch.object(engine.atmosphere, 'contradicted', return_value=0.0), \
+                patch('clear_air_engine.SCENE_CHANGE', 1.0):
+            learned = engine.atmosphere.last
+            out = engine.process(new, 0.2).image
+            self.assertIs(engine.atmosphere.last, learned)
+        black = lambda x: float((x.max(-1) < 12).mean())
+        self.assertLess(black(out), black(new) + 0.02)
+        self.assertGreater(float(out[:60].mean()), 0.6 * float(new[:60].mean()))
+
+    def test_light_the_camera_held_back_is_given_back(self):
+        """An automatic exposure darkens a hazy picture; clearing a pale scene must not leave it dark."""
+        J = np.minimum(4.0 * scene.ground(seed=3, **SIZE)[24:-24, 24:-24] + 0.10, 0.95)
+        for far in (0.8, 1.4):
+            t = np.exp(-scene.depth(*J.shape[:2], 0.4, far)[..., None])
+            seen = J * t + scene.AIR * (1.0 - t)
+            seen *= J[..., 1].mean() / seen[..., 1].mean()
+            code = encode(torch.from_numpy(np.stack([seen, J]).astype(np.float32))).numpy() * 255.0
+            frame = np.clip(code[0] + np.random.default_rng(0).normal(0, 0.5, J.shape) + 0.5, 0, 255).astype(np.uint8)
+            engine = ClearAir('cpu')
+            engine.process(frame)
+            out = engine.process(frame).image.astype(np.float32)
+            rms = lambda a: float(np.sqrt(np.mean((a - code[1]) ** 2)))
+            self.assertLess(abs(float(out.mean() - code[1].mean())), 24.0, far)       # 40 without it
+            self.assertLess(rms(out), 0.8 * rms(frame.astype(np.float32)), far)
 
     def test_brightness_holds_through_an_exposure_change(self):
         """The camera brightens by a third of a stop in one frame."""

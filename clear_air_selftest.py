@@ -51,9 +51,9 @@ def depth(h, w, near, far):
     return (1.0 / (1.0 / far + (1.0 / near - 1.0 / far) * s)).astype(np.float32)
 
 
-def behind_air(J, tau, noise=0.5, seed=1):
+def behind_air(J, tau, noise=0.5, seed=1, air=AIR):
     t = np.exp(-tau[..., None] * (WAVELENGTH_BGR[1] / WAVELENGTH_BGR) ** ALPHA).astype(np.float32)
-    code = encode(J * t + AIR * (1.0 - t)) * 255.0
+    code = encode(J * t + air * (1.0 - t)) * 255.0
     code = code + np.random.default_rng(seed).normal(0, noise, code.shape)
     return np.clip(code + 0.5, 0, 255).astype(np.uint8), t
 

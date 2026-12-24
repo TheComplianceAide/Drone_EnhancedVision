@@ -164,7 +164,13 @@ def sky_of(frame):
 SKY_DEPTH = 2.2         # the sky sits behind all of the air
 
 
-def put_behind_air(frames, name, seed):
+def put_behind_air(frames, name, seed, meter=None):
+    """Haze of kind ``name`` over clear frames.
+
+    ``meter`` is the part of the frame, if any, that an automatic exposure
+    holds at the brightness the clear scene has there.  Without it haze only
+    ever makes the picture brighter, which no camera in the air would allow.
+    """
     A, alpha, bottom, top, patch, noise, shape = ATMOSPHERES[name]
     h, w = frames[0].shape[:2]
     # The ground reaches from the skyline to the bottom of the picture.
@@ -178,14 +184,18 @@ def put_behind_air(frames, name, seed):
     lut = decode_transfer(np.arange(256) / 255.0)
     rng = np.random.default_rng(seed + 1)
     hazy, light, skies = [], [], []
+    exposure = None if meter is not None else 1.0
     for f in frames:
         sky = sky_of(f)
         t = np.exp(-(tau * (1 - sky) + max(SKY_DEPTH, top) * sky)[..., None] * gamma)
-        s = encode_transfer(lut[f] * t + A * (1.0 - t)) * 255.0 + rng.normal(0, noise, f.shape).astype(np.float32)
+        seen = lut[f] * t + A * (1.0 - t)
+        if exposure is None:
+            exposure = float(lut[f][meter][..., 1].mean() / seen[meter][..., 1].mean())
+        s = encode_transfer(seen * exposure) * 255.0 + rng.normal(0, noise, f.shape).astype(np.float32)
         hazy.append(np.clip(s + 0.5, 0, 255).astype(np.uint8))
         light.append(t.astype(np.float16))
         skies.append(sky > 0.01)
-    return hazy, light, skies, A, alpha
+    return hazy, light, skies, A * exposure, alpha
 
 
 def through_link(frames, path, fps=30):
@@ -289,7 +299,12 @@ def ssim_map(a, b):
 
 def score(out, truth, t, ground):
     """Per zone: PSNR and SSIM after tone match, colour error, and for detail
-    the contrast given back (1 = all of it) and its correlation with truth."""
+    the contrast given back (1 = all of it) and its correlation with truth.
+
+    The tone match gives every method the best curve per channel, found with
+    the truth in hand.  Where the haze is even, that curve alone takes it out
+    of the untouched picture, which nobody in the field can do.  The values
+    ``as_shown`` are those of the picture as the operator sees it."""
     matched = tone_match(out, truth, ground)
     y_m, y_t = matched @ LUMA, truth.astype(np.float32) @ LUMA
     s = ssim_map(y_m, y_t)
@@ -297,6 +312,9 @@ def score(out, truth, t, ground):
     lab = lambda v: cv2.cvtColor((np.clip(v, 0, 255) / 255.0).astype(np.float32), cv2.COLOR_BGR2LAB)[..., 1:]
     colour = np.linalg.norm(lab(cv2.GaussianBlur(matched, (0, 0), 2.0)) -
                             lab(cv2.GaussianBlur(truth.astype(np.float32), (0, 0), 2.0)), axis=2)
+    shown = out.astype(np.float32) - truth.astype(np.float32)
+    colour_shown = np.linalg.norm(lab(cv2.GaussianBlur(out.astype(np.float32), (0, 0), 2.0)) -
+                                  lab(cv2.GaussianBlur(truth.astype(np.float32), (0, 0), 2.0)), axis=2)
     result = {}
     for name, lo, hi in ZONES:
         m = ground & (t[..., 1] >= lo) & (t[..., 1] < hi)
@@ -305,7 +323,9 @@ def score(out, truth, t, ground):
         err = (matched - truth.astype(np.float32))[m]
         row = {'share': round(float(m.mean()), 3),
                'psnr': round(10 * math.log10(255 ** 2 / float(np.mean(err * err))), 2),
-               'ssim': round(float(s[m].mean()), 4), 'colour_error': round(float(colour[m].mean()), 2)}
+               'ssim': round(float(s[m].mean()), 4), 'colour_error': round(float(colour[m].mean()), 2),
+               'psnr_as_shown': round(10 * math.log10(255 ** 2 / float(np.mean(shown[m] ** 2))), 2),
+               'colour_error_as_shown': round(float(colour_shown[m].mean()), 2)}
         contrast, corr = [], []
         for k, (a, b) in enumerate(zip(bo, bt)):
             mk = m[(1 << k) // 2::1 << k, (1 << k) // 2::1 << k][:a.shape[0], :a.shape[1]]
@@ -356,14 +376,16 @@ def run_case(job):
         cv2.setNumThreads(1)
     truth = read_clip(clip, start, count)
     seed = 7 + sum(map(ord, air))
-    hazy, light, skies, A, alpha = put_behind_air(truth, air, seed)
+    hh, ww = truth[0].shape[:2]
+    part = (slice(None), slice(None))
+    if view == 'zoom':
+        # The middle of the frame below its centre line: no sky, little depth.
+        part = (slice(int(hh * 0.45) // 2 * 2, int(hh * 0.45) // 2 * 2 + hh // 2), slice(ww // 4, ww // 4 + ww // 2))
+    hazy, light, skies, A, alpha = put_behind_air(truth, air, seed, part if args.metered else None)
     case = f'{Path(clip).stem}_{air}' + ('' if view == 'wide' else '_' + view)
     decoded, command = through_link(hazy, work / f'{case}.mp4')
     n = min(len(decoded), len(truth))
     if view == 'zoom':
-        # The middle of the frame below its centre line: no sky, little depth.
-        hh, ww = truth[0].shape[:2]
-        part = (slice(int(hh * 0.45) // 2 * 2, int(hh * 0.45) // 2 * 2 + hh // 2), slice(ww // 4, ww // 4 + ww // 2))
         truth, decoded, light, skies = ([np.ascontiguousarray(f[part]) for f in v] for v in (truth, decoded, light, skies))
     h, w = truth[0].shape[:2]
     methods = make_methods(args.device, args.require_mps, names)
@@ -483,6 +505,7 @@ def main(argv=None):
     p.add_argument('--view', default='wide,zoom', help='wide: whole frame; zoom: its lower middle, without sky')
     p.add_argument('--frames', type=int, default=90)
     p.add_argument('--samples', type=int, default=4)
+    p.add_argument('--metered', action='store_true', help='let an automatic exposure answer the added haze')
     p.add_argument('--methods', default='decoded,clahe,dark_channel,imagescout,landscape,clear_air')
     p.add_argument('--jobs', type=int, default=1, help='cases run side by side (CPU only)')
     p.add_argument('--device', default='auto')
@@ -508,7 +531,7 @@ def main(argv=None):
               f"{case['airlight_error']}, exponent error {case['exponent_error']}")
         for m, zones in case['scores'].items():
             print(f'  {m:13s}' + '  '.join(
-                f"{z}: {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
+                f"{z}: {r['psnr_as_shown']:5.2f} dB as shown {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
                 f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in zones.items()))
     means = {}
     for view in args.view.split(','):
@@ -517,7 +540,7 @@ def main(argv=None):
         for m in cases[0]['scores']:
             mean = means[view][m] = mean_rows([c['scores'][m] for c in cases if c['view'] == view])
             print(f'  {m:13s}' + '  '.join(
-                f"{z}: {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
+                f"{z}: {r['psnr_as_shown']:5.2f} dB as shown {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
                 f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in mean.items()))
     hovers = [hover_case(v, args, out) for v in args.hover]
     for r in hovers:
