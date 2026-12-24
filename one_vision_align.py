@@ -81,10 +81,10 @@ class Fitter:
         cost = [None] * len(backs)
         for turn in range(rounds + 1):
             systems = []
-            for other, back in zip(others, backs):
+            for other, back, (a, b) in zip(others, backs, lights):
                 grid, valid = self.grids.grid(back, (h, w), (h, w))
                 moved = G.sample(other, grid, 'bilinear')
-                r = (F.avg_pool2d(F.pad(moved, (1, 1, 1, 1), mode='replicate'), 3, 1) - calm)[0, 0]
+                r = ((F.avg_pool2d(F.pad(moved, (1, 1, 1, 1), mode='replicate'), 3, 1) - b) / a - calm)[0, 0]
                 use = valid[0, 0] * edge
                 mean = (r * use).sum() / use.sum().clamp_min(1.0)
                 r = r - mean
@@ -119,7 +119,8 @@ class Fitter:
                     continue
                 better = backs[k] @ D
                 backs[k] = better / better[2, 2]
-                lights[k] = 1.0 + p[8] * 32.0 / 128.0, 32.0 * p[9] - p[8] * 32.0 + s[0, 12]
+                a, b = lights[k]                # on top of what was known
+                lights[k] = a * (1.0 + p[8] * 32.0 / 128.0), b + a * (32.0 * p[9] - p[8] * 32.0 + s[0, 12])
         return backs, lights
 
 

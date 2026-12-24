@@ -142,10 +142,15 @@ class Alignment(unittest.TestCase):
             self.assertLess(self.error(scaled(back, 0.25), E), 0.12)
 
     def test_an_exposure_change_is_told_from_a_move(self):
-        now, _ = self.shifted(np.eye(3))
+        # Exactly on a whole pixel, and off it.
+        for E in (np.eye(3), np.array([[1, 0, 0.7], [0, 1, 0.4], [0, 0, 1.0]])):
+            self.exposure(E)
+
+    def exposure(self, E):
+        now, old = self.shifted(E)
         pool = torch.nn.functional.avg_pool2d
-        (back,), ((gain, more),) = Fitter(CPU).fit(pool(now, 4), [pool(now * 0.9 + 6.0, 4)], [np.eye(3)])
-        self.assertLess(self.error(scaled(back, 0.25), np.eye(3)), 0.05)
+        (back,), ((gain, more),) = Fitter(CPU).fit(pool(now, 4), [pool(old * 0.9 + 6.0, 4)], [np.eye(3)])
+        self.assertLess(self.error(scaled(back, 0.25), E), 0.12)
         self.assertAlmostEqual(gain, 0.9, delta=0.01)
         self.assertAlmostEqual(more, 6.0, delta=1.5)
 
