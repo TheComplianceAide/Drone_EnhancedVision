@@ -31,42 +31,45 @@ class Plain:
 
     # -- fitting -----------------------------------------------------------------
     def fit_start(self, now):
-        """What of the present picture (1 x 1 x h x w) every round needs."""
+        """What of the present picture every round needs: 1 x 1 x h x w, as
+        ``coarse`` makes it."""
         h, w = now.shape[-2:]
         if (h, w) not in self.basis:
             y = (torch.arange(h, device=self.device, dtype=torch.float32) - (h - 1) / 2) * (2.0 / w)
             x = (torch.arange(w, device=self.device, dtype=torch.float32) - (w - 1) / 2) * (2.0 / w)
             self.basis[h, w] = torch.meshgrid(y, x, indexing='ij')
         yy, xx = self.basis[h, w]
-        calm = F.avg_pool2d(F.pad(now, (1, 1, 1, 1), mode='replicate'), 3, 1)
-        around = F.pad(calm, (1, 1, 1, 1), mode='replicate')[0, 0]
+        around = F.pad(now, (1, 1, 1, 1), mode='replicate')[0, 0]
         gx = 0.5 * (around[1:-1, 2:] - around[1:-1, :-2])
         gy = 0.5 * (around[2:, 1:-1] - around[:-2, 1:-1])
         edge = torch.zeros_like(gx)
         edge[3:-3, 3:-3] = 1.0
         radial = gx * xx + gy * yy
-        level = (calm[0, 0] - 128.0) / 128.0
+        level = (now[0, 0] - 128.0) / 128.0
         J = torch.stack([gx * xx, gx * yy, gx, gy * xx, gy * yy, gy, radial * xx, radial * yy, level * 32.0, torch.full_like(gx, 32.0)])
-        return calm, edge, J.view(10, -1)
+        return now, edge, J.view(10, -1)
 
-    def fit_round(self, start, others, backs, lights):
-        """Normal equations of one round, K x 10 x 13: matrix, right side,
-        robust cost, mean difference.  ``others``: K x 1 x h x w."""
+    def fit_round(self, start, others, backs, lights, rough=None):
+        """Normal equations of one round, K x 10 x 14: matrix, right side,
+        robust cost, mean difference, and how far the rest differs.
+        ``others``: K x 1 x h x w.  ``rough`` is what is known of the last two
+        from the round before; without it they are measured first."""
         calm, edge, J = start
         h, w = calm.shape[-2:]
         systems = []
-        for other, back, (a, b) in zip(others, backs, lights):
+        for k, (other, back, (a, b)) in enumerate(zip(others, backs, lights)):
             grid, valid = self.grids.grid(back, (h, w), (h, w))
             moved = G.sample(other[None], grid, 'bilinear')
-            r = ((F.avg_pool2d(F.pad(moved, (1, 1, 1, 1), mode='replicate'), 3, 1) - b) / a - calm)[0, 0]
+            r = ((moved - b) / a - calm)[0, 0]
             use = valid[0, 0] * edge
             count = use.sum().clamp_min(1.0)
-            mean = (r * use).sum() / count
+            mean = (r * use).sum() / count if rough is None else torch.tensor(rough[0][k], dtype=r.dtype, device=r.device)
             r = r - mean
-            spread = 1.5 + 2.0 * (r.abs() * use).sum() / count
+            far = (r.abs() * use).sum() / count
+            spread = 1.5 + 2.0 * (far if rough is None else rough[1][k])
             q = (use / (1.0 + (r / spread) ** 2) ** 2).view(1, -1)
             last = (torch.log1p((r / 4.0) ** 2) * use).sum() / count
-            systems.append(torch.cat([(J * q) @ J.T, ((J * q) @ r.view(-1, 1)), last.expand(10, 1), mean.expand(10, 1)], 1))
+            systems.append(torch.cat([(J * q) @ J.T, ((J * q) @ r.view(-1, 1)), last.expand(10, 1), mean.expand(10, 1), far.expand(10, 1)], 1))
         return torch.stack(systems).cpu().numpy().astype(np.float64)
 
     # -- the past on the present -----------------------------------------------
@@ -128,6 +131,12 @@ class Plain:
         made = zoom.make(luma, share, taps)
         s = F.pixel_shuffle(torch.softmax(share.view(1, n, 4, side, side), 1).view(-1, 4, side, side), 2)
         return made, (cs * s).sum(0, keepdim=True), (1.0 / (s * s).sum(0)).mean()
+
+
+def coarse(y):
+    """The picture the fit works on: a quarter of the size, a little blurred."""
+    small = F.avg_pool2d(y, 4)
+    return F.avg_pool2d(F.pad(small, (1, 1, 1, 1), mode='replicate'), 3, 1).contiguous()
 
 
 def whole_off(m):
@@ -200,45 +209,44 @@ kernel void fit_residual(device const float *others, device const float *calm, d
     uint size = w * h, plane = i / size, k = i %% size, x = k %% w, y = k / w;
     device const float *m = K + 11 * plane;
     device const float *from = others + plane * size;
-    if (x < 3 || y < 3 || x + 3 >= w || y + 3 >= h || !within(through(m, float(x), float(y)), w, h)) {
-        out[i] = AWAY;
-        return;
-    }
-    float sum = 0.0f;
-    for (int dy = -1; dy <= 1; ++dy)
-        for (int dx = -1; dx <= 1; ++dx)
-            sum += soft(from, through(m, float(int(x) + dx), float(int(y) + dy)), w, h);
-    out[i] = (sum / 9.0f - m[10]) / m[9] - calm[k];
+    float2 p = through(m, float(x), float(y));
+    if (x < 3 || y < 3 || x + 3 >= w || y + 3 >= h || !within(p, w, h)) out[i] = AWAY;
+    else out[i] = (soft(from, p, w, h) - m[10]) / m[9] - calm[k];
 }
+// The rest goes over pieces of a row: long enough to add up, short enough to
+// keep the whole GPU busy.
 kernel void fit_level(device const float *r, device float *out, constant uint &w, uint i [[thread_position_in_grid]]) {
+    uint pieces = (w + 31) / 32, row = i / pieces, x0 = (i %% pieces) * 32;
     float sum = 0.0f, count = 0.0f;
-    for (uint x = 0; x < w; ++x) {
-        float v = r[i * w + x];
+    for (uint x = x0; x < min(x0 + 32, w); ++x) {
+        float v = r[row * w + x];
         if (v < AWAY) { sum += v; count += 1.0f; }
     }
     out[2 * i] = sum; out[2 * i + 1] = count;
 }
 kernel void fit_spread(device const float *r, device const float *mean, device float *out, constant uint &w, constant uint &h,
                        uint i [[thread_position_in_grid]]) {
-    float sum = 0.0f, middle = mean[i / h];
-    for (uint x = 0; x < w; ++x) {
-        float v = r[i * w + x];
+    uint pieces = (w + 31) / 32, row = i / pieces, x0 = (i %% pieces) * 32;
+    float sum = 0.0f, middle = mean[row / h];
+    for (uint x = x0; x < min(x0 + 32, w); ++x) {
+        float v = r[row * w + x];
         if (v < AWAY) sum += abs(v - middle);
     }
     out[i] = sum;
 }
-// One row's part of the normal equations: 55 numbers of the matrix, 10 of the
-// right side, the cost.
+// One piece's part of the normal equations: 55 numbers of the matrix, 10 of
+// the right side, the cost, the count, and how far the rest differs.
 kernel void fit_sums(device const float *r, device const float *calm, device const float *mean, device const float *spread,
                      device float *out, constant uint &w, constant uint &h, uint i [[thread_position_in_grid]]) {
-    uint plane = i / h, y = i %% h;
-    float s[66], J[10];
-    for (int k = 0; k < 66; ++k) s[k] = 0.0f;
+    uint pieces = (w + 31) / 32, row = i / pieces, x0 = (i %% pieces) * 32, plane = row / h, y = row %% h;
+    float s[68], J[10];
+    for (int k = 0; k < 68; ++k) s[k] = 0.0f;
     float middle = mean[plane], wide = spread[plane], yy = (float(y) - 0.5f * float(h - 1)) * 2.0f / float(w);
-    for (uint x = 3; x + 3 < w; ++x) {
-        float v = r[i * w + x];
+    for (uint x = x0; x < min(x0 + 32, w); ++x) {
+        float v = r[row * w + x];
         if (!(v < AWAY)) continue;
         v -= middle;
+        s[66] += 1.0f; s[67] += abs(v);
         uint at = y * w + x;
         float gx = 0.5f * (calm[at + 1] - calm[at - 1]), gy = 0.5f * (calm[at + w] - calm[at - w]);
         float xx = (float(x) - 0.5f * float(w - 1)) * 2.0f / float(w), radial = gx * xx + gy * yy;
@@ -255,7 +263,7 @@ kernel void fit_sums(device const float *r, device const float *calm, device con
         }
         s[65] += log(1.0f + v * v / 16.0f);
     }
-    for (int k = 0; k < 66; ++k) out[66 * i + uint(k)] = s[k];
+    for (int k = 0; k < 68; ++k) out[68 * i + uint(k)] = s[k];
 }
 
 // Brightness of an earlier frame where the present one (or the window) has its
@@ -344,25 +352,31 @@ class Fused(Plain):
         return torch.tensor(np.array(rows), dtype=torch.float32, device=self.device)
 
     def fit_start(self, now):
-        return F.avg_pool2d(F.pad(now, (1, 1, 1, 1), mode='replicate'), 3, 1).contiguous()
+        return now.contiguous()
 
-    def fit_round(self, calm, others, backs, lights):
+    def fit_round(self, calm, others, backs, lights, rough=None):
         h, w = calm.shape[-2:]
-        n = len(backs)
-        r, level, wide, sums = self._new(n, h, w), self._new(n, h, 2), self._new(n, h), self._new(n, h, 66)
+        n, rows = len(backs), h * ((w + 31) // 32)
+        r, sums = self._new(n, h, w), self._new(n, rows, 68)
         self.lib.fit_residual(others.contiguous(), calm, r, self._maps(backs, lights), w, h, threads=n * h * w)
-        self.lib.fit_level(r, level, w, threads=n * h)
-        level = level.sum(1)
-        count = level[:, 1].clamp_min(1.0)
-        mean = (level[:, 0] / count).contiguous()
-        self.lib.fit_spread(r, mean, wide, w, h, threads=n * h)
-        spread = (1.5 + 2.0 * wide.sum(1) / count).contiguous()
-        self.lib.fit_sums(r, calm, mean, spread, sums, w, h, threads=n * h)
-        got = torch.cat([sums.sum(1), count[:, None], mean[:, None]], 1).cpu().numpy().astype(np.float64)
-        out = np.zeros((n, 10, 13))
+        if rough is None:
+            level, far = self._new(n, rows, 2), self._new(n, rows)
+            self.lib.fit_level(r, level, w, threads=n * rows)
+            level = level.sum(1)
+            count = level[:, 1].clamp_min(1.0)
+            mean = (level[:, 0] / count).contiguous()
+            self.lib.fit_spread(r, mean, far, w, h, threads=n * rows)
+            spread = (1.5 + 2.0 * far.sum(1) / count).contiguous()
+        else:
+            mean, spread = (torch.tensor(v, dtype=torch.float32, device=self.device) for v in (rough[0], [1.5 + 2.0 * v for v in rough[1]]))
+        self.lib.fit_sums(r, calm, mean, spread, sums, w, h, threads=n * rows)
+        got = torch.cat([sums.sum(1), mean[:, None]], 1).cpu().numpy().astype(np.float64)
+        out = np.zeros((n, 10, 14))
         a, b = np.triu_indices(10)
         out[:, a, b] = out[:, b, a] = got[:, :55]
-        out[:, :, 10], out[:, :, 11], out[:, :, 12] = got[:, 55:65], (got[:, 65] / got[:, 66])[:, None], got[:, 67][:, None]
+        count = np.maximum(got[:, 66], 1.0)
+        out[:, :, 10] = got[:, 55:65]
+        out[:, :, 11], out[:, :, 12], out[:, :, 13] = (v[:, None] for v in (got[:, 65] / count, got[:, 68], got[:, 67] / count))
         return out
 
     def lay(self, y, c, past):
@@ -440,11 +454,12 @@ def verify(ops, seed=5):
     backs = [turn, np.linalg.inv(turn), np.array([[1.01, 0, -3.4], [0, 1.01, 2.2], [0, 0, 1.0]])]
     lights = [(0.93, 4.0), (1.0, 0.0), (1.08, -3.0)]
     to = lambda v: v.to(dev)
-    ra, rb = (o.fit_round(o.fit_start(v[:1]), v[1:], backs, lights) for o, v in ((ref, y), (ops, to(y))))
-    scale = np.sqrt(np.einsum('kii->ki', ra[:, :, :10]))
-    same('fit, matrix', ra[:, :, :10] / scale[:, :, None] / scale[:, None], rb[:, :, :10] / scale[:, :, None] / scale[:, None], 2e-3)
-    same('fit, right side', ra[:, :, 10] / scale, rb[:, :, 10] / scale, 2e-3 * float(np.abs(ra[:, :, 10] / scale).max()))
-    same('fit, cost', ra[:, :, 11:], rb[:, :, 11:], 0.02)
+    for name, rough in (('first fit', None), ('fit', ([0.0, 0.3, -0.2], [2.0, 9.0, 5.0]))):
+        ra, rb = (o.fit_round(o.fit_start(v[:1]), v[1:], backs, lights, rough) for o, v in ((ref, y), (ops, to(y))))
+        scale = np.sqrt(np.einsum('kii->ki', ra[:, :, :10]))
+        same(name + ', matrix', ra[:, :, :10] / scale[:, :, None] / scale[:, None], rb[:, :, :10] / scale[:, :, None] / scale[:, None], 2e-3)
+        same(name + ', right side', ra[:, :, 10] / scale, rb[:, :, 10] / scale, 2e-3 * float(np.abs(ra[:, :, 10] / scale).max()))
+        same(name + ', cost', ra[:, :, 11:], rb[:, :, 11:], 0.02)
     past = [None] + [(y[k:k + 1], c[k:k + 1], b, l) for k, b, l in zip((1, 2, 3), backs, lights)]
     there = [None if p is None else (to(p[0]), to(p[1]), p[2], p[3]) for p in past]
     ys, cs = ref.lay(y[:1], c[:1], past)

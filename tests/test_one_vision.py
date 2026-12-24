@@ -143,7 +143,7 @@ class Alignment(unittest.TestCase):
     def test_a_known_move_is_found(self):
         for E in (np.array([[1, 0, 1.3], [0, 1, -0.8], [0, 0, 1.0]]), np.array([[1.002, .001, .6], [-.001, .999, -.5], [2e-6, -1e-6, 1]])):
             now, old = self.shifted(E)
-            pool = torch.nn.functional.avg_pool2d
+            pool = lambda v, _: kernels.coarse(v)
             (back,), _ = Fitter(Plain(CPU)).fit(pool(now, 4), [pool(old, 4)], [np.eye(3)])
             self.assertGreater(self.error(np.eye(3), E), 0.4)
             self.assertLess(self.error(scaled(back, 0.25), E), 0.12)
@@ -155,7 +155,7 @@ class Alignment(unittest.TestCase):
 
     def exposure(self, E):
         now, old = self.shifted(E)
-        pool = torch.nn.functional.avg_pool2d
+        pool = lambda v, _: kernels.coarse(v)
         (back,), ((gain, more),) = Fitter(Plain(CPU)).fit(pool(now, 4), [pool(old * 0.9 + 6.0, 4)], [np.eye(3)])
         self.assertLess(self.error(scaled(back, 0.25), E), 0.12)
         self.assertAlmostEqual(gain, 0.9, delta=0.01)
@@ -164,7 +164,7 @@ class Alignment(unittest.TestCase):
     def test_a_worse_fit_is_not_taken(self):
         now, _ = self.shifted(np.eye(3))
         other = torch.from_numpy(texture(360, 640, seed=9)).float()[None, None]
-        pool = torch.nn.functional.avg_pool2d
+        pool = lambda v, _: kernels.coarse(v)
         (back,), _ = Fitter(Plain(CPU)).fit(pool(now, 4), [pool(other, 4)], [np.eye(3)])
         self.assertLess(self.error(scaled(back, 0.25), np.eye(3)), 6.0)
 

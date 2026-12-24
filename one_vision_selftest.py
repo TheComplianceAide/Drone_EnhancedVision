@@ -20,6 +20,7 @@ from clear_air_selftest import behind_air, depth, encode, ground
 from fable_view_gpu import BackendError, select_device
 from one_vision_align import Fitter, scaled
 from one_vision_engine import OneVision
+from one_vision_ops import coarse
 import fable_view_gpu as G
 
 
@@ -86,7 +87,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
     E = np.array([[1.001, .0006, .9], [-.0006, .999, -.6], [0, 0, 1]])
     now = torch.from_numpy(see(100, 80)[..., 1].copy()).to(dev)[None, None]
     old = G.sample(now, G.GridCache(dev).grid(np.linalg.inv(E), (h, w), (h, w))[0], 'bicubic')
-    pool = torch.nn.functional.avg_pool2d
+    pool = lambda v, _: coarse(v)
     (back,), _ = Fitter(engine.fast).fit(pool(now, 4), [pool(old, 4)], [np.eye(3)])
     p = np.array([[40, 40, 1], [w - 40, 40, 1], [40, h - 40, 1], [w - 40, h - 40, 1.0]]).T
     a, b = scaled(back, 0.25) @ p, E @ p

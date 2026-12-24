@@ -18,9 +18,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 from fable_view_registration import corner_shift
+from one_vision_ops import coarse
 
 SMALL = 4                       # the fit is made at a quarter of the size
 MOST = 4.0                      # pixels a fit may move a corner; more is no small error
@@ -32,7 +32,7 @@ class Past:
     stamp: float
     y: torch.Tensor             # 1 x 1 x H x W, code units
     c: torch.Tensor             # 1 x 2 x H/2 x W/2
-    small: torch.Tensor         # y at a quarter of the size
+    small: torch.Tensor         # y at a quarter of the size, for the fit
     frame: np.ndarray           # as decoded, for the zoom
     back: np.ndarray = field(default_factory=lambda: np.eye(3))     # present pixel -> pixel of this frame
     light: tuple = (1.0, 0.0)   # this frame = light[0] * present + light[1]
@@ -53,14 +53,16 @@ class Fitter:
 
     @torch.no_grad()
     def fit(self, now, others, backs, rounds=2):
-        """``now`` and ``others`` are 1 x 1 x h x w; returns better ``backs``
+        """``now`` and ``others`` are 1 x 1 x h x w from ``coarse``; returns better ``backs``
         and the exposure of each."""
         h, w = now.shape[-2:]
         start, others = self.ops.fit_start(now), torch.cat(others)
         backs, lights = [np.array(b, np.float64) for b in backs], [(1.0, 0.0)] * len(backs)
-        cost = [None] * len(backs)
+        cost, rough = [None] * len(backs), None
         for turn in range(rounds + 1):
-            systems = self.ops.fit_round(start, others, backs, lights)
+            # After the first round the exposure is taken care of.
+            systems = self.ops.fit_round(start, others, backs, lights, rough)
+            rough = [0.0] * len(backs), systems[:, 0, 13].tolist()
             for k, s in enumerate(systems):
                 if cost[k] is not None and not s[0, 11] < cost[k][0]:
                     backs[k], lights[k] = cost[k][1], cost[k][2]        # no better: back to where it was
@@ -113,7 +115,7 @@ class History:
             for p in self.past:
                 m = p.back @ inverse
                 p.back = m / m[2, 2]
-        self.past.appendleft(Past(stamp, y, c, F.avg_pool2d(y, SMALL), frame))
+        self.past.appendleft(Past(stamp, y, c, coarse(y), frame))
         while len(self.past) > 2 and stamp - self.past[-2].stamp > (self.reach + 0.5) * FIRST:
             self.past.pop()
 
