@@ -521,20 +521,25 @@ def summarise(session, source, started, extra):
     return out
 
 
-def run(args):
+def clear_air(args, captures):
+    session = Session(args.device, args.require_mps, captures, strength=args.strength)
+    session.mode = args.mode
+    if args.max_width:
+        session.engine.max_width = args.max_width
+    return session, View(), Controls
+
+
+def run(args, name=WINDOW, make=None, fire=fire, summarise=summarise):
+    """The program around a window.  ``make(args, captures)`` returns a session,
+    a view and the class of the controls; without it they are Clear Air's own."""
     started = time.monotonic()
     source = open_source(args.source, realtime=not (args.headless or args.every_frame), start_pts=args.start_pts)
     output = Path(args.output_dir) if args.output_dir else None
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)
-    session = Session(args.device, args.require_mps, None if output is None else output / 'captures',
-                      strength=args.strength)
-    session.mode = args.mode
-    if args.max_width:
-        session.engine.max_width = args.max_width
+    session, view, Hands = (make or clear_air)(args, None if output is None else output / 'captures')
     session.governed = not (args.headless or args.every_frame)
-    view = View()
-    controls = Controls(session, view, source)
+    controls = Hands(session, view, source)
     script = load_script(args.script)
     size, recorder, window_open = (BASE_W, BASE_H), None, False
 
@@ -547,9 +552,9 @@ def run(args):
     extra = {}
     try:
         if not args.headless:
-            cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+            cv2.namedWindow(name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
             window_open = True
-            cv2.setMouseCallback(WINDOW, controls.mouse)
+            cv2.setMouseCallback(name, controls.mouse)
         while not controls.quit:
             if args.seconds is not None and time.monotonic() - started >= args.seconds:
                 break
@@ -581,7 +586,7 @@ def run(args):
                 continue
             now = time.monotonic()
             if fitted is not None and now >= measure_at:
-                size, measure_at = window_size(), now + 0.5
+                size, measure_at = window_size(name), now + 0.5
             if fresh or controls.dirty or size != drawn_size or now - drawn_at > 0.25:
                 canvas = view.render(session, size, source)
                 controls.canvas, controls.dirty, drawn_size, drawn_at = canvas, False, size, now
@@ -589,14 +594,14 @@ def run(args):
                     recorder = Recorder(args.record, (BASE_W, BASE_H), args.record_fps)
                 if recorder is not None:
                     recorder.write_at(canvas, now)
-                cv2.imshow(WINDOW, canvas)
+                cv2.imshow(name, canvas)
             if fitted is None:
                 controls.key(cv2.waitKeyEx(1))
-                fitted = fit_window()
+                fitted = fit_window(name)
             controls.key(cv2.waitKeyEx(1 if fresh else 6))
             # On macOS a minimised window also reports as not visible, and the
             # window has no close button there, so the check is for others.
-            if sys.platform != 'darwin' and cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+            if sys.platform != 'darwin' and cv2.getWindowProperty(name, cv2.WND_PROP_VISIBLE) < 1:
                 window_open = False
                 break
             if args.max_frames and session.frames >= args.max_frames:
@@ -619,26 +624,26 @@ def run(args):
         if args.headless or args.print_receipt:
             print(json.dumps(receipt, indent=2, default=str))
         if window_open:
-            cv2.destroyWindow(WINDOW)
+            cv2.destroyWindow(name)
             cv2.waitKey(1)
     return receipt
 
 
-def window_size():
+def window_size(name=WINDOW):
     """Size to draw at: the window's own pixels, at most 1920 wide."""
     try:
         from motion_sketch_window import display_pixel_size
-        px = display_pixel_size(WINDOW, BASE_W, BASE_H)
+        px = display_pixel_size(name, BASE_W, BASE_H)
     except (ImportError, OSError, AttributeError, cv2.error):
         return BASE_W, BASE_H                           # no window metrics on this system
     limit = min(1.0, 1920.0 / max(1, px[0]))
     return max(640, int(px[0] * limit)), max(384, int(px[1] * limit))
 
 
-def fit_window():
+def fit_window(name=WINDOW):
     try:
         from motion_sketch_window import fit_painted_window
-        return fit_painted_window(WINDOW, BASE_W, BASE_H)
+        return fit_painted_window(name, BASE_W, BASE_H)
     except (ImportError, OSError, AttributeError, cv2.error):
         return BASE_W, BASE_H                           # keep the window the system gave
 

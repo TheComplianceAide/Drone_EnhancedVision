@@ -1,0 +1,532 @@
+"""One Vision: one window for what moves, what the haze hides, what the dark
+hides and what is too small to see.
+
+The picture is almost everything.  Things that move over the ground carry a
+small mark; clicking one opens a close view that stays on it.  Clicking the
+ground opens the close view there.  Space shows the untouched feed.
+
+Run ``_OneVision.py`` (the launcher entry) rather than this module.
+"""
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+import clear_air_app as shell
+import fable_view_gpu as G
+from clear_air_app import BASE_H, BASE_W, BAR_H, SLOW_MS, WIDTHS, feed_state, haze_word
+from fable_view_app import (ACCENT, AMBER, BG, BORDER, DEFAULT_URL, FG, RED, SECONDARY, SURFACE, Saver, aspect_fit, chip,
+                            in_rect, is_stream, place, shadow_text, text, text_width)
+from one_vision_engine import LOOKS, WINDOW as ZOOM_PIXELS, OneVision
+from one_vision_run import WEIGHTS
+
+WINDOW = 'One Vision'
+ROOT = Path(__file__).resolve().parent
+WORDS = {'natural': 'Natural', 'clear': 'Clear air', 'night': 'Night'}
+CLOSE = (320, 240, 160, 120, 80)            # live pixels across the close view
+
+
+@dataclass(frozen=True)
+class Shown:
+    frame: np.ndarray
+    result: object
+    pts: float
+    at: float
+    frozen: bool = False
+    failed: str = ''
+
+
+class Session:
+    """Engine, source state and operator settings; ``Pump`` drives it."""
+
+    def __init__(self, device='auto', require_mps=False, captures=None, look='clear', folder=WEIGHTS, engine=None):
+        self.engine = engine or OneVision(device, require_mps, folder=folder)
+        self.device = self.engine.device
+        self.lock = threading.RLock()
+        self.saver = Saver(captures if captures is not None else ROOT / 'snapshots' / 'one_vision')
+        self.paused = False
+        self.mode = 'done'                      # or 'raw', 'compare'
+        self.look, self.marks, self.calm = look, True, True
+        self.wipe, self.wipe_goal, self.wipe_rate = 0.5, 0.5, 0.0
+        self.more, self.large = False, False
+        self.close_width = CLOSE[0]
+        self.shown = self.first_pts = None
+        self.wish = deque()                     # what the pilot asked for, carried out between two frames
+        self.frames, self.governed, self.slow_since = 0, True, None
+        self.times, self.finished = deque(maxlen=600), deque(maxlen=60)
+        self.stages = {}
+        self.numbers, self.most = set(), 0
+        self.failures, self.last_failure, self.unregistered = 0, '', 0
+        self.message, self.message_until = '', 0.0
+        self.lost_since = None
+        if self.engine.warning:
+            self.notice(self.engine.warning, 15)
+
+    frame = property(lambda self: None if self.shown is None else self.shown.frame)
+    result = property(lambda self: None if self.shown is None else self.shown.result)
+    pts = property(lambda self: None if self.shown is None else self.shown.pts)
+
+    def notice(self, value, seconds=2.5):
+        self.message, self.message_until = value, time.monotonic() + seconds
+
+    def age(self):
+        return 0.0 if self.shown is None else time.monotonic() - self.shown.at
+
+    def fps(self):
+        if len(self.finished) < 5:
+            return 0.0
+        return (len(self.finished) - 1) / max(1e-3, self.finished[-1] - self.finished[0])
+
+    def process(self, frame, pts):
+        engine = self.engine
+        if self.shown is not None and pts <= self.shown.pts:
+            return                              # the same picture again: nothing new was seen
+        engine.look, engine.calm, engine.width = self.look, self.calm, self.close_width
+        while self.wish:
+            name, *what = self.wish.popleft()
+            getattr(engine, name)(*what)
+        t0 = time.perf_counter()
+        failed = ''
+        try:
+            result = engine.process(frame, pts)
+        except Exception as exc:
+            if self.shown is None:
+                raise                           # it never worked: stop visibly
+            failed = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+            if failed != self.last_failure:
+                print('One Vision: a picture could not be made: %s' % failed, file=sys.stderr, flush=True)
+            self.failures, self.last_failure = self.failures + 1, failed
+            engine.reset()
+            old = self.shown.result
+            result = type(old)(frame.copy(), frame, [], None, None, 1.0, False, np.zeros((0, 3)), {}, {'failed': failed})
+        self.times.append(1000.0 * (time.perf_counter() - t0))
+        for name, ms in result.ms.items():
+            self.stages.setdefault(name, deque(maxlen=300)).append(ms)
+        self.finished.append(time.monotonic())
+        self.unregistered += not result.registered
+        self.numbers.update(t.id for t in result.tracks)
+        self.most = max(self.most, len(result.tracks))
+        if self.first_pts is None:
+            self.first_pts = pts
+        if self.wipe_rate and self.pts is not None:
+            step = self.wipe_rate * max(0.0, pts - self.pts)
+            self.wipe += float(np.clip(self.wipe_goal - self.wipe, -step, step))
+        if result.zoom is not None and result.zoom.lost:
+            self.lost_since = pts if self.lost_since is None else self.lost_since
+        else:
+            self.lost_since = None
+        self.shown = Shown(result.raw, result, pts, time.monotonic(), False, failed)
+        self.frames += 1
+        self._govern()
+
+    def _govern(self):
+        """Keep it live: if pictures take too long, work on a smaller one."""
+        if not self.governed or self.frames < 24:
+            return
+        self.slow_since = self.frames if self.slow_since is None else self.slow_since
+        if self.frames - self.slow_since < 20:
+            return
+        clear = self.engine.clear
+        width = min(clear.max_width, self.shown.frame.shape[1])
+        smaller = [w for w in WIDTHS if w < width]
+        if float(np.median(list(self.times)[-15:])) > SLOW_MS and smaller:
+            clear.max_width, self.slow_since = smaller[0], self.frames
+            self.notice('Working at %d wide to stay live' % smaller[0], 4)
+
+    # -- what the pilot asks for ---------------------------------------------
+    def look_at(self, x, y):
+        self.wish.append(('look_at', x, y))
+
+    def follow(self, number):
+        self.wish.append(('follow', number))
+
+    def release(self):
+        self.wish.append(('release',))
+
+    def next_target(self):
+        r = self.result
+        if r is None or not r.tracks:
+            return self.notice('Nothing moving to follow')
+        order = sorted(t.id for t in r.tracks)
+        now = self.engine.target[1] if self.engine.target and self.engine.target[0] == 'track' else 0
+        self.follow(next((n for n in order if n > now), order[0]))
+
+    def click(self, x, y):
+        """A click on a mover follows it; anywhere else looks there."""
+        r = self.result
+        if r is None:
+            return
+        reach = 0.02 * r.raw.shape[1]
+        near = [(math.hypot(t.x - x, t.y - y) - 0.5 * t.size, t.id) for t in r.tracks]
+        if near and min(near)[0] < reach:
+            self.follow(min(near)[1])
+        else:
+            self.look_at(x, y)
+
+    def save(self, view=None, source=''):
+        s = self.shown
+        if s is None:
+            return self.notice('Nothing to save yet')
+        r = s.result
+        details = {'app': 'One Vision', 'source': source, 'source_time': s.pts, 'device': str(self.device), 'made_with': r.settings,
+                   'frames_averaged': r.looks,
+                   'movers': [{'number': t.id, 'x': t.x, 'y': t.y, 'size': t.size, 'pixels_per_second': [t.vx, t.vy]} for t in r.tracks],
+                   'meaning': 'raw.png is the decoded frame, untouched. picture.png is made from it and up to four earlier '
+                              'frames; close.png from eight frames. Nets choose the weights; every value is a weighted mean '
+                              'of decoded pixels followed by a curve, held close to the range of the pixels around it. '
+                              'view.png is the window.'}
+        images = {'raw': s.frame, 'picture': r.image, 'close': None if r.zoom is None else r.zoom.image,
+                  'close_raw': None if r.zoom is None else r.zoom.raw, 'view': view}
+        self.saver.error = None
+        self.notice('Saving' if self.saver.request({k: v for k, v in images.items() if v is not None}, details) else 'Still saving the last one')
+
+    def close(self):
+        self.saver.close()
+        self.engine.close()
+
+
+class View:
+    def __init__(self):
+        self.buttons, self.video, self.inset = [], (0, 0, 1, 1), None
+
+    def render(self, s, size, source):
+        W, H = size
+        u = min(W / BASE_W, H / BASE_H)
+        canvas = np.empty((H, W, 3), np.uint8)
+        canvas[:] = BG
+        bar = int(BAR_H * u)
+        area = (0, 0, W, H - bar)
+        self.buttons, self.inset = [], None
+        shown = s.shown
+        if shown is None:
+            title = 'Waiting for video'
+            text(canvas, title, (W - text_width(title, 30 * u, True)) // 2, H * 0.42, 30 * u, FG, True)
+            for k, note in enumerate((getattr(source, 'name', ''), str(getattr(source, 'status', '')))):
+                text(canvas, note, (W - text_width(note, 17 * u)) // 2, H * 0.42 + (48 + 28 * k) * u, 17 * u, SECONDARY)
+        else:
+            self._picture(canvas, area, u, s, source, shown)
+        self._bar(canvas, (0, H - bar, W, bar), u, s)
+        if s.more:
+            self._drawer(canvas, area, u, s)
+        if s.message and time.monotonic() < s.message_until:
+            w = text_width(s.message, 20 * u, True) + int(22 * u)
+            chip(canvas, s.message, (W - w) // 2, area[3] - 56 * u, 20 * u)
+        return canvas
+
+    def _picture(self, canvas, area, u, s, source, shown):
+        r = shown.result
+        h, w = r.raw.shape[:2]
+        close = r.zoom
+        big = close is not None and s.large
+        if big:                                 # the close view large, the whole picture beside it
+            side = min(area[3], int(area[2] * 0.62))
+            self.inset = (0, (area[3] - side) // 2, side, side)
+            rect = aspect_fit((side + int(10 * u), 0, area[2] - side - int(10 * u), area[3]), w, h)
+        else:
+            rect = aspect_fit(area, w, h)
+        self.video = rx, ry, rw, rh = rect
+        place(canvas, rect, r.raw if s.mode == 'raw' else r.image)
+        if s.mode == 'compare':
+            cut = int(np.clip(round(rw * s.wipe), 0, rw))
+            if cut > 0:
+                part = np.empty((rh, rw, 3), np.uint8)
+                place(part, (0, 0, rw, rh), r.raw)
+                canvas[ry:ry + rh, rx:rx + cut] = part[:, :cut]
+            if 0 < cut < rw:
+                canvas[ry:ry + rh, max(rx, rx + cut - 1):rx + cut + 1] = (255, 255, 255)
+        state, colour, dim = feed_state(s, source)
+        if dim:
+            view = canvas[ry:ry + rh, rx:rx + rw]
+            view[:] = view // 2
+        followed = s.engine.target[1] if s.engine.target and s.engine.target[0] == 'track' else None
+        if s.marks:
+            for t in r.tracks:
+                self._mark(canvas, rect, w, u, t, t.id == followed)
+        if close is not None:
+            if not big:
+                side = int(min(rw, rh) * 0.46)
+                self.inset = (rx + rw - side - int(14 * u), ry + int(14 * u), side, side)
+            self._close(canvas, u, s, close, followed, big)
+            if s.mode != 'raw':
+                k = rw / w
+                a = int(max(6, close.width * k / 2))
+                cx, cy = int(rx + (close.x + 0.5) * k), int(ry + (close.y + 0.5) * k)
+                cv2.rectangle(canvas, (max(rx, cx - a), max(ry, cy - a)), (min(rx + rw - 1, cx + a), min(ry + rh - 1, cy + a)),
+                              RED if close.lost else FG, 1, cv2.LINE_AA)
+        after = chip(canvas, state, rx + 14 * u, ry + 12 * u, 16 * u, colour)
+        if shown.failed:
+            after = chip(canvas, 'NOT WORKED ON, PICTURE UNTOUCHED', after, ry + 12 * u, 16 * u, RED)
+        elif s.look == 'clear' and r.air is not None:
+            after = chip(canvas, haze_word(r.air.ground_tau[1]), after, ry + 12 * u, 16 * u)
+        if s.marks and not big:
+            n = len(r.tracks)
+            chip(canvas, '%d moving' % n if n else 'Nothing moving', after, ry + 12 * u, 16 * u, ACCENT if n else SECONDARY)
+        if s.mode == 'raw':
+            chip(canvas, 'Untouched', rx + 14 * u, ry + rh - 44 * u, 17 * u, AMBER)
+
+    def _mark(self, canvas, rect, w, u, t, mine):
+        rx, ry, rw, rh = rect
+        k = rw / w
+        x, y = rx + (t.x + 0.5) * k, ry + (t.y + 0.5) * k
+        if not (rx <= x < rx + rw and ry <= y < ry + rh):
+            return
+        a = max(9 * u, (0.62 * t.size + 4) * k)
+        colour = AMBER if mine else ACCENT
+        if len(t.trail) > 3:
+            line = np.array([[rx + (p[0] + 0.5) * k, ry + (p[1] + 0.5) * k] for p in t.trail]).round().astype(np.int32)
+            line[:, 0] = np.clip(line[:, 0], rx, rx + rw - 1)
+            line[:, 1] = np.clip(line[:, 1], ry, ry + rh - 1)
+            cv2.polylines(canvas, [line.reshape(-1, 1, 2)], False, colour, 1, cv2.LINE_AA)
+        arm = 0.45 * a
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                px, py = int(round(x + sx * a)), int(round(y + sy * a))
+                for dx, dy in ((-sx * arm, 0), (0, -sy * arm)):
+                    end = int(round(px + dx)), int(round(py + dy))
+                    cv2.line(canvas, (px, py), end, (20, 20, 20), max(2, round(3 * u)), cv2.LINE_AA)
+                    cv2.line(canvas, (px, py), end, colour if not t.coasting else SECONDARY, max(1, round(1.4 * u)), cv2.LINE_AA)
+        shadow_text(canvas, str(t.id), x + a + 3 * u, y - a - 8 * u, 14 * u, colour)
+
+    def _close(self, canvas, u, s, close, followed, big):
+        x, y, side, _ = self.inset
+        side = min(side, canvas.shape[1] - x, canvas.shape[0] - y)
+        picture = close.raw if s.mode == 'raw' else close.image
+        interp = cv2.INTER_AREA if picture.shape[1] > side else cv2.INTER_CUBIC
+        canvas[y:y + side, x:x + side] = cv2.resize(picture, (side, side), interpolation=interp)
+        if s.mode == 'compare':
+            half = side // 2
+            canvas[y:y + side, x:x + half] = cv2.resize(close.raw, (side, side), interpolation=cv2.INTER_CUBIC)[:, :half]
+            canvas[y:y + side, x + half - 1:x + half + 1] = (255, 255, 255)
+        cv2.rectangle(canvas, (x, y), (x + side - 1, y + side - 1), RED if close.lost else (AMBER if followed else FG), max(1, round(1.5 * u)))
+        times = side / (close.width * self.video[2] / s.frame.shape[1])
+        name = close.note or ('Mover %d' % followed if followed else 'Close view')
+        chip(canvas, '%s, %.0fx' % (name, times), x + 8 * u, y + side - 34 * u, 15 * u, RED if close.lost else FG)
+
+    def _bar(self, canvas, rect, u, s):
+        x, y, w, h = rect
+        items = [('raw', 'Untouched', s.mode == 'raw'), ('compare', 'Compare', s.mode == 'compare'),
+                 ('look', WORDS[s.look], s.look != 'natural'), ('marks', 'Movers', s.marks), ('next', 'Follow next', False),
+                 ('closer', 'Closer', False), ('large', 'Large', s.large), ('save', 'Save', False), ('more', 'More', s.more)]
+        gap = int(8 * u)
+        width = (w - gap * (len(items) + 1)) // len(items)
+        for i, (name, label, active) in enumerate(items):
+            bx, by, bh = x + gap + i * (width + gap), y + int(7 * u), h - int(14 * u)
+            cv2.rectangle(canvas, (bx, by), (bx + width, by + bh), (74, 78, 52) if active else SURFACE, -1)
+            cv2.rectangle(canvas, (bx, by), (bx + width, by + bh), ACCENT if active else BORDER, 1)
+            self.buttons.append((name, (bx, by, width, bh)))
+            size = 18 * u
+            text(canvas, label, bx + (width - text_width(label, size, True)) // 2, by + (bh - size * 1.35) / 2, size,
+                 ACCENT if active else FG, True)
+
+    def _drawer(self, canvas, area, u, s):
+        w, h = int(470 * u), int(500 * u)
+        x, y = int(16 * u), area[3] - h - int(16 * u)
+        panel = canvas[y:y + h, x:x + w]
+        panel[:] = (panel * 0.12 + np.array(BG) * 0.88).astype(np.uint8)
+        cv2.rectangle(canvas, (x, y), (x + w, y + h), BORDER, 1)
+        row = y + int(14 * u)
+        r = (x + int(14 * u), row, w - int(28 * u), int(40 * u))
+        cv2.rectangle(canvas, (r[0], r[1]), (r[0] + r[2], r[1] + r[3]), ACCENT if s.calm else BORDER, 1)
+        text(canvas, 'Average earlier frames', r[0] + 12 * u, r[1] + 8 * u, 17 * u, FG, True)
+        state = 'On' if s.calm else 'Off'
+        text(canvas, state, r[0] + r[2] - text_width(state, 17 * u, True) - 12 * u, r[1] + 8 * u, 17 * u, ACCENT if s.calm else SECONDARY, True)
+        self.buttons.append(('calm', r))
+        row += int(54 * u)
+        lines = []
+        if s.result is not None:
+            v = s.result
+            lines = ['%.0f pictures a second, %d x %d' % (s.fps(), *v.raw.shape[1::-1])]
+            for name, net in s.engine.nets.items():
+                got = net.report.get(net.kind, {}).get('ms', 0)
+                lines.append('%s net: %s, %.0f ms' % ({'air': 'Haze', 'watch': 'Movement', 'zoom': 'Zoom'}[name], net.kind, got))
+            lines += ['Frames averaged: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
+            if s.failures:
+                lines.append(('%d not worked on: %s' % (s.failures, s.last_failure))[:56])
+        lines += ['', 'Click a mover to follow it, the ground to look there.', 'Space  untouched      C  compare      L  look',
+                  'N  follow next      Z  large      X  let go', '+ / -  closer, wider      V  marks', 'S  save      R  start over      P  pause      Q  quit']
+        for line in lines:
+            text(canvas, line, x + 16 * u, row, 15 * u, SECONDARY)
+            row += int(25 * u)
+
+
+class Controls:
+    KEYS = {ord(' '): 'raw', ord('c'): 'compare', ord('l'): 'look', ord('v'): 'marks', ord('n'): 'next', ord('z'): 'large',
+            ord('x'): 'release', ord('s'): 'save', ord('m'): 'more', ord('r'): 'reset', ord('p'): 'pause', ord('q'): 'quit',
+            27: 'quit', ord('+'): 'closer', ord('='): 'closer', ord('-'): 'wider', ord('k'): 'calm'}
+
+    def __init__(self, session, view, source=None):
+        self.s, self.view, self.source = session, view, source
+        self.quit, self.dirty, self.canvas = False, True, None
+        self.actions, self.drag = 0, False
+        self.before_raw = 'done'
+
+    def act(self, name):
+        s = self.s
+        self.actions += 1
+        self.dirty = True
+        if name == 'raw':
+            if s.mode == 'raw':
+                s.mode = self.before_raw
+            else:
+                self.before_raw, s.mode = s.mode, 'raw'
+        elif name == 'compare':
+            s.mode = 'done' if s.mode == 'compare' else 'compare'
+        elif name == 'look':
+            s.look = LOOKS[(LOOKS.index(s.look) + 1) % len(LOOKS)]
+        elif name in LOOKS:
+            s.look = name
+        elif name == 'marks':
+            s.marks = not s.marks
+        elif name == 'calm':
+            s.calm = not s.calm
+        elif name == 'next':
+            s.next_target()
+        elif name == 'release':
+            s.release()
+        elif name in ('closer', 'wider'):
+            i = CLOSE.index(s.close_width) + (1 if name == 'closer' else -1)
+            s.close_width = CLOSE[int(np.clip(i, 0, len(CLOSE) - 1))]
+        elif name == 'large':
+            s.large = not s.large
+            if s.large and s.engine.target is None:
+                s.notice('Click the picture to choose a place')
+        elif name == 'save':
+            s.save(self.canvas, getattr(self.source, 'name', ''))
+        elif name == 'more':
+            s.more = not s.more
+        elif name == 'reset':
+            s.wish.append(('release',))
+            s.wish.append(('reset',))
+            s.notice('Started over')
+        elif name == 'pause':
+            s.paused = not s.paused
+            if hasattr(self.source, 'hold'):
+                self.source.hold()
+        elif name == 'quit':
+            self.quit = True
+        else:
+            raise ValueError('unknown action: %s' % name)
+
+    def key(self, code):
+        if code is None or code < 0:
+            return
+        code &= 0xFF
+        name = self.KEYS.get(code) or (self.KEYS.get(code + 32) if ord('A') <= code <= ord('Z') else None)
+        if name:
+            self.act(name)
+
+    def mouse(self, event, x, y, flags=0, _param=None):
+        s, rect = self.s, self.view.video
+        if event == cv2.EVENT_LBUTTONDOWN:
+            for name, box in reversed(self.view.buttons):
+                if in_rect((x, y), box):
+                    return self.act(name)
+            if self.view.inset is not None and in_rect((x, y), self.view.inset):
+                return self.act('release')
+            if s.frame is None or not in_rect((x, y), rect):
+                return
+            if s.mode == 'compare' and abs((x - rect[0]) - s.wipe * rect[2]) < 0.03 * rect[2]:
+                self.drag = True
+                return
+            w = s.frame.shape[1]
+            self.actions += 1
+            self.dirty = True
+            s.click((x - rect[0]) * w / rect[2], (y - rect[1]) * w / rect[2])
+        elif event == cv2.EVENT_MOUSEMOVE and self.drag and flags & cv2.EVENT_FLAG_LBUTTON:
+            s.wipe = s.wipe_goal = float(np.clip((x - rect[0]) / max(1, rect[2]), 0.0, 1.0))
+            s.wipe_rate, self.dirty = 0.0, True
+        elif event == cv2.EVENT_LBUTTONUP:
+            self.drag = False
+
+
+def fire(event, controls, session):
+    """One rehearsal step: ``key``, ``action``, ``click``, ``follow``, ``look_at`` or ``wipe``."""
+    if 'action' in event:
+        controls.act(event['action'])
+    elif 'key' in event:
+        controls.key({'space': 32, 'esc': 27}.get(event['key'], ord(event['key'][0])))
+    elif 'click' in event:
+        session.click(*map(float, event['click']))
+    elif 'follow' in event:
+        session.follow(int(event['follow']))
+    elif 'wipe' in event:
+        session.mode, session.wipe_goal = 'compare', float(np.clip(event['wipe'], 0, 1))
+        over = float(event.get('over', 0.0))
+        if over <= 0:
+            session.wipe, session.wipe_rate = session.wipe_goal, 0.0
+        else:
+            session.wipe_rate = abs(session.wipe_goal - session.wipe) / over
+    else:
+        raise ValueError('unknown rehearsal step: %r' % (event,))
+
+
+def summarise(session, source, started, extra):
+    spread = lambda v: {} if not v else {'p50': round(float(np.percentile(v, 50)), 1), 'p95': round(float(np.percentile(v, 95)), 1),
+                                         'max': round(float(np.max(v)), 1)}
+    live = bool(getattr(source, 'live', False))
+    out = {'app': 'One Vision', 'source': getattr(source, 'name', ''), 'live': live,
+           'clock': 'local receive time' if live else getattr(source, 'clock', ''), 'device': str(session.device),
+           'frames_processed': session.frames, 'wall_seconds': round(time.monotonic() - started, 2),
+           'source_seconds': None if session.pts is None else round(session.pts - session.first_pts, 3),
+           'frame_ms': spread(list(session.times)), 'stage_ms': {k: spread(list(v)) for k, v in session.stages.items()},
+           'replay_frames_skipped': getattr(source, 'dropped', 0),
+           'capture_stats': dict(getattr(getattr(source, 'inner', None), 'stats', {}) or {}),
+           'movers_confirmed': len(session.numbers), 'most_at_once': session.most, 'frames_without_camera_motion': session.unregistered,
+           'pictures_not_worked_on': session.failures, 'last_failure': session.last_failure,
+           'nets': {n: {'runs_on': net.kind, 'measured': net.report} for n, net in session.engine.nets.items()},
+           'gpu_path': session.engine.ops.name, 'gpu_warning': session.engine.warning,
+           'saved': session.saver.saved, 'save_error': session.saver.error}
+    out.update(extra)
+    return out
+
+
+def make(args, captures):
+    session = Session(args.device, args.require_mps, captures, args.look, Path(args.weights))
+    if args.max_width:
+        session.engine.clear.max_width = args.max_width
+    return session, View(), Controls
+
+
+def build_parser():
+    p = argparse.ArgumentParser(description='One Vision: movement, haze, darkness and zoom in one window.')
+    p.add_argument('--source', '--url', dest='source', default=DEFAULT_URL, help='RTMP URL or a recorded video file')
+    p.add_argument('--device', choices=('auto', 'mps', 'cpu'), default='auto')
+    p.add_argument('--require-mps', action='store_true', help='stop instead of running without the Apple GPU')
+    p.add_argument('--weights', default=str(WEIGHTS), help='folder with the trained nets')
+    p.add_argument('--look', choices=LOOKS, default='clear')
+    p.add_argument('--max-width', type=int, default=0, help='process pictures at most this wide (default 1920)')
+    p.add_argument('--start-pts', type=float, help='begin a recording at this source time in seconds')
+    p.add_argument('--every-frame', action='store_true', help='replay every decoded frame instead of pacing')
+    p.add_argument('--headless', action='store_true', help='no window; process every frame of a recording')
+    p.add_argument('--max-frames', type=int, default=0)
+    p.add_argument('--seconds', type=float, help='close after this many wall seconds')
+    p.add_argument('--output-dir', help='new directory for the receipt and captures')
+    p.add_argument('--record', help='write the presented window to this MP4')
+    p.add_argument('--record-fps', type=float, default=30.0)
+    p.add_argument('--script', help='JSON list of timed operator actions for a rehearsal')
+    p.add_argument('--print-receipt', action='store_true')
+    p.add_argument('--selftest', action='store_true', help='run the built-in numerical checks and exit')
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if args.selftest:
+        from one_vision_selftest import run_selftest
+        return 0 if run_selftest(args.device, args.require_mps, args.weights) else 1
+    if args.headless and is_stream(args.source) and not (args.max_frames or args.seconds):
+        raise SystemExit('--headless on a live stream needs --max-frames or --seconds')
+    try:
+        receipt = shell.run(args, WINDOW, make, fire, summarise)
+    except G.BackendError as exc:
+        raise SystemExit('One Vision cannot start: %s' % exc)
+    return 1 if receipt['pictures_not_worked_on'] else 0

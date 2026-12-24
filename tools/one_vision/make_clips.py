@@ -106,7 +106,10 @@ def paste(image, thing, x, y):
 
 
 def one(job):
-    seed, files = job
+    """``job``: seed, picture files, and for scoring whether things move and the
+    camera's path; then every frame is returned and no noise-free one."""
+    seed, files, *scoring = job
+    moving, path_of = scoring or (True, camera)
     cv2.setNumThreads(1)
     rng = np.random.default_rng(seed)
     pick = lambda: cv2.imread(files[int(rng.integers(len(files)))])
@@ -118,7 +121,7 @@ def one(job):
     if rng.random() < 0.5:
         ground = ground[:, ::-1].copy()
     home = np.array([(gw - W) * rng.random(), (gh - H) * rng.random()])
-    mats, path, speed = camera(rng)
+    mats, path, speed = path_of(rng)
     # What stands up slides when the camera travels.
     raised = np.zeros((H, W), np.float32)
     if speed > 0.5 and rng.random() < 0.7:
@@ -145,6 +148,7 @@ def one(job):
     for _ in range(int(rng.integers(0, 5))):
         size = math.exp(rng.uniform(math.log(2.0), math.log(38)))
         still.append((sprite(rng, size, other), np.array([rng.uniform(-60, W + 60), rng.uniform(-60, H + 60)])))
+    movers = movers if moving else []
     # Air and light.
     A = np.exp(rng.uniform(math.log(0.3), 0)) * np.exp(rng.normal(0, 0.08, 3))
     tau = np.zeros((H, W, 1), np.float32)
@@ -208,6 +212,8 @@ def one(job):
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-threads', '1', '-f', 'h264', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'],
                          input=out, capture_output=True, check=True).stdout
     yuv = np.frombuffer(raw, np.uint8).reshape(T, H * 3 // 2, W)
+    if scoring:
+        return yuv, truth, speed
     true = np.stack([cv2.cvtColor(np.clip(clean[m] + 0.5, 0, 255).astype(np.uint8), cv2.COLOR_BGR2YUV_I420) for m in MOMENTS])
     return yuv[KEEP], true, truth[KEEP], np.stack([mats[k] for k in KEEP]).astype(np.float64), speed
 

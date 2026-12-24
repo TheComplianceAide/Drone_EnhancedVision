@@ -1,0 +1,330 @@
+"""One Vision against the scripts it is meant to replace, on the same decoded frames.
+
+Lanes: ``movement`` (known spots in public clips, and movers and still scenes made
+from pictures kept out of the training), ``dark`` and ``zoom``.  The haze lane is
+``clear_air_validation.py --methods one_vision,...``.  The marks are in
+``analysis/one_vision_20261224/MARKS.md``.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import multiprocessing as mp
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent
+sys.path[:0] = [str(ROOT / 'tools' / 'one_vision')]
+CODE = ['one_vision_air.py', 'one_vision_watch.py', 'one_vision_zoom.py', 'one_vision_align.py', 'one_vision_tracks.py',
+        'one_vision_run.py', 'one_vision_engine.py', 'one_vision_validation.py', 'tools/one_vision/make_clips.py',
+        'tools/one_vision/make_zoom.py', 'fable_view_engine.py', 'fable_view_motion.py', 'fable_view_zoom.py',
+        '_09_M5_Fable_MotionISR_Rev3.py', 'motion_sketch_zoom.py', 'clear_air_engine.py']
+SPOTS = [(.30, .35, 3.0, .5, 90.0, 1.6), (.70, .60, -1.2, .8, 50.0, 1.4), (.45, .50, .6, -.4, 25.0, 1.2),
+         (.80, .30, -2.0, -1.0, 15.0, 1.3), (.25, .75, 1.5, 0.0, -45.0, 2.5), (.60, .25, .25, .15, 60.0, 1.5)]
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def read(path, count, size):
+    cap, out = cv2.VideoCapture(str(path)), []
+    while len(out) < count:
+        ok, f = cap.read()
+        if not ok:
+            break
+        out.append(cv2.resize(f, size, interpolation=cv2.INTER_AREA) if f.shape[1::-1] != size else f)
+    cap.release()
+    return out
+
+
+def link(frames, mbit=8.0):
+    """The frames as they come out of the live link (1080p at ``mbit``)."""
+    h, w = frames[0].shape[:2]
+    rate = mbit * 1000 * w * h / (1920 * 1080)
+    raw = ['-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{w}x{h}']
+    out = subprocess.run(['ffmpeg', '-v', 'error', *raw, '-r', '30', '-i', '-', '-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast',
+                          '-tune', 'zerolatency', '-profile:v', 'main', '-g', '30', '-b:v', f'{rate:.0f}k', '-maxrate', f'{1.2 * rate:.0f}k',
+                          '-bufsize', f'{rate:.0f}k', '-pix_fmt', 'yuv420p', '-f', 'h264', '-'],
+                         input=b''.join(f.tobytes() for f in frames), capture_output=True, check=True).stdout
+    back = subprocess.run(['ffmpeg', '-v', 'error', '-threads', '1', '-f', 'h264', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
+                          input=out, capture_output=True, check=True).stdout
+    return list(np.frombuffer(back, np.uint8).reshape(-1, h, w, 3))
+
+
+def psnr(a, b, mask=None):
+    d = (np.asarray(a, np.float64) - np.asarray(b, np.float64)) ** 2
+    return float(-10 * np.log10((d.mean() if mask is None else d[mask].mean()) / 255.0 ** 2 + 1e-12))
+
+
+# -- movement -----------------------------------------------------------------
+def made_sequence(seed, files, frames, moving, size=(960, 540)):
+    """A held-out picture under a drifting camera, with or without movers."""
+    import make_clips as C
+    C.W, C.H, C.T = *size, frames
+    way_rng = np.random.default_rng(10 ** 6 + seed)
+
+    def camera(_):
+        speed = [0.0, 0.3, 1.0, 2.5][seed % 4]
+        way, turn, shake = way_rng.uniform(0, 6.3), way_rng.normal(0, 2e-4), way_rng.uniform(0.05, 0.4)
+        v = speed * np.array([math.cos(way), 0.7 * math.sin(way)])
+        middle, mats, path = np.array([[1, 0, C.W / 2], [0, 1, C.H / 2], [0, 0, 1.0]]), [], []
+        for i in range(frames):
+            k = i - frames / 2
+            p = v * k + way_rng.normal(0, shake, 2)
+            c, s = math.cos(turn * k), math.sin(turn * k)
+            mats.append(middle @ np.array([[c, -s, p[0]], [s, c, p[1]], [0, 0, 1]]) @ np.linalg.inv(middle))
+            path.append(v * k)
+        return mats, np.array(path), speed
+    yuv, truth, speed = C.one((seed, files, moving, camera))
+    return [cv2.cvtColor(f, cv2.COLOR_YUV2BGR_I420) for f in yuv], truth, speed
+
+
+def follow(name, frames, options):
+    """Confirmed tracks per frame: id, x, y."""
+    device, folder = options['device'], options['weights']
+    out, ms = [], []
+    if name == 'one_vision':
+        from one_vision_engine import OneVision
+        e = OneVision(device, folder=folder, look='natural')
+        for i, f in enumerate(frames):
+            r = e.process(f, i / 30.0)
+            out.append([(t.id, t.x, t.y) for t in r.tracks])
+            ms.append(r.ms['total'])
+        return out, ms
+    from fable_view_validation import run_fable_motion, run_rev3_motion
+    stamps = [i / 30.0 for i in range(len(frames))]
+    if name == 'fable_view':
+        return run_fable_motion(frames, stamps, device)
+    return run_rev3_motion(frames, stamps, device, name.replace('rev3_', '').replace('_', '-'))
+
+
+def judge(tracks, truth, sizes):
+    """``truth``: frames x things x 2, NaN when out of sight."""
+    n = truth.shape[1]
+    first, held, seen, false, ids = [None] * n, [0] * n, [0] * n, {}, [set() for _ in range(n)]
+    h, w = sizes['shape']
+    for i, (now, places) in enumerate(zip(tracks, truth)):
+        inside = [np.isfinite(p).all() and 0 <= p[0] < w and 0 <= p[1] < h for p in places]
+        got = set()
+        for tid, x, y in now:
+            d = [math.hypot(x - p[0], y - p[1]) - 0.6 * s if np.isfinite(p).all() else 1e9 for p, s in zip(places, sizes['size'])]
+            if d and min(d) < 14.0:
+                j = int(np.argmin(d))
+                got.add(j)
+                ids[j].add(tid)
+            else:
+                false[tid] = false.get(tid, 0) + 1
+        for j in range(n):
+            seen[j] += inside[j]
+            if j in got:
+                held[j] += 1
+                first[j] = i if first[j] is None else first[j]
+    return {'things': n, 'found': sum(f is not None for f in first), 'frames_to_confirm': first,
+            'share_held': [round(h / max(s, 1), 2) for h, s in zip(held, seen)], 'identities': [len(v) for v in ids],
+            'other_tracks': len(false), 'other_track_frames': sum(false.values())}
+
+
+def movement_case(job):
+    kind, spec, method, options = job
+    import torch
+    torch.set_num_threads(1)
+    cv2.setNumThreads(1)
+    size = (960, 540)
+    if kind == 'spots':
+        frames = read(spec, options['frames'], size)
+        truth = np.full((len(frames), len(SPOTS), 2), np.nan)
+        shown = []
+        for i, f in enumerate(frames):
+            x = f.astype(np.float32)
+            for j, (px, py, vx, vy, c, s) in enumerate(SPOTS):
+                fx, fy = px * size[0] + vx * i, py * size[1] + vy * i
+                truth[i, j] = fx, fy
+                r = int(4 * s + 2)
+                xa, xb, ya, yb = max(0, int(fx) - r), min(size[0], int(fx) + r + 1), max(0, int(fy) - r), min(size[1], int(fy) + r + 1)
+                if xb > xa and yb > ya:
+                    yy, xx = np.mgrid[ya:yb, xa:xb]
+                    x[ya:yb, xa:xb] += (np.exp(-((xx - fx) ** 2 + (yy - fy) ** 2) / (2 * s * s)) * c)[..., None]
+            shown.append(np.clip(x + 0.5, 0, 255).astype(np.uint8))
+        frames, sizes = link(shown), [4 * s[5] for s in SPOTS]
+    else:
+        frames, t, _ = made_sequence(spec, options['files'], options['frames'], kind == 'movers')
+        # Things that hardly creep are not asked for.
+        keep = [j for j in range(t.shape[1]) if np.isfinite(t[:, j, 0]).any() and
+                math.hypot(*np.nanmedian(t[:, j, 2:4], 0)) >= 0.18]
+        truth, sizes = t[:, keep, :2].astype(np.float64), [float(t[0, j, 4]) for j in keep]
+    t0 = time.time()
+    tracks, ms = follow(method, frames, options)
+    row = judge(tracks, truth, {'shape': size[::-1], 'size': sizes})
+    row.update(frames=len(frames), seconds=round(time.time() - t0, 1), sizes=[round(s, 1) for s in sizes])
+    return kind, spec, method, row
+
+
+# -- darkness -------------------------------------------------------------------
+def dark_case(job):
+    path, options = job
+    import torch
+    torch.set_num_threads(1)
+    cv2.setNumThreads(1)
+    from fable_view_engine import FableConfig, FableEngine
+    from fable_view_selftest import low_light
+    from one_vision_engine import OneVision
+    rng = np.random.default_rng(7)
+    pairs = [low_light(f, rng, scale=options['light']) for f in read(path, options['dark_frames'], (960, 540))]
+    seen = link([p[0] for p in pairs])
+    ours = OneVision(options['device'], folder=options['weights'], look='night', detect=False)
+    fable = FableEngine(FableConfig(device=options['device'], night='auto', detect=False))
+    rows = {'unprocessed': [], 'fable_view': [], 'one_vision': []}
+    for i, (f, (_, clean)) in enumerate(zip(seen, pairs)):
+        r = ours.process(f, i / 30.0)
+        fable.process(f, i / 30.0)
+        if i < len(pairs) - 12:
+            continue
+        truth = clean * 255.0
+        y, c = ours.calmed
+        mine = ours.ops.bgr(torch.cat([y, torch.nn.functional.interpolate(c, scale_factor=2, mode='bilinear', align_corners=False)], 1))
+        mine = mine[0].permute(1, 2, 0).cpu().numpy()[:540, :960] * 255.0
+        rows['unprocessed'].append(psnr(f, truth))
+        rows['fable_view'].append(psnr(fable.last_estimate[0].permute(1, 2, 0).cpu().numpy() * 255.0, truth))
+        rows['one_vision'].append(psnr(mine, truth))
+    name = Path(path).stem
+    if options['pictures']:
+        cv2.imwrite(f"{options['out']}/dark_{name}.jpg", np.vstack([np.hstack([f, r.image])]))
+    return name, {k: round(float(np.mean(v)), 3) for k, v in rows.items()}
+
+
+# -- zoom -----------------------------------------------------------------------
+def zoom_case(job):
+    seed, options = job
+    import torch
+    torch.set_num_threads(1)
+    cv2.setNumThreads(1)
+    import make_clips as C
+    import make_zoom as Z
+    from fable_view_engine import FableConfig, FableEngine
+    from motion_sketch_zoom import enlarge
+    from one_vision_engine import OneVision
+    T, live = 30, (640, 480)
+    Z.W, Z.H, Z.T, C.W, C.H, C.T = 1280, 960, T, 1280, 960, T
+    Z.KEEP, Z.MOMENTS = list(range(T)), (T - 1,)
+    # The clip maker returns brightness; colour is not scored.
+    grey, true, _ = Z.one((seed, options['files']))
+    frames = [cv2.cvtColor(np.clip((g.astype(np.float32) - 16) * 255 / 219 + 0.5, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR) for g in grey]
+    truth = np.clip((true[0].astype(np.float32) - 16) * 255 / 219, 0, 255)
+    ours = OneVision(options['device'], folder=options['weights'], look='natural', detect=False)
+    fable = FableEngine(FableConfig(device=options['device'], night='off', detect=False))
+    for i, f in enumerate(frames):
+        if i == 4:
+            ours.look_at(live[0] / 2, live[1] / 2)
+            fable.zoom.set_point(live[0] / 2, live[1] / 2, fable.stab.to_canvas)
+        r, q = ours.process(f, i / 30.0), fable.process(f, i / 30.0)
+    z = r.zoom
+    x0, y0 = int(round((z.x + 0.5) * 2 - 320)), int(round((z.y + 0.5) * 2 - 320))
+    cut = lambda v: v[24:-24, 24:-24]
+    want = cut(truth[y0:y0 + 640, x0:x0 + 640])
+    grey_of = lambda v: v[..., 1].astype(np.float32)
+    rows = {'one frame, bicubic': psnr(cut(grey_of(z.raw)), want), 'one_vision': psnr(cut(grey_of(z.image)), want)}
+    m = np.array([[0.5, 0, x0 / 2 - 0.25], [0, 0.5, y0 / 2 - 0.25]])
+    # Motion Sketch: its own enlargement of the present frame.
+    lx, ly = x0 // 2, y0 // 2
+    sketch = cv2.resize(enlarge(frames[-1][ly:ly + 320, lx:lx + 320]), (640, 640), interpolation=cv2.INTER_CUBIC)
+    rows['motion_sketch'] = psnr(cut(grey_of(sketch)), want)
+    # Fable View: its window laid onto the same grid, and scored where it reaches.
+    v = q.zoom
+    k = v.image.shape[1] / v.roi
+    M = np.array([[k * m[0, 0], 0, (m[0, 2] - v.centre[0]) * k + v.image.shape[1] / 2 - 0.5 + 0.0],
+                  [0, k * m[1, 1], (m[1, 2] - v.centre[1]) * k + v.image.shape[0] / 2 - 0.5 + 0.0]])
+    best = None
+    for name, picture in (('fable_view', v.image), ('fable_view_raw', v.raw)):
+        soft = cv2.GaussianBlur(picture, (0, 0), 0.45) if k > 2.5 else picture
+        # Its half-pixel convention is found from its own untouched window.
+        if best is None:
+            tries = {}
+            for dx in np.arange(-1.0, 1.01, 0.25):
+                for dy in np.arange(-1.0, 1.01, 0.25):
+                    A = M + np.array([[0, 0, dx * k], [0, 0, dy * k]])
+                    w = cv2.warpAffine(v.raw, A, (640, 640), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderValue=(0, 0, 0))
+                    inside = np.s_[120:-120, 120:-120]
+                    tries[dx, dy] = psnr(grey_of(w)[inside], grey_of(z.raw)[inside])
+            best = max(tries, key=tries.get)
+        A = M + np.array([[0, 0, best[0] * k], [0, 0, best[1] * k]])
+        w = cv2.warpAffine(soft, A, (640, 640), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        reach = int(320 - v.roi) + 20
+        part = np.s_[reach:-reach, reach:-reach]
+        rows[name + ', its window'] = psnr(grey_of(w)[part], truth[y0:y0 + 640, x0:x0 + 640][part])
+        rows['one_vision, same window'] = psnr(grey_of(z.image)[part], truth[y0:y0 + 640, x0:x0 + 640][part])
+    if options['pictures']:
+        cv2.imwrite(f"{options['out']}/zoom_{seed}.png", np.hstack([z.raw, z.image, cv2.cvtColor(truth[y0:y0 + 640, x0:x0 + 640].astype(np.uint8), cv2.COLOR_GRAY2BGR)]))
+    return seed, {k: round(v, 3) for k, v in rows.items()} | {'frames_used': round(z.looks, 2)}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--clips', nargs='*', default=[], help='clear public clips kept out of the training')
+    p.add_argument('--pictures', help='text file with pictures kept out of the training')
+    p.add_argument('--weights', default=str(ROOT / 'one_vision_weights'))
+    p.add_argument('--output-dir', required=True)
+    p.add_argument('--lanes', default='movement,dark,zoom')
+    p.add_argument('--methods', default='one_vision,fable_view,rev3_search,rev3_small_game')
+    p.add_argument('--device', default='cpu')
+    p.add_argument('--frames', type=int, default=90)
+    p.add_argument('--sequences', type=int, default=12)
+    p.add_argument('--still', type=int, default=12)
+    p.add_argument('--zooms', type=int, default=24)
+    p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--keep-pictures', action='store_true', help='write comparison pictures; keep them out of version control')
+    a = p.parse_args(argv)
+    out = Path(a.output_dir)
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit('%s already holds results; evidence is never overwritten' % out)
+    out.mkdir(parents=True, exist_ok=True)
+    files = Path(a.pictures).read_text().split() if a.pictures else []
+    options = dict(device=a.device, weights=a.weights, files=files, frames=a.frames, dark_frames=30, light=0.05, out=str(out), pictures=a.keep_pictures)
+    import torch
+    receipt = {'command': ' '.join(['one_vision_validation.py'] + (argv or sys.argv[1:])), 'machine': platform.platform(), 'torch': torch.__version__,
+               'opencv': cv2.__version__, 'ffmpeg': subprocess.run(['ffmpeg', '-version'], capture_output=True, text=True).stdout.splitlines()[0],
+               'code_sha256': {n: sha256(ROOT / n) for n in CODE}, 'weights_sha256': {q.name: sha256(q) for q in sorted(Path(a.weights).glob('*.pt'))},
+               'clips_sha256': {Path(c).name: sha256(c) for c in a.clips}, 'pictures': len(files), 'results': {}}
+    lanes = a.lanes.split(',')
+    save = lambda: (out / 'receipt.json').write_text(json.dumps(receipt, indent=1) + '\n')
+    with mp.get_context('spawn').Pool(a.jobs, maxtasksperchild=4) as pool:
+        if 'movement' in lanes:
+            methods = a.methods.split(',')
+            jobs = [('spots', c, m, options) for c in a.clips for m in methods]
+            jobs += [('movers', 910008 + k, m, options) for k in range(a.sequences) for m in methods]
+            jobs += [('still', 930000 + k, m, options) for k in range(a.still) for m in methods]
+            rows = receipt['results']['movement'] = {}
+            for kind, spec, method, row in pool.imap_unordered(movement_case, jobs):
+                rows.setdefault(kind, {}).setdefault(Path(str(spec)).stem, {})[method] = row
+            for kind, cases in rows.items():
+                for m in methods:
+                    r = [c[m] for c in cases.values() if m in c]
+                    minutes = sum(q['frames'] for q in r) / 1800
+                    print(f"{kind:7} {m:16} found {sum(q['found'] for q in r)} of {sum(q['things'] for q in r)}, "
+                          f"other tracks {sum(q['other_tracks'] for q in r)} in {minutes:.1f} min, held "
+                          f"{np.mean([h for q in r for h in q['share_held']] or [0]):.2f}", flush=True)
+            save()
+        if 'dark' in lanes:
+            rows = receipt['results']['dark'] = dict(pool.imap_unordered(dark_case, [(c, options) for c in a.clips]))
+            print('dark', {k: round(float(np.mean([r[k] for r in rows.values()])), 2) for k in next(iter(rows.values()))}, flush=True)
+            save()
+        if 'zoom' in lanes:
+            rows = receipt['results']['zoom'] = dict(pool.imap_unordered(zoom_case, [(920000 + k, options) for k in range(a.zooms)]))
+            print('zoom', {k: round(float(np.mean([r[k] for r in rows.values()])), 2) for k in next(iter(rows.values()))}, flush=True)
+            save()
+    print('receipt:', out / 'receipt.json')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
