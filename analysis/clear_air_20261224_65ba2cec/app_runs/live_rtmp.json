@@ -1,0 +1,57 @@
+{
+  "app": "Clear Air",
+  "source": "rtmp://127.0.0.1:1935/live/mavic3",
+  "live": true,
+  "clock": "local receive time",
+  "device": "cpu",
+  "frames_processed": 174,
+  "wall_seconds": 47.13,
+  "source_seconds": 45.151,
+  "frame_ms": {
+    "p50": 213.6,
+    "p95": 246.8,
+    "max": 269.3
+  },
+  "replay_frames_skipped": 0,
+  "capture_stats": {
+    "open_attempts": 5,
+    "decoded": 1159,
+    "delivered": 174,
+    "failed_reads": 3,
+    "reconnects": 1,
+    "open_failures": 3
+  },
+  "processed_size": [
+    640,
+    277
+  ],
+  "pictures_not_cleared": 0,
+  "last_failure": "",
+  "gpu_path": "reference",
+  "gpu_warning": "",
+  "saved": [],
+  "save_error": null,
+  "air_last": {
+    "airlight_bgr_linear": [
+      1.086400032043457,
+      1.0027999877929688,
+      0.9377999901771545
+    ],
+    "exponent": 1.456,
+    "ground_ramp": [
+      2.596,
+      -0.119,
+      1.071
+    ],
+    "optical_depth_near_far": [
+      0.362,
+      0.545
+    ],
+    "sky_fraction": 0.0,
+    "notes": []
+  },
+  "source_closed": true,
+  "actions": 0,
+  "recorded_frames": 450,
+  "recording": "WORK/rtmp/live.mp4"
+}

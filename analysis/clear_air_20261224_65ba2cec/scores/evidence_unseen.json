@@ -1,0 +1,114 @@
+{
+ "machine": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+ "opencv": "5.1.0",
+ "clips": [
+  {
+   "clip": "lane.mkv",
+   "sha256": "09fb7ec60ec7ac66e041a6c55e92ca6fbe8f464de6eb550e45c1d7a4e94b70d6",
+   "start_seconds": 0.0
+  },
+  {
+   "clip": "shore.mkv",
+   "sha256": "105df5c9b5a081f312210245486e9d393e1efe661ae6fe095b4b7c114a1a102c",
+   "start_seconds": 0.0
+  }
+ ],
+ "bands": {
+  "luma_0": {
+   "fitted_floor": 1.3352,
+   "floor_in_use": 1.02,
+   "law_rms_error": 0.0457,
+   "per_clip": {
+    "lane_none": 2.0192,
+    "lane_light": 1.4504,
+    "lane_heavy": 1.0418,
+    "shore_none": 1.4109,
+    "shore_light": 1.0418,
+    "shore_heavy": 0.9076
+   }
+  },
+  "luma_1": {
+   "fitted_floor": 0.1213,
+   "floor_in_use": 0.11,
+   "law_rms_error": 0.053,
+   "per_clip": {
+    "lane_none": 0.235,
+    "lane_light": 0.1642,
+    "lane_heavy": 0.1086,
+    "shore_none": 0.0449,
+    "shore_light": 0.1056,
+    "shore_heavy": 0.1
+   }
+  },
+  "luma_2": {
+   "fitted_floor": 0.0545,
+   "floor_in_use": 0.061,
+   "law_rms_error": 0.0452,
+   "per_clip": {
+    "lane_none": 0.1642,
+    "lane_light": 0.1354,
+    "lane_heavy": 0.0759,
+    "shore_none": 0.0213,
+    "shore_light": 0.036,
+    "shore_heavy": 0.0297
+   }
+  },
+  "luma_3": {
+   "fitted_floor": 0.0245,
+   "floor_in_use": 0.045,
+   "law_rms_error": 0.055,
+   "per_clip": {
+    "lane_none": 0.1086,
+    "lane_light": 0.1213,
+    "lane_heavy": 0.0488,
+    "shore_none": 0.001,
+    "shore_light": 0.0093,
+    "shore_heavy": 0.0153
+   }
+  },
+  "chroma_1": {
+   "fitted_floor": 0.7483,
+   "floor_in_use": 0.52,
+   "law_rms_error": 0.3542,
+   "per_clip": {
+    "lane_none": 1.1316,
+    "lane_light": 0.6002,
+    "lane_heavy": 0.4683,
+    "shore_none": 0.5229,
+    "shore_light": 0.8829,
+    "shore_heavy": 1.1316
+   }
+  },
+  "chroma_2": {
+   "fitted_floor": 0.2105,
+   "floor_in_use": 0.13,
+   "law_rms_error": 0.1325,
+   "per_clip": {
+    "lane_none": 0.5375,
+    "lane_light": 0.2048,
+    "lane_heavy": 0.1148,
+    "shore_none": 0.1834,
+    "shore_light": 0.1392,
+    "shore_heavy": 0.118
+   }
+  },
+  "chroma_3": {
+   "fitted_floor": 0.0759,
+   "floor_in_use": 0.045,
+   "law_rms_error": 0.1156,
+   "per_clip": {
+    "lane_none": 0.3012,
+    "lane_light": 0.0973,
+    "lane_heavy": 0.0449,
+    "shore_none": 0.1148,
+    "shore_light": 0.0545,
+    "shore_heavy": 0.0402
+   }
+  }
+ },
+ "code_sha256": {
+  "clear_air_evidence.py": "c63a1b26950815ce61ffbd44bd5bcf8abcaf13840caa87e4301876a54359602e",
+  "clear_air_engine.py": "f207dbb163eec16208d65b8979ef14e4e549fe4302e0e1d9da66340b12e7af60",
+  "clear_air_ops.py": "44a2aebcb3f69ee6c6ab3994f82517317fcd98cdb96feb27d633bf5d9520a02c"
+ }
+}

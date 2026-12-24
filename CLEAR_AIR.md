@@ -62,3 +62,15 @@ Haze does two things to a picture: it adds its own light in front of the ground,
 - A dark boat on open grey water can leave a soft false gradient around it.
 - Colours in the hazy distance are an estimate. Do not identify a vehicle or clothing by colour through haze.
 - It is a display. Nothing it draws feeds detection.
+
+## How good is it?
+
+On clear footage with computed haze, where the true scene is known, it is on average closer to the truth than the untouched picture and than the other methods tried at near and middle distance. It does not win every case: on two clips it had never seen, the textbook dark-channel method did as well or better in about half of the wide views and was ahead at far distance. Lightly hazed zoomed views with deep shade can come out darker than the truth. All numbers, including the losses: [receipt of 24 December 2026](analysis/clear_air_20261224_65ba2cec/README.md).
+
+It has not run on the MacBook's GPU yet. The first thing to do there:
+
+```sh
+.venv/bin/python _ClearAir.py --selftest --device mps --require-mps
+```
+
+It compares the GPU's picture with the reference and prints the time a frame takes.

@@ -585,10 +585,10 @@ def run(args):
             if fresh or controls.dirty or size != drawn_size or now - drawn_at > 0.25:
                 canvas = view.render(session, size, source)
                 controls.canvas, controls.dirty, drawn_size, drawn_at = canvas, False, size, now
-                if args.record and fresh:
-                    if recorder is None:
-                        recorder = Recorder(args.record, (BASE_W, BASE_H), args.record_fps)
-                    recorder.write(canvas)
+                if args.record and recorder is None and fresh:
+                    recorder = Recorder(args.record, (BASE_W, BASE_H), args.record_fps)
+                if recorder is not None:
+                    recorder.write_at(canvas, now)
                 cv2.imshow(WINDOW, canvas)
             if fitted is None:
                 controls.key(cv2.waitKeyEx(1))

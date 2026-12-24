@@ -1,0 +1,50 @@
+{
+  "app": "Clear Air",
+  "source": "real/skyline_clean.mkv",
+  "live": false,
+  "clock": "decoded source PTS",
+  "device": "cpu",
+  "frames_processed": 120,
+  "wall_seconds": 86.72,
+  "source_seconds": 7.933,
+  "frame_ms": {
+    "p50": 656.7,
+    "p95": 831.5,
+    "max": 1118.5
+  },
+  "replay_frames_skipped": 0,
+  "capture_stats": {},
+  "processed_size": [
+    1440,
+    624
+  ],
+  "pictures_not_cleared": 0,
+  "last_failure": "",
+  "gpu_path": "metal",
+  "gpu_warning": null,
+  "saved": [],
+  "save_error": null,
+  "air_last": {
+    "airlight_bgr_linear": [
+      0.7781999707221985,
+      0.7512999773025513,
+      0.7064999938011169
+    ],
+    "exponent": 1.304,
+    "ground_ramp": [
+      1.592,
+      0.012,
+      0.563
+    ],
+    "optical_depth_near_far": [
+      0.564,
+      0.699
+    ],
+    "sky_fraction": 0.0,
+    "notes": []
+  },
+  "source_closed": true,
+  "actions": 4,
+  "recorded_frames": 120,
+  "recording": "demo2/c_barn.mp4"
+}

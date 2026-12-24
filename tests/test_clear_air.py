@@ -622,6 +622,26 @@ class OperatorApp(unittest.TestCase):
         self.assertEqual(self.session.shown.failed, '')
         self.assertFalse(np.array_equal(self.session.result.image, other))
 
+    def test_a_recording_shows_a_stall_as_long_as_it_was(self):
+        """The window can stand still or be drawn often; the recording keeps the clock's pace."""
+        path = Path(self.folder.name) / 'window.mp4'
+        recorder = app.Recorder(path, (64, 48), 10.0)
+        grey = lambda v: np.full((48, 64, 3), v, np.uint8)
+        for k in range(50):
+            recorder.write_at(grey(50), 100.0 + k * 0.02)       # one second, drawn 50 times
+        recorder.write_at(grey(200), 104.0)                     # three seconds of nothing, then a new picture
+        self.assertEqual(recorder.close(), 41)
+        video, seen = cv2.VideoCapture(str(path)), []
+        while True:
+            ok, frame = video.read()
+            if not ok:
+                break
+            seen.append(float(frame.mean()))
+        video.release()
+        self.assertEqual(len(seen), 41)
+        self.assertLess(max(seen[:40]), 60)
+        self.assertGreater(seen[40], 190)
+
     def test_an_engine_that_never_worked_stops_visibly(self):
         with patch.object(self.session.engine, 'process', side_effect=RuntimeError('no')):
             with self.assertRaises(RuntimeError):

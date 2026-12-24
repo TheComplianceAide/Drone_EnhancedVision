@@ -1,0 +1,140 @@
+{
+ "machine": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+ "opencv": "5.1.0",
+ "clips": [
+  {
+   "clip": "forest.mkv",
+   "sha256": "177abf1f9f04935baaf84273b36ff6dff00d522008e4ef0c17af41947822887b",
+   "start_seconds": 0.0
+  },
+  {
+   "clip": "houses.mkv",
+   "sha256": "bf72ea16e28672872f7730b6872d883fb948dc61caf62c769306f40973337cae",
+   "start_seconds": 0.0
+  },
+  {
+   "clip": "ranch.mkv",
+   "sha256": "b114c80c539b504c62a8749e74bd4dfa89d107c30d03100aef2036336c5d3608",
+   "start_seconds": 0.0
+  }
+ ],
+ "bands": {
+  "luma_0": {
+   "fitted_floor": 1.1316,
+   "floor_in_use": 1.02,
+   "law_rms_error": 0.0273,
+   "per_clip": {
+    "forest_none": 1.4109,
+    "forest_light": 1.2989,
+    "forest_heavy": 1.1316,
+    "houses_none": 2.1934,
+    "houses_light": 1.4909,
+    "houses_heavy": 0.933,
+    "ranch_none": 1.1316,
+    "ranch_light": 0.7483,
+    "ranch_heavy": 0.8829
+   }
+  },
+  "luma_1": {
+   "fitted_floor": 0.1086,
+   "floor_in_use": 0.11,
+   "law_rms_error": 0.0188,
+   "per_clip": {
+    "forest_none": 0.1116,
+    "forest_light": 0.0871,
+    "forest_heavy": 0.1056,
+    "houses_none": 0.2553,
+    "houses_light": 0.1598,
+    "houses_heavy": 0.1086,
+    "ranch_none": 0.1784,
+    "ranch_light": 0.0824,
+    "ranch_heavy": 0.0643
+   }
+  },
+  "luma_2": {
+   "fitted_floor": 0.053,
+   "floor_in_use": 0.061,
+   "law_rms_error": 0.0229,
+   "per_clip": {
+    "forest_none": 0.0592,
+    "forest_light": 0.0341,
+    "forest_heavy": 0.0323,
+    "houses_none": 0.1834,
+    "houses_light": 0.1213,
+    "houses_heavy": 0.0699,
+    "ranch_none": 0.1086,
+    "ranch_light": 0.0847,
+    "ranch_heavy": 0.0425
+   }
+  },
+  "luma_3": {
+   "fitted_floor": 0.0323,
+   "floor_in_use": 0.045,
+   "law_rms_error": 0.0414,
+   "per_clip": {
+    "forest_none": 0.0332,
+    "forest_light": 0.0176,
+    "forest_heavy": 0.0167,
+    "houses_none": 0.0699,
+    "houses_light": 0.1213,
+    "houses_heavy": 0.056,
+    "ranch_none": 0.0643,
+    "ranch_light": 0.068,
+    "ranch_heavy": 0.0341
+   }
+  },
+  "chroma_1": {
+   "fitted_floor": 0.6342,
+   "floor_in_use": 0.52,
+   "law_rms_error": 0.1539,
+   "per_clip": {
+    "forest_none": 0.7082,
+    "forest_light": 0.7483,
+    "forest_heavy": 0.933,
+    "houses_none": 0.7907,
+    "houses_light": 0.7907,
+    "houses_heavy": 0.8589,
+    "ranch_none": 0.4431,
+    "ranch_light": 0.4683,
+    "ranch_heavy": 0.5087
+   }
+  },
+  "chroma_2": {
+   "fitted_floor": 0.1431,
+   "floor_in_use": 0.13,
+   "law_rms_error": 0.0977,
+   "per_clip": {
+    "forest_none": 0.1246,
+    "forest_light": 0.1148,
+    "forest_heavy": 0.1,
+    "houses_none": 0.3096,
+    "houses_light": 0.2286,
+    "houses_heavy": 0.1598,
+    "ranch_none": 0.1471,
+    "ranch_light": 0.1,
+    "ranch_heavy": 0.0802
+   }
+  },
+  "chroma_3": {
+   "fitted_floor": 0.0516,
+   "floor_in_use": 0.045,
+   "law_rms_error": 0.0683,
+   "per_clip": {
+    "forest_none": 0.037,
+    "forest_light": 0.0502,
+    "forest_heavy": 0.0289,
+    "houses_none": 0.1471,
+    "houses_light": 0.0802,
+    "houses_heavy": 0.0014,
+    "ranch_none": 0.0718,
+    "ranch_light": 0.0626,
+    "ranch_heavy": 0.0341
+   }
+  }
+ },
+ "code_sha256": {
+  "clear_air_evidence.py": "c63a1b26950815ce61ffbd44bd5bcf8abcaf13840caa87e4301876a54359602e",
+  "clear_air_engine.py": "f207dbb163eec16208d65b8979ef14e4e549fe4302e0e1d9da66340b12e7af60",
+  "clear_air_ops.py": "44a2aebcb3f69ee6c6ab3994f82517317fcd98cdb96feb27d633bf5d9520a02c"
+ }
+}
