@@ -87,7 +87,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
     now = torch.from_numpy(see(100, 80)[..., 1].copy()).to(dev)[None, None]
     old = G.sample(now, G.GridCache(dev).grid(np.linalg.inv(E), (h, w), (h, w))[0], 'bicubic')
     pool = torch.nn.functional.avg_pool2d
-    (back,), _ = Fitter(dev).fit(pool(now, 4), [pool(old, 4)], [np.eye(3)])
+    (back,), _ = Fitter(engine.fast).fit(pool(now, 4), [pool(old, 4)], [np.eye(3)])
     p = np.array([[40, 40, 1], [w - 40, 40, 1], [40, h - 40, 1], [w - 40, h - 40, 1.0]]).T
     a, b = scaled(back, 0.25) @ p, E @ p
     check('alignment error of a known move', float(np.hypot(*(a[:2] / a[2] - b[:2] / b[2])).max()), high=0.15, unit=' px')

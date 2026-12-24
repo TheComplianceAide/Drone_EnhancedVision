@@ -28,6 +28,8 @@ import one_vision_run as run                                    # noqa: E402
 import one_vision_watch as watch                                # noqa: E402
 import one_vision_zoom as zoom                                  # noqa: E402
 from one_vision_align import Fitter, History, scaled            # noqa: E402
+from one_vision_ops import Plain                                # noqa: E402
+import one_vision_ops as kernels                                # noqa: E402
 from one_vision_engine import OneVision                         # noqa: E402
 from one_vision_run import Net                                  # noqa: E402
 from one_vision_tracks import Seen, Tracker, peaks              # noqa: E402
@@ -142,7 +144,7 @@ class Alignment(unittest.TestCase):
         for E in (np.array([[1, 0, 1.3], [0, 1, -0.8], [0, 0, 1.0]]), np.array([[1.002, .001, .6], [-.001, .999, -.5], [2e-6, -1e-6, 1]])):
             now, old = self.shifted(E)
             pool = torch.nn.functional.avg_pool2d
-            (back,), _ = Fitter(CPU).fit(pool(now, 4), [pool(old, 4)], [np.eye(3)])
+            (back,), _ = Fitter(Plain(CPU)).fit(pool(now, 4), [pool(old, 4)], [np.eye(3)])
             self.assertGreater(self.error(np.eye(3), E), 0.4)
             self.assertLess(self.error(scaled(back, 0.25), E), 0.12)
 
@@ -154,7 +156,7 @@ class Alignment(unittest.TestCase):
     def exposure(self, E):
         now, old = self.shifted(E)
         pool = torch.nn.functional.avg_pool2d
-        (back,), ((gain, more),) = Fitter(CPU).fit(pool(now, 4), [pool(old * 0.9 + 6.0, 4)], [np.eye(3)])
+        (back,), ((gain, more),) = Fitter(Plain(CPU)).fit(pool(now, 4), [pool(old * 0.9 + 6.0, 4)], [np.eye(3)])
         self.assertLess(self.error(scaled(back, 0.25), E), 0.12)
         self.assertAlmostEqual(gain, 0.9, delta=0.01)
         self.assertAlmostEqual(more, 6.0, delta=1.5)
@@ -163,11 +165,11 @@ class Alignment(unittest.TestCase):
         now, _ = self.shifted(np.eye(3))
         other = torch.from_numpy(texture(360, 640, seed=9)).float()[None, None]
         pool = torch.nn.functional.avg_pool2d
-        (back,), _ = Fitter(CPU).fit(pool(now, 4), [pool(other, 4)], [np.eye(3)])
+        (back,), _ = Fitter(Plain(CPU)).fit(pool(now, 4), [pool(other, 4)], [np.eye(3)])
         self.assertLess(self.error(scaled(back, 0.25), np.eye(3)), 6.0)
 
     def test_the_past_is_dropped_when_the_camera_is_lost(self):
-        h = History(CPU)
+        h = History(Plain(CPU))
         y, c = torch.zeros(1, 1, 64, 96), torch.zeros(1, 2, 32, 48)
         for i in range(30):
             h.add(None, y, c, i / 30.0, np.eye(3) if i else None)
@@ -177,7 +179,7 @@ class Alignment(unittest.TestCase):
         self.assertEqual(len(h.past), 1)
 
     def test_moves_add_up(self):
-        h = History(CPU)
+        h = History(Plain(CPU))
         y, c = torch.zeros(1, 1, 64, 96), torch.zeros(1, 2, 32, 48)
         step = np.array([[1, 0, 2.0], [0, 1, 1.0], [0, 0, 1]])
         for i in range(5):
@@ -336,6 +338,16 @@ class Engine(SmallExamples):
         self.assertLess(float(np.abs(want.astype(int) - z.raw.astype(int))[20:-20, 20:-20].mean()), 1.0)
         self.assertAlmostEqual(z.x, 400, delta=1.0)
 
+    def test_no_dark_line_at_the_border(self):
+        e, f = self.engine(look='natural'), np.full((384, 640, 3), 120, np.uint8)
+        for corner in ((0, 0), (639, 383)):
+            e.reset()
+            e.look_at(*corner)
+            for i in range(3):
+                z = e.process(f, i / 30.0).zoom
+            for picture in (z.image, z.raw):
+                self.assertGreaterEqual(int(picture.min()), 118)
+
     def test_a_lost_target_is_said(self):
         e = self.engine(look='natural')
         seen = [Seen(4, 300.0, 200.0, 12.0, 30.0, 0.0, 9.0, False, 1.0)]
@@ -384,6 +396,36 @@ class Running(SmallExamples):
         self.assertEqual(net.report['neural engine']['not used'], 'its answer differs')
         self.assertNotEqual(net.kind, 'neural engine')
         self.assertNotIn('not used', net.report['gpu (Core ML)'])
+
+
+class GpuSteps(unittest.TestCase):
+    """The Metal kernels, compiled for this machine's processor."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / 'tests'))
+        from metal_on_host import HostLibrary
+        try:
+            cls.library = HostLibrary(kernels.METAL)
+        except RuntimeError as exc:
+            if 'no C++ compiler' in str(exc):
+                raise unittest.SkipTest(str(exc))
+            raise
+
+    def test_every_step_agrees_with_the_reference(self):
+        self.assertGreaterEqual(len(kernels.verify(kernels.Fused(CPU, self.library))), 14)
+
+    def test_the_reference_agrees_with_itself(self):
+        self.assertEqual(max(kernels.verify(Plain(CPU)).values()), 0.0)
+
+    def test_a_wrong_kernel_is_caught(self):
+        for name in ('fit_sums', 'lay_luma', 'blend_luma', 'window_filter'):
+            class Broken:
+                def __getattr__(self, k, real=self.library):
+                    run = getattr(real, k)
+                    return lambda *a, threads: run(*a, threads=threads * 3 // 4 if k == name else threads)
+            with self.assertRaises(RuntimeError, msg=name):
+                kernels.verify(kernels.Fused(CPU, Broken()))
 
 
 class Air(unittest.TestCase):

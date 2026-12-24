@@ -28,6 +28,7 @@ import torch.nn.functional as F
 
 import clear_air_atmosphere as sky_and_air
 import fable_view_gpu as G
+import one_vision_ops as kernels
 import one_vision_watch as watch
 import one_vision_zoom as zoom
 from clear_air_atmosphere import AirEstimate, Atmosphere, WAVELENGTH_BGR, _dilate, _erode
@@ -165,7 +166,10 @@ class OneVision:
         self.clear = SeeingAir(self.nets['air'], self.device, steady=False)
         self.ops = self.clear.ops
         self.warning = self.clear.warning
-        self.motion, self.history, self.tracker = EgoMotion(), History(self.device), Tracker()
+        self.fast, note = kernels.best(self.device)
+        if note and not self.warning:
+            self.warning = note
+        self.motion, self.history, self.tracker = EgoMotion(), History(self.fast), Tracker()
         self.grids = G.GridCache(self.device)
         self.helper = ThreadPoolExecutor(max_workers=2, thread_name_prefix='one-vision')
         self.look, self.detect, self.calm = look, detect, True
@@ -300,14 +304,10 @@ class OneVision:
             ask = self.smaller
         cue, share = ask(luma, chroma)
         self.watched_on = ask.used
-        s = torch.softmax(share.float().view(n, 4, *share.shape[-2:]), 0)
-        s = F.pixel_shuffle(s, 2)                       # one share per frame and colour pixel
-        looks = 1.0 / (s * s).sum(0, keepdim=True)
         if self.calm:
-            full = F.interpolate(s, scale_factor=2, mode='bilinear', align_corners=False)
-            y, c = (ys * full).sum(0, keepdim=True), (cs * s).sum(0, keepdim=True)
+            y, c, looks = self.fast.blend(ys, cs, share.float())
         else:
-            looks = torch.ones_like(looks)
+            looks = torch.ones_like(c[:, :1])
         self.calmed = y, c
         return y, c, looks, cue[0].float().cpu().numpy()
 
@@ -385,7 +385,7 @@ class OneVision:
         stamp = chosen[0].stamp
         with torch.no_grad():
             pieces, maps = [], []
-            margin = 12
+            margin, sizes = 12, 2 * side
             for p in chosen:
                 back = scaled(p.back, 1.0 / k)
                 move = np.eye(3)
@@ -393,40 +393,25 @@ class OneVision:
                 m = back @ move @ dense
                 m /= m[2, 2]
                 maps.append(m)
-            sizes = 2 * side
-            stack, tint, phase = [], [], []
-            for p, m in zip(chosen, maps):
+                if k == 1.0:
+                    pieces.append((p.y, p.c, m, p.light))
+                    continue
+                # A feed larger than the picture: only the part that is needed.
                 corners = m @ np.array([[0, sizes - 1, 0, sizes - 1], [0, 0, sizes - 1, sizes - 1], [1, 1, 1, 1.0]])
                 q = corners[:2] / corners[2]
-                xa, ya = np.maximum(np.floor(q.min(1)).astype(int) - margin, 0)
-                xb, yb = np.minimum(np.ceil(q.max(1)).astype(int) + margin, (ww, hh))
+                xa, ya = np.maximum(np.floor(q.min(1)).astype(int) - margin, 0) // 2 * 2
+                xb, yb = np.minimum(np.ceil(q.max(1)).astype(int) + margin, (ww, hh)) // 2 * 2
                 if xb - xa < 32 or yb - ya < 32:
-                    stack.append(None)
+                    pieces.append(pieces[0])                    # it did not show the place
                     continue
-                y, c = self._planes(p.frame[ya:yb, xa:xb])
-                local = np.array([[1, 0, -xa], [0, 1, -ya], [0, 0, 1.0]]) @ m
-                grid, valid = self.grids.grid(local, (sizes, sizes), y.shape[-2:])
-                a, b = p.light
-                stack.append((torch.where(valid > 0.5, (G.sample(y, grid, 'bicubic') - b) / a, torch.nan),
-                              torch.where(valid > 0.5, G.sample(c, grid, 'bilinear') / a, torch.nan)))
-                pieces.append((p, m))
-            base = stack[0]
-            if base is None or bool(torch.isnan(base[0]).any()):
-                base = tuple(torch.nan_to_num(v, nan=0.0) for v in base) if base is not None else None
-            if base is None:
-                return None
-            ys = torch.cat([base[0] if s is None else torch.where(torch.isnan(s[0]), base[0], s[0]) for s in stack])
-            cs = torch.cat([base[1] if s is None else torch.where(torch.isnan(s[1]), base[1], s[1]) for s in stack])
-            for m in maps:
-                phase.append(self._phase(m, side))
-            luma = ((ys * VIDEO + 16.0) / 255.0).clamp(0.0, 1.0).transpose(0, 1)
-            share, taps = self.nets['zoom'](luma, torch.cat(phase, 1))
-            share, taps = share.float(), taps.float()
-            made = zoom.make(luma, share, taps)
-            s = F.pixel_shuffle(torch.softmax(share.view(1, len(zoom.LAGS), 4, side, side), 1).view(-1, 4, side, side), 2)
-            colour = (cs * s).sum(0, keepdim=True)
+                y, c = self.ops.split(np.ascontiguousarray(p.frame[ya:yb, xa:xb]))
+                pieces.append((y, c, np.array([[1, 0, -xa], [0, 1, -ya], [0, 0, 1.0]]) @ m, p.light))
+            ys, cs = self.fast.window(pieces, side)
+            luma = ((ys * VIDEO + 16.0) / 255.0).clamp(0.0, 1.0).transpose(0, 1).contiguous()
+            share, taps = self.nets['zoom'](luma, self.fast.phase(maps, side))
+            made, colour, looks = self.fast.zoomed(luma, cs, share.float(), taps.float())
+            looks = float(looks)
             grey = (made * 255.0 - 16.0) / VIDEO
-            looks = float((1.0 / (s * s).sum(0)).mean())
             shown, raw = self._coat(grey, colour, dense, k, frame, image), self._coat(ys[:1], cs[:1], dense, k, frame, frame)
         width = min(float(self.width), side)
         inset = int(round((side - width)))              # of the double grid, on each side
@@ -441,22 +426,6 @@ class OneVision:
         self.where = x / z, y / z
         if self.target[0] == 'point':
             self.target = ('point', *self.where)
-
-    def _planes(self, piece):
-        x = torch.from_numpy(np.ascontiguousarray(piece)).to(self.device).permute(2, 0, 1)[None].float() / 255.0
-        ycc = self.ops.ycc(x)
-        return ycc[:, :1], ycc[:, 1:]
-
-    def _phase(self, m, side):
-        ax = torch.arange(side, device=self.device, dtype=torch.float32) * 2.0
-        yy, xx = torch.meshgrid(ax, ax, indexing='ij')
-        m = np.array(m, np.float64)
-        z = m[2, 0] * xx + m[2, 1] * yy + m[2, 2]
-        # Whole pixels say nothing here and would cost precision.
-        ox, oy = math.floor(m[0, 2]), math.floor(m[1, 2])
-        sx = (m[0, 0] * xx + m[0, 1] * yy + (m[0, 2] - ox * m[2, 2]) - ox * (m[2, 0] * xx + m[2, 1] * yy)) / z
-        sy = (m[1, 0] * xx + m[1, 1] * yy + (m[1, 2] - oy * m[2, 2]) - oy * (m[2, 0] * xx + m[2, 1] * yy)) / z
-        return torch.stack([torch.sin(2 * math.pi * sx), torch.sin(2 * math.pi * sy)])[None]
 
     def _coat(self, y, c, dense, k, before, after):
         """The window in the look of the picture: what the picture did to

@@ -20,7 +20,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-import fable_view_gpu as G
 from fable_view_registration import corner_shift
 
 SMALL = 4                       # the fit is made at a quarter of the size
@@ -49,50 +48,19 @@ def scaled(m, k):
 class Fitter:
     """Fits several earlier pictures to one at once."""
 
-    def __init__(self, device):
-        self.device, self.grids, self.basis = device, G.GridCache(device), {}
-
-    def _basis(self, now):
-        h, w = now.shape[-2:]
-        if (h, w) not in self.basis:
-            y = (torch.arange(h, device=self.device, dtype=torch.float32) - (h - 1) / 2) * (2.0 / w)
-            x = (torch.arange(w, device=self.device, dtype=torch.float32) - (w - 1) / 2) * (2.0 / w)
-            yy, xx = torch.meshgrid(y, x, indexing='ij')
-            self.basis[h, w] = xx, yy
-        return self.basis[h, w]
+    def __init__(self, ops):
+        self.ops = ops
 
     @torch.no_grad()
     def fit(self, now, others, backs, rounds=2):
         """``now`` and ``others`` are 1 x 1 x h x w; returns better ``backs``
         and the exposure of each."""
         h, w = now.shape[-2:]
-        xx, yy = self._basis(now)
-        calm = F.avg_pool2d(F.pad(now, (1, 1, 1, 1), mode='replicate'), 3, 1)
-        around = F.pad(calm, (1, 1, 1, 1), mode='replicate')[0, 0]
-        gx = 0.5 * (around[1:-1, 2:] - around[1:-1, :-2])
-        gy = 0.5 * (around[2:, 1:-1] - around[:-2, 1:-1])
-        edge = torch.zeros_like(gx)
-        edge[3:-3, 3:-3] = 1.0
-        radial = gx * xx + gy * yy
-        level = (calm[0, 0] - 128.0) / 128.0
-        J = torch.stack([gx * xx, gx * yy, gx, gy * xx, gy * yy, gy, radial * xx, radial * yy, level * 32.0, torch.full_like(gx, 32.0)])
-        J = J.view(10, -1)
+        start, others = self.ops.fit_start(now), torch.cat(others)
         backs, lights = [np.array(b, np.float64) for b in backs], [(1.0, 0.0)] * len(backs)
         cost = [None] * len(backs)
         for turn in range(rounds + 1):
-            systems = []
-            for other, back, (a, b) in zip(others, backs, lights):
-                grid, valid = self.grids.grid(back, (h, w), (h, w))
-                moved = G.sample(other, grid, 'bilinear')
-                r = ((F.avg_pool2d(F.pad(moved, (1, 1, 1, 1), mode='replicate'), 3, 1) - b) / a - calm)[0, 0]
-                use = valid[0, 0] * edge
-                mean = (r * use).sum() / use.sum().clamp_min(1.0)
-                r = r - mean
-                spread = 1.5 + 2.0 * (r.abs() * use).sum() / use.sum().clamp_min(1.0)
-                q = (use / (1.0 + (r / spread) ** 2) ** 2).view(1, -1)
-                last = (torch.log1p((r / 4.0) ** 2) * use).sum() / use.sum().clamp_min(1.0)
-                systems.append(torch.cat([(J * q) @ J.T, ((J * q) @ r.view(-1, 1)), last.expand(10, 1), mean.expand(10, 1)], 1))
-            systems = torch.stack(systems).cpu().numpy().astype(np.float64)
+            systems = self.ops.fit_round(start, others, backs, lights)
             for k, s in enumerate(systems):
                 if cost[k] is not None and not s[0, 11] < cost[k][0]:
                     backs[k], lights[k] = cost[k][1], cost[k][2]        # no better: back to where it was
@@ -127,9 +95,9 @@ class Fitter:
 class History:
     """The last frames and where the present one lies in each of them."""
 
-    def __init__(self, device, reach=16):
-        self.device, self.reach = device, int(reach)
-        self.fitter, self.grids = Fitter(device), G.GridCache(device)
+    def __init__(self, ops, reach=16):
+        self.ops, self.reach = ops, int(reach)
+        self.fitter = Fitter(ops)
         self.past = deque()
 
     def reset(self):
@@ -176,17 +144,4 @@ class History:
         """Brightness and colour of the chosen frames as the present camera
         would have seen them: K x 1 x H x W and K x 2 x H/2 x W/2."""
         now = self.past[0]
-        h, w = now.y.shape[-2:]
-        ys, cs = [], []
-        for p in chosen:
-            if p is now:
-                ys.append(now.y)
-                cs.append(now.c)
-                continue
-            grid, valid = self.grids.grid(p.back, (h, w), (h, w))
-            a, b = p.light
-            y = (G.sample(p.y, grid, 'bicubic') - b) / a
-            ys.append(torch.where(valid > 0.5, y, now.y))
-            half, near = self.grids.grid(scaled(p.back, 2), (h // 2, w // 2), (h // 2, w // 2))
-            cs.append(torch.where(near > 0.5, G.sample(p.c, half, 'bilinear') / a, now.c))
-        return torch.cat(ys), torch.cat(cs)
+        return self.ops.lay(now.y, now.c, [None if p is now else (p.y, p.c, p.back, p.light) for p in chosen])
