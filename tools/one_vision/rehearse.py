@@ -58,6 +58,9 @@ def clocked(engine):
         setattr(owner, name, outer)
     wrap(engine.history, 'settle', 'fit')
     wrap(engine.history, 'lay', 'lay')
+    for name in ('fit_round', 'blend', 'window', 'phase', 'zoomed'):
+        wrap(engine.fast, name, name)
+    wrap(engine, '_coat', 'look of the zoom')
     wrap(engine.ops, 'split', 'split')
     wrap(engine.clear, 'render', 'render')
     wrap(engine, '_watch', 'watch, all')
@@ -134,9 +137,11 @@ def main():
             for i, f in enumerate(frames(h, w, a.frames)):
                 if i == 3:
                     e.look_at(w // 2, h // 2)
+                if i == 8:
+                    spent.clear()
                 e.process(f, i / 30.0)
-            print(size, 'part by part, GPU waited for: ms per call', json.dumps(
-                {k: [round(float(np.median(v[len(v) // 2:])), 1), 'x%.1f' % (len(v) / a.frames)] for k, v in spent.items()}))
+            print(size, 'part by part, GPU waited for: ms per frame', json.dumps(
+                {k: round(float(np.sum(v)) / (a.frames - 8), 1) for k, v in spent.items()}))
         e.close()
 
 
