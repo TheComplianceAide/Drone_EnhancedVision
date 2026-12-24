@@ -15,6 +15,7 @@ from unittest import mock
 import cv2
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -57,7 +58,10 @@ class Folder:
             cls.keep = tempfile.TemporaryDirectory()
             cls.path = Path(cls.keep.name)
             torch.manual_seed(0)
-            for name, net in (('air', air.AirNet()), ('watch', watch.WatchNet()), ('zoom', zoom.ZoomNet())):
+            eyes = air.AirNet()
+            for layer in (eyes.maps, eyes.globals):                     # they start at nothing
+                torch.nn.init.normal_(layer.weight, 0, 0.02)
+            for name, net in (('air', eyes), ('watch', watch.WatchNet()), ('zoom', zoom.ZoomNet())):
                 torch.save({'net': net.state_dict()}, cls.path / f'{name}.pt')
         return cls.path
 
@@ -366,7 +370,7 @@ class Running(SmallExamples):
 
             def predict(self, feed):
                 with torch.no_grad():
-                    maps, numbers = truth(torch.from_numpy(feed['picture']))
+                    maps, numbers = truth(torch.from_numpy(feed['picture']), torch.from_numpy(feed['guess']))
                 return {'maps': maps.numpy() + 0.5 * self.wrong, 'numbers': numbers.numpy()}
         truth = coreml.parts(Folder.get(), ('air',))['air'][0]
         (Folder.get() / 'one_vision_air.mlpackage').mkdir(exist_ok=True)
@@ -380,6 +384,41 @@ class Running(SmallExamples):
         self.assertEqual(net.report['neural engine']['not used'], 'its answer differs')
         self.assertNotEqual(net.kind, 'neural engine')
         self.assertNotIn('not used', net.report['gpu (Core ML)'])
+
+
+class Air(unittest.TestCase):
+    """The haze net corrects Clear Air, on Clear Air's own terms."""
+
+    def hazy(self):
+        from clear_air_selftest import behind_air, depth, ground
+        return behind_air(ground(270, 480, margin=0), depth(270, 480, 0.3, 1.6))
+
+    def test_training_and_app_use_the_same_curve(self):
+        from clear_air_atmosphere import decode_transfer
+        from clear_air_ops import encode
+        x = torch.linspace(0, 1, 256)
+        self.assertLess(float(np.abs(air.decode(x).numpy() - decode_transfer(x.numpy())).max()), 1e-5)
+        self.assertLess(float((air.encode(x) - encode(x)).abs().max()), 1e-5)
+
+    def test_an_untrained_net_is_clear_air(self):
+        from clear_air_atmosphere import _Cells, solve
+        from one_vision_engine import AirReader
+        frame, _ = self.hazy()
+        veil, sky, value = AirReader(air.AirNet().eval()).read(_Cells(frame))
+        there = solve(frame)
+        self.assertLess(float(np.abs(veil - cv2.resize(there.veil, veil.shape[::-1], interpolation=cv2.INTER_AREA)).max()), 0.011)
+        self.assertAlmostEqual(math.exp(value[0]), float(there.airlight[1]), delta=1e-4)
+        self.assertAlmostEqual(value[3], there.alpha, delta=1e-4)
+
+    def test_the_true_answer_gives_the_clear_picture(self):
+        from clear_air_selftest import AIR, ALPHA, ground
+        frame, t = self.hazy()
+        seen = torch.from_numpy(frame).permute(2, 0, 1)[None].float() / 255
+        veil = torch.from_numpy(1 - t[..., 1])[None, None]
+        value = torch.tensor([math.log(AIR[1]), math.log(AIR[0] / AIR[1]), math.log(AIR[2] / AIR[1]), ALPHA, 0.0]).view(1, 5, 1, 1).float()
+        got = air.cleared(seen, F.adaptive_avg_pool2d(veil, air.GRID), value)
+        want = air.cells(torch.from_numpy(ground(270, 480, margin=0)).permute(2, 0, 1)[None])
+        self.assertLess(float((air.encode(got) - air.encode(want)).abs().mean()), 0.012)
 
 
 class Launching(unittest.TestCase):

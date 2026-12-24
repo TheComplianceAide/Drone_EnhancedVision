@@ -34,7 +34,7 @@ from clear_air_atmosphere import AirEstimate, Atmosphere, WAVELENGTH_BGR, _dilat
 from clear_air_engine import ClearAir, Tone
 from clear_air_ops import box, control_block, linear, padded
 from fable_view_registration import EgoMotion
-from one_vision_air import SIZE
+from one_vision_air import GRID, SIZE, corrected, guess
 from one_vision_align import History, scaled
 from one_vision_run import WEIGHTS, Net
 from one_vision_tracks import Tracker
@@ -45,18 +45,35 @@ VIDEO = 219.0 / 255.0           # range of the link's brightness, of ours
 
 
 # -- the air ----------------------------------------------------------------
+def measured(cells, noise=0.7):
+    """Clear Air's measurement of this one picture, in the terms of the net:
+    maps (veil, sky) on its grid, and its five numbers."""
+    g = sky_and_air.measure_globals(cells, noise)
+    air = sky_and_air.measure_veil(cells, g['airlight'], g['alpha'], g['plane'], g['sky'], g['lost'])
+    tone = ClearAir.wanted_tone(air, cells.mean)[0]
+    A = np.maximum(air.airlight, 1e-3)
+    maps = [cv2.resize(m.astype(np.float32), GRID[::-1], interpolation=cv2.INTER_AREA) for m in (air.veil, air.sky)]
+    return np.stack(maps), np.array([math.log(A[1]), math.log(A[0] / A[1]), math.log(A[2] / A[1]), air.alpha,
+                                     tone.pivot_out - tone.pivot_in], np.float32)
+
+
 class AirReader:
     def __init__(self, net):
         self.net = net
 
-    def read(self, small):
-        """uint8 blue-green-red picture -> veil, sky, and the five numbers."""
+    @torch.no_grad()
+    def read(self, cells):
+        """Veil, sky and the five numbers of the picture behind ``cells``."""
+        small = cells.small
         if small.shape[:2] != SIZE:
             small = cv2.resize(small, SIZE[::-1], interpolation=cv2.INTER_AREA)
-        small = np.pad(small, ((1, 1), (0, 0), (0, 0)), mode='edge')
-        maps, value = self.net(torch.from_numpy(small).permute(2, 0, 1)[None].float() / 255.0)
-        maps = maps[0].float().cpu().numpy()
-        return maps[0], maps[1], value[0, :, 0, 0].float().cpu().numpy()
+        seen = torch.from_numpy(np.ascontiguousarray(small)).permute(2, 0, 1)[None].float() / 255.0
+        maps, value = measured(cells)
+        maps, value = torch.from_numpy(maps)[None], torch.from_numpy(value).view(1, -1, 1, 1)
+        told = guess(seen, maps, value)
+        more, change = self.net(torch.nn.functional.pad(seen, (0, 0, 1, 1), mode='replicate'), told)
+        maps, value = corrected((more.float().cpu(), change.float().cpu()), maps, value)
+        return maps[0, 0].numpy(), maps[0, 1].numpy(), value[0, :, 0, 0].numpy()
 
 
 class NetAtmosphere(Atmosphere):
@@ -69,7 +86,7 @@ class NetAtmosphere(Atmosphere):
         super().__init__(every=every, **options)
 
     def _globals(self, cells):
-        veil, sky, value = self.reader.read(cells.small)
+        veil, sky, value = self.reader.read(cells)
         h, w = cells.shape
         self.seen = cv2.resize(veil, (w, h), interpolation=cv2.INTER_LINEAR)
         sky = np.clip(cv2.resize(sky, (w, h), interpolation=cv2.INTER_LINEAR) * 1.1 - 0.05, 0.0, 1.0).astype(np.float32)

@@ -51,7 +51,7 @@ def parts(folder=None, names=NAMES):
         return (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
                 ('luma', 'chroma'), ('cues', 'shares'))
     made = {
-        'air': lambda: (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT),), ('picture',), ('maps', 'numbers')),
+        'air': lambda: (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT), 2 * torch.rand(1, *air.GUESS) - 1), ('picture', 'guess'), ('maps', 'numbers')),
         'watch': lambda: watching(*FRAME),
         'watch_720': lambda: watching(*SMALLER),
         'zoom': lambda: (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * WINDOW, 2 * WINDOW), torch.rand(1, 2 * n, WINDOW, WINDOW)),
@@ -114,11 +114,12 @@ class Builder:
         x = self.mb.mul(x=x, y=np.float32(k))
         return self.mb.add(x=x, y=np.float32(plus)) if plus else x
 
-    def air(self, net, x):
+    def air(self, net, x, told):
         mb = self.mb
         two = dict(kernel_sizes=[2, 2], strides=[2, 2], pad_type='valid')
         dark = self.scaled(mb.max_pool(x=self.scaled(x, -1.0), **two), -1.0)
         x = self.scaled(self.cat(mb.avg_pool(x=x, **two), dark, mb.max_pool(x=x, **two)), 2.0, -1.0)
+        x = self.cat(x, told)
         e0 = self.run(x, net.stem)
         e1 = self.run(e0, net.down1)
         e2 = self.run(e1, net.down2)
@@ -128,8 +129,8 @@ class Builder:
         y = self.run(self.cat(self.twice(y, e2), e2), net.up2)
         y = self.run(self.cat(self.twice(y, e1), e1), net.up1)
         y = self.run(self.cat(self.twice(y, e0), e0), net.up0)
-        numbers = mb.add(x=mb.mul(x=self.run(whole, net.globals), y=net.spread.numpy()), y=net.centre.numpy(), name='numbers')
-        return mb.sigmoid(x=self.run(y, net.maps), name='maps'), numbers
+        numbers = mb.mul(x=self.run(whole, net.globals), y=net.spread.numpy(), name='numbers')
+        return mb.identity(x=self.run(y, net.maps), name='maps'), numbers
 
     def watch(self, module, luma, chroma):
         mb, net = self.mb, module.net

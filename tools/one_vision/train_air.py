@@ -2,7 +2,8 @@
 
 The haze is drawn much wider than in ``clear_air_validation.py``: other depths,
 colours, exposures and patches, and none at all.  Pictures of the test places
-are not in the training folder (see ``stills.py``)."""
+are not in the training folder (see ``stills.py``).  The net corrects Clear
+Air's measurement of the same pictures, which ``make_air.py`` writes down."""
 import argparse
 import json
 import math
@@ -16,20 +17,10 @@ import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from one_vision_air import AirNet, GRID, SIZE       # noqa: E402
+from one_vision_air import (AirNet, GRID, SIZE, SPREAD, WAVE, cells, cleared, corrected, decode, encode,   # noqa: E402
+                            guess)
 
-WAVE = torch.tensor([465.0, 540.0, 610.0])
 LUMA = torch.tensor([0.0722, 0.7152, 0.2126]).view(1, 3, 1, 1)
-
-
-def decode(x):
-    return torch.where(x <= 0.04045, x / 12.92, ((x.clamp_min(0.04045) + 0.055) / 1.055) ** 2.4)
-
-
-def encode(x):
-    """Display curve, continued as a straight line below black so that a
-    picture that came out too dark still tells the net which way to go."""
-    return torch.where(x <= 0.0031308, 12.92 * x, 1.055 * x.clamp_min(0.0031308) ** (1 / 2.4) - 0.055)
 
 
 def smooth(b, h, w, cells, rng):
@@ -145,54 +136,79 @@ class Maker:
         return seen, clear, 1 - t[:, 1:2], value, sky
 
 
-def cells(x):
-    return F.avg_pool2d(F.pad(x, (0, 0, 1, 1), mode='replicate'), 2)
+class Measured:
+    """What ``make_air.py`` wrote, in batches."""
+
+    def __init__(self, folder, seed=0):
+        self.data = {p.stem: torch.from_numpy(np.load(p, mmap_mode='c')) for p in Path(folder).glob('*.npy')}
+        self.rng, self.order, self.at = torch.Generator().manual_seed(seed), None, 0
+
+    def __len__(self):
+        return len(self.data['seen'])
+
+    def get(self, index, flip=False):
+        d = {k: v[index] for k, v in self.data.items()}
+        b = len(index)
+        code = lambda x: x.float() / 255.0
+        d = {'seen': code(d['seen'].permute(0, 3, 1, 2)), 'clear': code(d['clear'].permute(0, 3, 1, 2)), 'veil': code(d['veil'])[:, None],
+             'sky': code(d['sky'])[:, None], 'value': d['value'].view(b, 5, 1, 1), 'maps': code(d['guess']), 'told': d['guessed'].view(b, 5, 1, 1)}
+        return {k: v.flip(-1) if flip and v.shape[-1] > 1 else v for k, v in d.items()}
+
+    def batch(self, b):
+        if self.order is None or self.at + b > len(self):
+            self.order, self.at = torch.randperm(len(self), generator=self.rng), 0
+        index = self.order[self.at:self.at + b]
+        self.at += b
+        return self.get(index.sort()[0], bool(torch.rand(1, generator=self.rng) < 0.5))
 
 
-def clear_cells(seen, veil, value, gain=True):
-    """The haze law on the net's own answer: linear light per 2 x 2 cell."""
-    mean = cells(decode(seen))
-    veil = F.interpolate(veil, mean.shape[-2:], mode='bilinear', align_corners=False).clamp(0.0, 0.97)
-    A = torch.exp(value[:, 0:1]) * torch.exp(torch.cat([value[:, 1:2], torch.zeros_like(veil[:, :, :1, :1]), value[:, 2:3]], 1))
-    gamma = (WAVE[1] / WAVE.view(1, 3, 1, 1)) ** value[:, 3:4]
-    t = (1 - veil) ** gamma
-    out = (mean - A * (1 - t)) / t
-    return out * 2.0 ** value[:, 4:5] if gain else out
-
-
-def losses(net, data):
-    seen, clear, veil, value, sky = data
-    ground = (sky < 0.02).float()
+def answer(net, d):
+    """The corrected measurement: maps and numbers."""
+    with torch.no_grad():
+        told = guess(d['seen'], d['maps'], d['told'])
     with torch.autocast('cpu', torch.bfloat16):
-        v, g = net(F.pad(seen, (0, 0, 1, 1), mode='replicate').to(memory_format=torch.channels_last))
-    v, g = v.float(), g.float()
-    v, above = v[:, :1], v[:, 1:]
-    true_v = F.adaptive_avg_pool2d(cells(veil), GRID)
-    w = cells(ground)
-    w = (w > 0.99).float() * (cells(veil) < 0.96).float()
+        more, change = net(F.pad(d['seen'], (0, 0, 1, 1), mode='replicate').to(memory_format=torch.channels_last),
+                           told.to(memory_format=torch.channels_last))
+    return corrected((more.float(), change.float()), d['maps'], d['told'])
+
+
+def losses(maps, g, d):
+    v, above = maps[:, :1], maps[:, 1:]
+    true_v = F.adaptive_avg_pool2d(d['veil'], GRID)
+    w = ((d['sky'] < 0.02) & (d['veil'] < 0.96)).float()
+    each = lambda x: (x * w).sum((1, 2, 3)) / w.sum((1, 2, 3)).clamp_min(1.0)
     total = w.sum().clamp_min(1.0)
-    truth = encode(cells(clear))
-    out = encode(clear_cells(seen, v, g)).clamp(-0.6, 1.4)
-    d = out - truth
-    y = (d * LUMA).sum(1, keepdim=True)
-    shown = ((d.abs().mean(1, keepdim=True) + 0.5 * d.square().mean(1, keepdim=True).add(1e-6).sqrt()) * w).sum() / total
-    colour = ((d - y).abs().mean(1, keepdim=True) * w).sum() / total
+    e = encode(cleared(d['seen'], v, g)).clamp(-0.6, 1.4) - d['clear']
+    y = (e * LUMA).sum(1, keepdim=True)
+    shown = ((e.abs().mean(1, keepdim=True) + 0.5 * e.square().mean(1, keepdim=True).add(1e-6).sqrt()) * w).sum() / total
+    colour = ((e - y).abs().mean(1, keepdim=True) * w).sum() / total
     wv = F.adaptive_avg_pool2d(w, GRID)
     amount = ((v - true_v).abs() * wv).sum() / wv.sum().clamp_min(1.0)
-    parts = (g - value).abs() / net.spread
+    parts = (g - d['value']).abs() / torch.tensor(SPREAD).view(1, -1, 1, 1)
     thick = (true_v * wv).sum((2, 3), keepdim=True) / wv.sum((2, 3), keepdim=True).clamp_min(1.0)
     # Air that is hardly there has no colour to be learned.
     parts = (parts[:, :4] * (thick / 0.3).clamp(0, 1)).mean() * 0.8 + parts[:, 4:].mean() * 0.2
-    skyline = F.binary_cross_entropy(above.clamp(1e-4, 1 - 1e-4), F.adaptive_avg_pool2d(cells(sky), GRID).clamp(0, 1))
+    skyline = F.binary_cross_entropy(above.clamp(1e-4, 1 - 1e-4), F.adaptive_avg_pool2d(d['sky'], GRID).clamp(0, 1))
+    db = -10 * torch.log10(each(e.clamp(-1, 1).square().mean(1, keepdim=True)) + 1e-6)
     return shown + 1.5 * colour + 0.5 * amount + 0.05 * parts + 0.1 * skyline, {
-        'sky': skyline.item(),
-        'shown': shown.item(), 'colour': colour.item(), 'amount': amount.item(), 'parts': parts.item(),
-        'mse': ((d.clamp(-1, 1).square().mean(1, keepdim=True) * w).sum() / total).item()}
+        'shown': shown.item(), 'colour': colour.item(), 'amount': amount.item(), 'parts': parts.item(), 'sky': skyline.item(),
+        'db': db.mean().item()}
+
+
+def score(net, held):
+    """The same figures on the held pictures; ``net`` None is Clear Air."""
+    rows = []
+    with torch.no_grad():
+        for i in range(0, len(held), 32):
+            d = held.get(torch.arange(i, min(i + 32, len(held))))
+            rows.append(losses(*((d['maps'], d['told']) if net is None else answer(net, d)), d)[1])
+    return {n: round(float(np.mean([r[n] for r in rows])), 4) for n in rows[0]}
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--data', required=True)
+    p.add_argument('--train', required=True)
+    p.add_argument('--held', required=True)
     p.add_argument('--out', required=True)
     p.add_argument('--hours', type=float, default=1.0)
     p.add_argument('--batch', type=int, default=32)
@@ -202,16 +218,13 @@ def main():
     a = p.parse_args()
     torch.set_num_threads(a.threads)
     torch.manual_seed(1)
-    pictures, skies, hills, held = (torch.from_numpy(np.load(Path(a.data) / f'{k}.npy', mmap_mode='c'))
-                                    for k in ('pictures', 'skies', 'hills', 'held'))
-    train = Maker(pictures, skies, hills, torch.nonzero(~held)[:, 0], 1)
-    test = Maker(pictures, skies, hills, torch.nonzero(held)[:, 0], 2)
-    fixed = [test.batch(32) for _ in range(12)]
+    train, held = Measured(a.train, 1), Measured(a.held)
     net = AirNet().to(memory_format=torch.channels_last)
     if a.start:
         net.load_state_dict(torch.load(a.start, weights_only=True)['net'])
-    print('numbers in the net', sum(q.numel() for q in net.parameters()), 'pictures', len(train.use), 'held', len(test.use), flush=True)
-    opt = torch.optim.AdamW(net.parameters(), lr=a.rate, weight_decay=1e-4)
+    print(json.dumps({'numbers': sum(q.numel() for q in net.parameters()), 'train': len(train), 'held': len(held),
+                      'clear_air': score(None, held)}), flush=True)
+    opt = torch.optim.AdamW(net.parameters(), lr=a.rate, weight_decay=3e-3)
     average = {k: v.clone() for k, v in net.state_dict().items()}
     start, step, best, run = time.time(), 0, 1e9, {}
     while True:
@@ -221,7 +234,8 @@ def main():
         for q in opt.param_groups:
             q['lr'] = a.rate * min(1.0, (step + 1) / 200) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * share)))
         net.train()
-        loss, part = losses(net, train.batch(a.batch))
+        d = train.batch(a.batch)
+        loss, part = losses(*answer(net, d), d)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
@@ -237,16 +251,12 @@ def main():
             now = {k: v.clone() for k, v in net.state_dict().items()}
             net.load_state_dict(average)
             net.eval()
-            with torch.no_grad():
-                rows = [losses(net, f)[1] for f in fixed]
-            score = {n: float(np.mean([r[n] for r in rows])) for n in rows[0]}
-            total = score['shown'] + 1.5 * score['colour']
-            line = {'step': step, 'minutes': round((time.time() - start) / 60, 1), 'train': {n: round(v, 4) for n, v in run.items()},
-                    'held': {n: round(v, 4) for n, v in score.items()}, 'held_db': round(-10 * math.log10(score['mse']), 2)}
-            print(json.dumps(line), flush=True)
-            if total < best:
-                best = total
-                torch.save({'net': net.state_dict(), 'step': step, 'held': score}, a.out)
+            got = score(net, held)
+            print(json.dumps({'step': step, 'minutes': round((time.time() - start) / 60, 1),
+                              'train': {n: round(v, 4) for n, v in run.items()}, 'held': got}), flush=True)
+            if got['shown'] + 1.5 * got['colour'] < best:
+                best = got['shown'] + 1.5 * got['colour']
+                torch.save({'net': net.state_dict(), 'step': step, 'held': got}, a.out)
             net.load_state_dict(now)
 
 

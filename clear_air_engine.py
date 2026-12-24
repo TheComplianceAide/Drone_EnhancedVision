@@ -115,8 +115,10 @@ class ClearAir:
         clear = np.maximum((mean - airlight * (1.0 - t)) / t, 0.0)
         return clear @ np.array([0.0722, 0.7152, 0.2126], dtype=np.float32)
 
-    def _measure_tone(self, air, mean, stamp):
-        y = self._ground_level(mean, air.airlight, air.gamma, air.veil, self.strength)
+    @staticmethod
+    def wanted_tone(air, mean, strength=1.0, brighten=1.0):
+        """The tone this frame alone asks for."""
+        y = ClearAir._ground_level(mean, air.airlight, air.gamma, air.veil, strength)
         y0 = mean @ np.array([0.0722, 0.7152, 0.2126], dtype=np.float32)
         ground = air.sky <= 0.5
         if ground.sum() < 50:
@@ -139,7 +141,7 @@ class ClearAir:
         target = min(max(target, mid + GIVE_BACK * held), mid + max(same, 0.0))
         if air.held is not None:
             target = mid + air.held
-        lift = float(np.clip(target - mid, 0.0, 2.2)) * self.brighten
+        lift = float(np.clip(target - mid, 0.0, 2.2)) * brighten
         room = math.log2(0.90) - (mid + lift)
         slope = float(np.clip(min(room / max(top - mid, 0.5), 3.6 / max(mid - lo, 0.5)), 0.55, 1.0))
         sky_gain = lift
@@ -156,8 +158,11 @@ class ClearAir:
                 lift = max(min(lift, (1.0 - LEAST_SLOPE) * (meet - mid) + sky_gain), 0.0)
                 slope = float(np.clip((meet + sky_gain - mid - lift) / (meet - mid), LEAST_SLOPE, 1.0))
         # Less clearing also means less exposure change, down to none at all.
-        share = self.strength
-        now = Tone(float(mid), float(mid + share * lift), 1.0 + share * (slope - 1.0), share * sky_gain)
+        share = strength
+        return Tone(float(mid), float(mid + share * lift), 1.0 + share * (slope - 1.0), share * sky_gain), mid, ground
+
+    def _measure_tone(self, air, mean, stamp):
+        now, mid, ground = self.wanted_tone(air, mean, self.strength, self.brighten)
         if self.tone is None:
             self.tone = now
         else:
