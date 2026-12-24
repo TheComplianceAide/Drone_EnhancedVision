@@ -1,0 +1,344 @@
+
+forest.mkv / light / wide: veil error 0.0186, airlight error 0.0429, exponent error 0.163
+  decoded      near: 21.85 dB 0.674 dE  8.1 c 0.36 r 0.91  middle: 18.18 dB 0.571 dE  5.2 c 0.34 r 0.93
+  clahe        near: 25.68 dB 0.795 dE  5.7 c 0.90 r 0.92  middle: 22.17 dB 0.715 dE  6.2 c 0.63 r 0.93
+  dark_channel near: 26.82 dB 0.801 dE  5.1 c 0.76 r 0.93  middle: 21.46 dB 0.673 dE  6.3 c 0.64 r 0.90
+  imagescout   near: 21.85 dB 0.674 dE  8.1 c 0.36 r 0.91  middle: 18.18 dB 0.571 dE  5.2 c 0.34 r 0.93
+  landscape    near: 22.91 dB 0.715 dE  7.8 c 0.50 r 0.90  middle: 19.11 dB 0.605 dE  5.0 c 0.45 r 0.91
+  clear_air    near: 28.37 dB 0.826 dE  4.0 c 1.03 r 0.94  middle: 24.21 dB 0.762 dE  5.1 c 0.74 r 0.93
+  oracle       near: 30.74 dB 0.828 dE  2.7 c 0.90 r 0.95  middle: 25.04 dB 0.759 dE  5.4 c 0.94 r 0.95
+
+forest.mkv / light / zoom: veil error 0.0104, airlight error 0.0576, exponent error 0.158
+  decoded      near: 22.00 dB 0.644 dE 10.2 c 0.32 r 0.88  middle: 18.34 dB 0.579 dE  7.0 c 0.33 r 0.93
+  clahe        near: 24.00 dB 0.759 dE  7.3 c 0.87 r 0.89  middle: 21.80 dB 0.717 dE  7.2 c 0.77 r 0.93
+  dark_channel near: 28.85 dB 0.796 dE  3.2 c 0.75 r 0.91  middle: 22.89 dB 0.705 dE  5.4 c 0.66 r 0.93
+  imagescout   near: 22.00 dB 0.644 dE 10.2 c 0.32 r 0.88  middle: 18.34 dB 0.579 dE  7.0 c 0.33 r 0.93
+  landscape    near: 22.30 dB 0.685 dE 10.1 c 0.39 r 0.89  middle: 18.69 dB 0.580 dE  6.1 c 0.34 r 0.92
+  clear_air    near: 30.11 dB 0.781 dE  2.5 c 0.78 r 0.92  middle: 25.31 dB 0.723 dE  3.8 c 0.76 r 0.94
+  oracle       near: 31.19 dB 0.807 dE  2.6 c 0.87 r 0.93  middle: 25.84 dB 0.744 dE  5.3 c 0.94 r 0.95
+
+forest.mkv / heavy / wide: veil error 0.0378, airlight error 0.0438, exponent error 0.163
+  decoded      near: 19.98 dB 0.586 dE 11.5 c 0.10 r 0.78  middle: 20.23 dB 0.578 dE  8.7 c 0.15 r 0.87  far: 17.05 dB 0.455 dE  6.8 c 0.13 r 0.88  edge: 17.39 dB 0.305 dE  5.6 c 0.09 r 0.83
+  clahe        near: 20.55 dB 0.729 dE 10.1 c 0.62 r 0.80  middle: 22.98 dB 0.718 dE  7.8 c 0.61 r 0.87  far: 19.52 dB 0.609 dE  7.0 c 0.52 r 0.87  edge: 19.18 dB 0.485 dE  9.8 c 0.39 r 0.83
+  dark_channel near: 22.52 dB 0.723 dE 11.2 c 0.39 r 0.84  middle: 23.00 dB 0.689 dE  9.0 c 0.48 r 0.85  far: 20.18 dB 0.613 dE  6.5 c 0.53 r 0.87  edge: 19.53 dB 0.528 dE  8.3 c 0.66 r 0.80
+  imagescout   near: 19.91 dB 0.564 dE 12.4 c 0.08 r 0.69  middle: 20.26 dB 0.569 dE  9.1 c 0.15 r 0.85  far: 17.13 dB 0.454 dE  6.9 c 0.14 r 0.87  edge: 17.63 dB 0.308 dE  5.3 c 0.10 r 0.83
+  landscape    near: 20.03 dB 0.595 dE 12.4 c 0.15 r 0.72  middle: 20.78 dB 0.603 dE  8.3 c 0.23 r 0.84  far: 17.67 dB 0.491 dE  6.5 c 0.20 r 0.86  edge: 18.01 dB 0.359 dE  7.0 c 0.19 r 0.82
+  clear_air    near: 24.67 dB 0.788 dE  6.9 c 0.86 r 0.85  middle: 24.81 dB 0.750 dE  4.8 c 0.80 r 0.89  far: 20.24 dB 0.620 dE  7.7 c 0.57 r 0.87  edge: 18.56 dB 0.469 dE 12.3 c 0.29 r 0.83
+  oracle       near: 28.57 dB 0.825 dE  4.2 c 0.76 r 0.88  middle: 28.12 dB 0.767 dE  4.0 c 0.82 r 0.91  far: 21.47 dB 0.633 dE  7.5 c 0.92 r 0.90  edge: 15.17 dB 0.532 dE 18.1 c 1.02 r 0.84
+
+forest.mkv / heavy / zoom: veil error 0.1746, airlight error 0.409, exponent error 0.227
+  decoded      near: 19.70 dB 0.372 dE 11.9 c -0.07 r -0.76  middle: 20.33 dB 0.527 dE  9.8 c 0.06 r 0.54  far: 17.90 dB 0.485 dE  6.8 c 0.11 r 0.87
+  clahe        near: 19.55 dB 0.598 dE 11.8 c 0.35 r 0.70  middle: 20.96 dB 0.652 dE  9.3 c 0.37 r 0.78  far: 19.46 dB 0.587 dE  7.3 c 0.40 r 0.87
+  dark_channel near: 22.41 dB 0.740 dE 10.0 c 0.54 r 0.90  middle: 24.32 dB 0.712 dE  8.1 c 0.45 r 0.85  far: 20.04 dB 0.609 dE  8.7 c 0.48 r 0.88
+  imagescout   near: 19.70 dB 0.326 dE 13.4 c -0.14 r -0.83  middle: 20.37 dB 0.515 dE 10.5 c 0.05 r 0.38  far: 18.03 dB 0.492 dE  7.0 c 0.14 r 0.86
+  landscape    near: 19.71 dB 0.214 dE 14.1 c -0.25 r -0.87  middle: 20.34 dB 0.482 dE 11.2 c 0.05 r 0.24  far: 18.40 dB 0.517 dE  6.3 c 0.18 r 0.86
+  clear_air    near: 28.70 dB 0.765 dE  4.0 c 1.00 r 0.86  middle: 27.67 dB 0.746 dE  4.2 c 0.73 r 0.83  far: 22.08 dB 0.616 dE  5.6 c 0.57 r 0.85
+  oracle       near: 29.51 dB 0.829 dE  5.0 c 0.78 r 0.90  middle: 28.67 dB 0.756 dE  4.2 c 0.74 r 0.87  far: 21.79 dB 0.619 dE  7.4 c 0.88 r 0.89
+
+forest.mkv / patchy / wide: veil error 0.0955, airlight error 0.0318, exponent error -0.008
+  decoded      near: 20.10 dB 0.576 dE 10.6 c 0.11 r 0.69  middle: 19.21 dB 0.555 dE  8.6 c 0.20 r 0.86  far: 16.64 dB 0.436 dE  7.0 c 0.18 r 0.87
+  clahe        near: 20.40 dB 0.604 dE 10.3 c 0.25 r 0.68  middle: 18.58 dB 0.593 dE  9.5 c 0.33 r 0.84  far: 16.53 dB 0.507 dE 10.0 c 0.30 r 0.88
+  dark_channel near: 21.96 dB 0.633 dE 11.6 c 0.28 r 0.74  middle: 20.75 dB 0.616 dE  8.8 c 0.47 r 0.80  far: 17.87 dB 0.588 dE  7.2 c 0.62 r 0.82
+  imagescout   near: 20.10 dB 0.576 dE 10.6 c 0.11 r 0.69  middle: 19.21 dB 0.555 dE  8.6 c 0.20 r 0.86  far: 16.64 dB 0.436 dE  7.0 c 0.18 r 0.87
+  landscape    near: 20.26 dB 0.584 dE 10.8 c 0.16 r 0.66  middle: 19.49 dB 0.573 dE  8.2 c 0.26 r 0.83  far: 16.89 dB 0.468 dE  7.4 c 0.27 r 0.84
+  clear_air    near: 22.52 dB 0.681 dE  8.6 c 0.43 r 0.78  middle: 20.27 dB 0.627 dE  7.9 c 0.54 r 0.84  far: 17.91 dB 0.581 dE  9.4 c 0.52 r 0.86
+  oracle       near: 29.54 dB 0.805 dE  3.5 c 0.81 r 0.91  middle: 26.94 dB 0.730 dE  5.0 c 0.87 r 0.92  far: 20.23 dB 0.628 dE  9.9 c 0.97 r 0.90
+
+forest.mkv / patchy / zoom: veil error 0.1444, airlight error 0.2831, exponent error -0.046
+  decoded      near: 20.65 dB 0.575 dE 12.1 c 0.09 r 0.75  middle: 19.97 dB 0.558 dE 10.4 c 0.17 r 0.85  far: 16.40 dB 0.440 dE  6.6 c 0.14 r 0.86
+  clahe        near: 20.98 dB 0.645 dE 11.3 c 0.26 r 0.69  middle: 19.95 dB 0.617 dE 11.1 c 0.37 r 0.82  far: 17.07 dB 0.547 dE 10.4 c 0.36 r 0.86
+  dark_channel near: 23.25 dB 0.677 dE  9.5 c 0.28 r 0.82  middle: 22.24 dB 0.626 dE  9.4 c 0.43 r 0.84  far: 16.79 dB 0.580 dE  8.9 c 0.51 r 0.87
+  imagescout   near: 20.68 dB 0.566 dE 12.4 c 0.08 r 0.72  middle: 20.01 dB 0.555 dE 10.6 c 0.18 r 0.84  far: 16.37 dB 0.438 dE  6.4 c 0.15 r 0.86
+  landscape    near: 20.39 dB 0.555 dE 12.3 c 0.07 r 0.57  middle: 20.03 dB 0.568 dE 11.0 c 0.20 r 0.84  far: 16.34 dB 0.437 dE  6.1 c 0.14 r 0.85
+  clear_air    near: 24.56 dB 0.684 dE  7.2 c 0.38 r 0.80  middle: 20.60 dB 0.605 dE  9.1 c 0.39 r 0.85  far: 16.87 dB 0.504 dE 15.8 c 0.31 r 0.86
+  oracle       near: 30.17 dB 0.797 dE  3.1 c 0.75 r 0.87  middle: 27.38 dB 0.702 dE  5.1 c 0.85 r 0.90  far: 20.71 dB 0.606 dE  9.7 c 0.92 r 0.90
+
+forest.mkv / hills / wide: veil error 0.0657, airlight error 0.0598, exponent error 0.043
+  decoded      near: 20.84 dB 0.605 dE  9.9 c 0.14 r 0.88  middle: 18.08 dB 0.510 dE  8.0 c 0.14 r 0.91  far: 17.02 dB 0.457 dE  7.5 c 0.05 r 0.50  edge: 15.81 dB 0.277 dE  6.2 c 0.03 r 0.52
+  clahe        near: 22.99 dB 0.764 dE  8.2 c 0.53 r 0.89  middle: 20.14 dB 0.644 dE  8.1 c 0.42 r 0.92  far: 16.57 dB 0.474 dE  6.2 c 0.15 r 0.54  edge: 15.64 dB 0.302 dE  6.3 c 0.09 r 0.61
+  dark_channel near: 23.75 dB 0.742 dE  8.0 c 0.42 r 0.89  middle: 21.13 dB 0.641 dE  8.3 c 0.40 r 0.90  far: 18.12 dB 0.498 dE  5.9 c 0.20 r 0.53  edge: 15.61 dB 0.345 dE  6.7 c 0.22 r 0.65
+  imagescout   near: 20.84 dB 0.605 dE  9.9 c 0.14 r 0.88  middle: 18.08 dB 0.510 dE  8.0 c 0.14 r 0.91  far: 17.02 dB 0.457 dE  7.5 c 0.05 r 0.50  edge: 15.81 dB 0.277 dE  6.2 c 0.03 r 0.52
+  landscape    near: 21.19 dB 0.628 dE 10.0 c 0.20 r 0.87  middle: 18.59 dB 0.533 dE  7.7 c 0.19 r 0.89  far: 17.22 dB 0.466 dE  6.9 c 0.08 r 0.51  edge: 15.95 dB 0.290 dE  6.1 c 0.06 r 0.59
+  clear_air    near: 26.27 dB 0.809 dE  4.6 c 0.74 r 0.91  middle: 21.91 dB 0.703 dE  6.6 c 0.54 r 0.93  far: 17.64 dB 0.498 dE  7.0 c 0.18 r 0.49  edge: 14.92 dB 0.272 dE  5.9 c 0.04 r 0.43
+  oracle       near: 29.12 dB 0.816 dE  3.2 c 0.77 r 0.92  middle: 26.58 dB 0.752 dE  4.2 c 0.89 r 0.94  far: 20.92 dB 0.515 dE  7.3 c 0.77 r 0.76  edge: 14.69 dB 0.411 dE 21.0 c 0.90 r 0.76
+
+forest.mkv / hills / zoom: veil error 0.1241, airlight error 0.3237, exponent error 0.138
+  decoded      near: 20.45 dB 0.466 dE 11.8 c -0.04 r -0.58  middle: 19.02 dB 0.565 dE  9.8 c 0.11 r 0.87  far: 18.78 dB 0.505 dE  7.4 c 0.07 r 0.59  edge: 16.33 dB 0.355 dE  6.7 c 0.04 r 0.53
+  clahe        near: 21.36 dB 0.674 dE 10.4 c 0.33 r 0.84  middle: 19.72 dB 0.612 dE  8.9 c 0.30 r 0.88  far: 19.11 dB 0.524 dE  6.9 c 0.17 r 0.59  edge: 16.18 dB 0.370 dE  6.1 c 0.10 r 0.55
+  dark_channel near: 24.48 dB 0.746 dE  7.7 c 0.44 r 0.88  middle: 22.09 dB 0.649 dE  8.7 c 0.29 r 0.91  far: 19.21 dB 0.526 dE  8.3 c 0.18 r 0.61  edge: 15.22 dB 0.348 dE  6.3 c 0.07 r 0.46
+  imagescout   near: 20.62 dB 0.483 dE 11.8 c -0.02 r -0.32  middle: 19.00 dB 0.563 dE 10.4 c 0.11 r 0.87  far: 18.66 dB 0.501 dE  7.7 c 0.07 r 0.57  edge: 16.25 dB 0.352 dE  7.4 c 0.04 r 0.49
+  landscape    near: 20.32 dB 0.455 dE 11.9 c -0.05 r -0.58  middle: 19.06 dB 0.567 dE  9.4 c 0.11 r 0.88  far: 18.83 dB 0.501 dE  6.5 c 0.06 r 0.59  edge: 16.30 dB 0.352 dE  6.5 c 0.03 r 0.50
+  clear_air    near: 29.08 dB 0.774 dE  2.9 c 0.66 r 0.86  middle: 25.84 dB 0.709 dE  3.8 c 0.63 r 0.89  far: 20.83 dB 0.557 dE  5.1 c 0.31 r 0.61  edge: 16.10 dB 0.367 dE 10.4 c 0.16 r 0.55
+  oracle       near: 29.13 dB 0.804 dE  3.7 c 0.69 r 0.88  middle: 27.09 dB 0.720 dE  4.2 c 0.85 r 0.92  far: 22.24 dB 0.557 dE  6.9 c 0.75 r 0.78  edge: 16.21 dB 0.400 dE 15.3 c 0.86 r 0.75
+
+forest.mkv / dim / wide: veil error 0.091, airlight error 0.2728, exponent error 0.341
+  decoded      near: 22.84 dB 0.756 dE  6.5 c 0.52 r 0.87  middle: 22.43 dB 0.688 dE  5.3 c 0.47 r 0.92  far: 18.62 dB 0.559 dE  7.0 c 0.32 r 0.92
+  clahe        near: 25.39 dB 0.765 dE  5.7 c 1.19 r 0.87  middle: 25.40 dB 0.774 dE  5.0 c 0.92 r 0.93  far: 21.82 dB 0.697 dE  8.6 c 0.61 r 0.92
+  dark_channel near: 27.54 dB 0.823 dE  6.2 c 0.90 r 0.90  middle: 25.64 dB 0.775 dE  5.4 c 0.81 r 0.94  far: 21.34 dB 0.680 dE  7.8 c 0.61 r 0.91
+  imagescout   near: 23.08 dB 0.751 dE  6.8 c 0.53 r 0.87  middle: 23.04 dB 0.689 dE  5.5 c 0.50 r 0.91  far: 18.96 dB 0.557 dE  6.9 c 0.34 r 0.92
+  landscape    near: 23.63 dB 0.782 dE  6.6 c 0.68 r 0.87  middle: 23.18 dB 0.714 dE  5.0 c 0.61 r 0.89  far: 19.51 dB 0.586 dE  7.9 c 0.40 r 0.90
+  clear_air    near: 27.85 dB 0.820 dE  6.1 c 1.19 r 0.89  middle: 25.74 dB 0.791 dE  4.6 c 1.01 r 0.94  far: 20.58 dB 0.730 dE  7.4 c 0.68 r 0.91
+  oracle       near: 30.98 dB 0.833 dE  2.6 c 0.82 r 0.91  middle: 28.64 dB 0.792 dE  3.8 c 0.90 r 0.94  far: 22.45 dB 0.709 dE  8.4 c 0.96 r 0.93
+
+forest.mkv / dim / zoom: veil error 0.2855, airlight error 1.1662, exponent error 0.11
+  decoded      near: 22.03 dB 0.748 dE  8.5 c 0.58 r 0.89  middle: 23.25 dB 0.692 dE  6.6 c 0.42 r 0.90  far: 18.59 dB 0.564 dE  8.8 c 0.31 r 0.93
+  clahe        near: 23.39 dB 0.738 dE  8.1 c 1.41 r 0.88  middle: 24.28 dB 0.732 dE  5.9 c 0.85 r 0.90  far: 22.95 dB 0.697 dE  8.9 c 0.69 r 0.93
+  dark_channel near: 30.35 dB 0.826 dE  2.7 c 0.91 r 0.89  middle: 28.56 dB 0.773 dE  3.3 c 0.79 r 0.92  far: 24.39 dB 0.706 dE  5.6 c 0.69 r 0.93
+  imagescout   near: 22.44 dB 0.738 dE  8.7 c 0.59 r 0.88  middle: 23.68 dB 0.693 dE  6.8 c 0.46 r 0.89  far: 18.82 dB 0.563 dE  8.5 c 0.34 r 0.92
+  landscape    near: 22.24 dB 0.769 dE  9.6 c 0.74 r 0.87  middle: 23.81 dB 0.707 dE  6.9 c 0.49 r 0.89  far: 19.39 dB 0.578 dE  7.5 c 0.35 r 0.92
+  clear_air    near: 28.71 dB 0.794 dE  2.6 c 0.86 r 0.88  middle: 28.19 dB 0.760 dE  3.3 c 0.76 r 0.91  far: 21.95 dB 0.667 dE  7.2 c 0.59 r 0.93
+  oracle       near: 31.21 dB 0.823 dE  2.7 c 0.79 r 0.90  middle: 29.45 dB 0.769 dE  3.6 c 0.86 r 0.92  far: 23.39 dB 0.700 dE  8.2 c 0.93 r 0.93
+
+forest.mkv / smoke / wide: veil error 0.1136, airlight error 0.0754, exponent error 0.338
+  decoded      near: 21.65 dB 0.673 dE  7.8 c 0.34 r 0.89  middle: 20.90 dB 0.629 dE  7.1 c 0.34 r 0.89  far: 16.52 dB 0.419 dE  6.3 c 0.17 r 0.79
+  clahe        near: 22.70 dB 0.748 dE  8.4 c 0.66 r 0.87  middle: 20.33 dB 0.691 dE  8.0 c 0.62 r 0.89  far: 18.12 dB 0.556 dE 12.0 c 0.40 r 0.82
+  dark_channel near: 27.36 dB 0.797 dE  3.7 c 0.70 r 0.91  middle: 24.68 dB 0.738 dE  4.3 c 0.71 r 0.90  far: 17.88 dB 0.556 dE 10.2 c 0.47 r 0.81
+  imagescout   near: 21.95 dB 0.676 dE  7.5 c 0.35 r 0.90  middle: 21.00 dB 0.624 dE  7.3 c 0.33 r 0.90  far: 16.44 dB 0.406 dE  6.2 c 0.16 r 0.78
+  landscape    near: 22.19 dB 0.704 dE  7.2 c 0.45 r 0.87  middle: 21.47 dB 0.655 dE  6.4 c 0.45 r 0.87  far: 17.03 dB 0.461 dE  9.4 c 0.25 r 0.81
+  clear_air    near: 25.12 dB 0.776 dE  4.4 c 0.84 r 0.90  middle: 22.79 dB 0.724 dE  5.0 c 0.80 r 0.90  far: 17.87 dB 0.532 dE 10.7 c 0.36 r 0.79
+  oracle       near: 30.35 dB 0.820 dE  2.8 c 0.82 r 0.93  middle: 28.54 dB 0.777 dE  3.8 c 0.90 r 0.94  far: 20.09 dB 0.616 dE  8.6 c 0.95 r 0.89
+
+forest.mkv / smoke / zoom: veil error 0.2078, airlight error 0.6119, exponent error 0.436
+  decoded      near: 21.98 dB 0.691 dE  8.0 c 0.36 r 0.87  middle: 21.51 dB 0.642 dE  7.8 c 0.33 r 0.89  far: 16.30 dB 0.441 dE  6.6 c 0.14 r 0.59  edge: 13.80 dB 0.478 dE  3.9 c -0.01 r 0.14
+  clahe        near: 23.06 dB 0.760 dE  9.4 c 0.68 r 0.85  middle: 21.23 dB 0.694 dE  9.3 c 0.61 r 0.88  far: 17.43 dB 0.525 dE 10.5 c 0.36 r 0.67  edge: 12.80 dB 0.462 dE  5.4 c 0.01 r 0.16
+  dark_channel near: 26.23 dB 0.774 dE  5.9 c 0.58 r 0.88  middle: 24.19 dB 0.720 dE  7.2 c 0.54 r 0.90  far: 15.75 dB 0.459 dE 15.7 c 0.21 r 0.54  edge: 13.51 dB 0.454 dE 21.3 c -0.03 r 0.08
+  imagescout   near: 22.44 dB 0.695 dE  7.7 c 0.40 r 0.87  middle: 21.72 dB 0.641 dE  8.0 c 0.35 r 0.89  far: 16.12 dB 0.429 dE  6.1 c 0.14 r 0.57  edge: 13.73 dB 0.474 dE  3.4 c -0.01 r 0.13
+  landscape    near: 22.10 dB 0.710 dE  8.7 c 0.42 r 0.84  middle: 21.90 dB 0.661 dE  8.3 c 0.39 r 0.88  far: 16.70 dB 0.452 dE  7.8 c 0.17 r 0.62  edge: 14.06 dB 0.479 dE  5.8 c -0.00 r 0.15
+  clear_air    near: 27.62 dB 0.745 dE  4.9 c 0.65 r 0.86  middle: 25.01 dB 0.713 dE  6.2 c 0.69 r 0.89  far: 16.59 dB 0.488 dE 14.4 c 0.31 r 0.59  edge: 13.40 dB 0.464 dE 16.2 c -0.01 r 0.13
+  oracle       near: 31.00 dB 0.806 dE  2.9 c 0.77 r 0.89  middle: 29.16 dB 0.763 dE  3.7 c 0.88 r 0.93  far: 20.25 dB 0.524 dE  8.2 c 0.91 r 0.85  edge: 16.53 dB 0.369 dE  6.6 c 0.61 r 0.61
+
+houses.mkv / light / wide: veil error 0.1443, airlight error 0.0319, exponent error -0.029
+  decoded      near: 23.99 dB 0.687 dE  3.3 c 0.73 r 0.90  middle: 18.55 dB 0.541 dE  4.4 c 0.45 r 0.85
+  clahe        near: 22.64 dB 0.693 dE  4.9 c 0.87 r 0.89  middle: 21.13 dB 0.582 dE  6.2 c 0.59 r 0.85
+  dark_channel near: 20.63 dB 0.688 dE  6.2 c 0.76 r 0.90  middle: 19.05 dB 0.583 dE  6.3 c 0.63 r 0.85
+  imagescout   near: 24.05 dB 0.686 dE  3.4 c 0.73 r 0.90  middle: 18.61 dB 0.538 dE  4.3 c 0.45 r 0.85
+  landscape    near: 23.89 dB 0.687 dE  3.9 c 0.75 r 0.89  middle: 19.25 dB 0.562 dE  5.0 c 0.51 r 0.85
+  clear_air    near: 24.44 dB 0.703 dE  4.2 c 0.86 r 0.91  middle: 22.03 dB 0.601 dE  4.1 c 0.76 r 0.85
+  oracle       near: 25.82 dB 0.703 dE  2.8 c 0.84 r 0.91  middle: 23.87 dB 0.611 dE  4.0 c 0.76 r 0.86
+
+houses.mkv / light / zoom: veil error 0.1207, airlight error 0.2961, exponent error 0.078
+  decoded      near: 24.76 dB 0.694 dE  3.0 c 0.80 r 0.91
+  clahe        near: 22.31 dB 0.692 dE  4.1 c 0.84 r 0.88
+  dark_channel near: 22.84 dB 0.687 dE  3.5 c 0.77 r 0.91
+  imagescout   near: 24.76 dB 0.694 dE  3.0 c 0.80 r 0.91
+  landscape    near: 24.28 dB 0.693 dE  3.2 c 0.80 r 0.90
+  clear_air    near: 23.96 dB 0.695 dE  3.0 c 0.84 r 0.91
+  oracle       near: 25.35 dB 0.697 dE  2.8 c 0.85 r 0.92
+
+houses.mkv / heavy / wide: veil error 0.0853, airlight error 0.1244, exponent error 0.21
+  decoded      near: 22.43 dB 0.688 dE  3.3 c 0.68 r 0.87  middle: 21.94 dB 0.628 dE  4.2 c 0.58 r 0.87  far: 17.12 dB 0.469 dE  6.1 c 0.31 r 0.81  edge: 18.93 dB 0.385 dE  7.9 c 0.10 r 0.62
+  clahe        near: 22.55 dB 0.709 dE  4.2 c 1.06 r 0.87  middle: 22.47 dB 0.656 dE  6.1 c 0.79 r 0.87  far: 18.91 dB 0.516 dE  7.7 c 0.47 r 0.82  edge: 19.76 dB 0.402 dE  9.1 c 0.16 r 0.61
+  dark_channel near: 22.09 dB 0.718 dE  8.1 c 0.93 r 0.87  middle: 20.50 dB 0.661 dE  7.0 c 0.76 r 0.88  far: 18.97 dB 0.532 dE  7.3 c 0.54 r 0.83  edge: 16.24 dB 0.408 dE 10.2 c 0.25 r 0.62
+  imagescout   near: 22.35 dB 0.664 dE  3.4 c 0.63 r 0.86  middle: 21.85 dB 0.607 dE  4.3 c 0.55 r 0.86  far: 17.11 dB 0.458 dE  6.1 c 0.30 r 0.81  edge: 18.81 dB 0.383 dE  7.9 c 0.10 r 0.61
+  landscape    near: 23.19 dB 0.698 dE  3.3 c 0.76 r 0.86  middle: 22.35 dB 0.639 dE  4.5 c 0.66 r 0.87  far: 17.87 dB 0.498 dE  6.4 c 0.40 r 0.82  edge: 19.16 dB 0.397 dE  8.0 c 0.14 r 0.62
+  clear_air    near: 24.07 dB 0.719 dE  5.9 c 0.98 r 0.88  middle: 22.71 dB 0.654 dE  6.2 c 0.80 r 0.89  far: 19.57 dB 0.514 dE  6.4 c 0.52 r 0.82  edge: 18.76 dB 0.388 dE  8.9 c 0.13 r 0.50
+  oracle       near: 26.64 dB 0.719 dE  3.4 c 0.78 r 0.89  middle: 24.91 dB 0.670 dE  3.7 c 0.80 r 0.90  far: 21.38 dB 0.550 dE  6.6 c 0.75 r 0.84  edge: 18.17 dB 0.414 dE 12.6 c 0.56 r 0.61
+
+houses.mkv / heavy / zoom: veil error 0.0586, airlight error 0.4229, exponent error 0.245
+  decoded      near: 23.66 dB 0.704 dE  3.4 c 0.83 r 0.88  middle: 23.03 dB 0.660 dE  3.9 c 0.69 r 0.90
+  clahe        near: 22.43 dB 0.705 dE  3.8 c 1.06 r 0.88  middle: 22.18 dB 0.675 dE  4.9 c 0.81 r 0.89
+  dark_channel near: 23.78 dB 0.707 dE  3.8 c 0.89 r 0.88  middle: 22.61 dB 0.674 dE  4.2 c 0.75 r 0.90
+  imagescout   near: 23.58 dB 0.693 dE  3.5 c 0.83 r 0.88  middle: 23.05 dB 0.645 dE  3.9 c 0.69 r 0.90
+  landscape    near: 23.96 dB 0.684 dE  3.4 c 0.80 r 0.86  middle: 23.09 dB 0.667 dE  4.1 c 0.73 r 0.89
+  clear_air    near: 23.71 dB 0.701 dE  3.5 c 0.98 r 0.88  middle: 22.52 dB 0.652 dE  4.3 c 0.77 r 0.89
+  oracle       near: 26.09 dB 0.706 dE  3.1 c 0.81 r 0.89  middle: 24.80 dB 0.682 dE  3.5 c 0.84 r 0.91
+
+houses.mkv / patchy / wide: veil error 0.1066, airlight error 0.0339, exponent error -0.261
+  decoded      near: 20.60 dB 0.699 dE  5.3 c 0.68 r 0.88  middle: 20.65 dB 0.568 dE  5.4 c 0.52 r 0.86  far: 15.23 dB 0.423 dE  6.0 c 0.26 r 0.78
+  clahe        near: 22.14 dB 0.708 dE  5.6 c 0.90 r 0.86  middle: 20.13 dB 0.602 dE  6.7 c 0.66 r 0.87  far: 17.33 dB 0.462 dE  7.8 c 0.37 r 0.78
+  dark_channel near: 20.73 dB 0.720 dE  9.1 c 0.79 r 0.89  middle: 19.42 dB 0.604 dE  7.2 c 0.65 r 0.88  far: 17.13 dB 0.468 dE  8.2 c 0.40 r 0.79
+  imagescout   near: 20.53 dB 0.682 dE  5.4 c 0.63 r 0.88  middle: 20.59 dB 0.547 dE  5.4 c 0.50 r 0.86  far: 15.11 dB 0.413 dE  5.9 c 0.26 r 0.78
+  landscape    near: 20.79 dB 0.700 dE  5.4 c 0.72 r 0.87  middle: 21.06 dB 0.584 dE  5.8 c 0.59 r 0.87  far: 15.54 dB 0.442 dE  6.8 c 0.32 r 0.79
+  clear_air    near: 22.24 dB 0.724 dE  6.8 c 0.84 r 0.90  middle: 21.30 dB 0.598 dE  6.0 c 0.68 r 0.88  far: 16.72 dB 0.456 dE  6.4 c 0.42 r 0.76
+  oracle       near: 26.93 dB 0.733 dE  3.2 c 0.81 r 0.91  middle: 23.90 dB 0.632 dE  4.3 c 0.81 r 0.89  far: 21.21 dB 0.513 dE  6.9 c 0.70 r 0.80
+
+houses.mkv / patchy / zoom: veil error 0.1324, airlight error 0.1015, exponent error -0.084
+  decoded      near: 20.89 dB 0.671 dE  5.3 c 0.62 r 0.88  middle: 19.77 dB 0.499 dE  5.5 c 0.47 r 0.86  far: 14.29 dB 0.314 dE  8.2 c 0.26 r 0.81
+  clahe        near: 22.14 dB 0.702 dE  5.1 c 0.93 r 0.87  middle: 19.67 dB 0.554 dE  6.1 c 0.61 r 0.85  far: 16.11 dB 0.363 dE  9.5 c 0.36 r 0.81
+  dark_channel near: 22.67 dB 0.724 dE  7.0 c 0.87 r 0.90  middle: 20.62 dB 0.561 dE  6.6 c 0.62 r 0.87  far: 16.47 dB 0.383 dE  9.6 c 0.41 r 0.82
+  imagescout   near: 20.82 dB 0.650 dE  5.4 c 0.61 r 0.88  middle: 19.77 dB 0.483 dE  5.4 c 0.47 r 0.85  far: 14.25 dB 0.308 dE  8.2 c 0.27 r 0.80
+  landscape    near: 20.93 dB 0.659 dE  5.4 c 0.64 r 0.85  middle: 20.03 dB 0.521 dE  5.7 c 0.51 r 0.86  far: 14.29 dB 0.337 dE  8.8 c 0.31 r 0.83
+  clear_air    near: 22.93 dB 0.720 dE  5.1 c 0.87 r 0.90  middle: 20.88 dB 0.538 dE  5.7 c 0.60 r 0.86  far: 16.00 dB 0.354 dE  9.0 c 0.39 r 0.81
+  oracle       near: 26.17 dB 0.727 dE  3.1 c 0.82 r 0.91  middle: 23.26 dB 0.589 dE  4.3 c 0.80 r 0.89  far: 19.64 dB 0.462 dE  7.2 c 0.73 r 0.83
+
+houses.mkv / hills / wide: veil error 0.1822, airlight error 0.0283, exponent error -0.268
+  decoded      near: 22.89 dB 0.676 dE  3.7 c 0.63 r 0.89  middle: 19.43 dB 0.533 dE  5.6 c 0.39 r 0.86  far: 14.79 dB 0.358 dE  7.2 c 0.18 r 0.76  edge: 13.71 dB 0.302 dE  7.4 c 0.03 r 0.39
+  clahe        near: 23.01 dB 0.700 dE  4.9 c 0.89 r 0.87  middle: 21.52 dB 0.594 dE  7.0 c 0.60 r 0.86  far: 16.26 dB 0.419 dE  8.1 c 0.32 r 0.76  edge: 14.59 dB 0.308 dE  7.9 c 0.06 r 0.38
+  dark_channel near: 21.37 dB 0.704 dE  7.2 c 0.80 r 0.89  middle: 19.15 dB 0.604 dE  7.2 c 0.65 r 0.88  far: 16.79 dB 0.452 dE  8.5 c 0.42 r 0.77  edge: 15.85 dB 0.312 dE 11.3 c 0.10 r 0.39
+  imagescout   near: 22.80 dB 0.664 dE  3.7 c 0.61 r 0.89  middle: 19.48 dB 0.516 dE  5.6 c 0.37 r 0.86  far: 14.72 dB 0.345 dE  7.2 c 0.18 r 0.76  edge: 13.52 dB 0.301 dE  7.3 c 0.03 r 0.38
+  landscape    near: 22.98 dB 0.683 dE  4.0 c 0.68 r 0.89  middle: 20.21 dB 0.559 dE  6.0 c 0.47 r 0.86  far: 15.16 dB 0.389 dE  7.4 c 0.24 r 0.77  edge: 13.47 dB 0.303 dE  7.2 c 0.05 r 0.38
+  clear_air    near: 23.72 dB 0.703 dE  4.7 c 0.76 r 0.90  middle: 21.22 dB 0.585 dE  5.9 c 0.57 r 0.87  far: 14.57 dB 0.367 dE  7.7 c 0.22 r 0.71  edge: 12.74 dB 0.296 dE  7.0 c 0.02 r 0.30
+  oracle       near: 25.92 dB 0.707 dE  3.6 c 0.79 r 0.91  middle: 23.36 dB 0.624 dE  4.5 c 0.76 r 0.89  far: 19.88 dB 0.487 dE  8.2 c 0.66 r 0.79  edge: 15.34 dB 0.292 dE 19.9 c 0.37 r 0.39
+
+houses.mkv / hills / zoom: veil error 0.0729, airlight error 0.3865, exponent error 0.08
+  decoded      near: 24.21 dB 0.691 dE  3.4 c 0.75 r 0.91  middle: 19.71 dB 0.601 dE  5.5 c 0.60 r 0.91
+  clahe        near: 22.50 dB 0.696 dE  4.3 c 0.87 r 0.88  middle: 20.78 dB 0.641 dE  7.1 c 0.69 r 0.90
+  dark_channel near: 23.22 dB 0.695 dE  3.6 c 0.78 r 0.90  middle: 19.89 dB 0.629 dE  5.7 c 0.67 r 0.91
+  imagescout   near: 24.19 dB 0.684 dE  3.4 c 0.77 r 0.90  middle: 19.84 dB 0.589 dE  5.5 c 0.61 r 0.91
+  landscape    near: 23.96 dB 0.690 dE  3.6 c 0.78 r 0.89  middle: 20.12 dB 0.618 dE  6.0 c 0.63 r 0.91
+  clear_air    near: 23.56 dB 0.694 dE  3.5 c 0.83 r 0.90  middle: 20.73 dB 0.621 dE  5.7 c 0.71 r 0.91
+  oracle       near: 25.48 dB 0.701 dE  3.0 c 0.85 r 0.91  middle: 23.33 dB 0.663 dE  4.2 c 0.84 r 0.92
+
+houses.mkv / dim / wide: veil error 0.1139, airlight error 0.5585, exponent error 0.176
+  decoded      near: 25.58 dB 0.717 dE  3.0 c 0.97 r 0.89  middle: 23.44 dB 0.663 dE  3.9 c 0.71 r 0.90  far: 19.23 dB 0.491 dE  5.2 c 0.35 r 0.81
+  clahe        near: 21.96 dB 0.703 dE  4.4 c 1.05 r 0.87  middle: 22.30 dB 0.672 dE  6.3 c 0.77 r 0.90  far: 18.76 dB 0.515 dE  7.7 c 0.44 r 0.81
+  dark_channel near: 21.12 dB 0.692 dE  4.7 c 0.73 r 0.87  middle: 19.48 dB 0.647 dE  5.7 c 0.64 r 0.91  far: 15.52 dB 0.496 dE  4.7 c 0.43 r 0.81
+  imagescout   near: 25.52 dB 0.716 dE  3.5 c 0.96 r 0.89  middle: 23.38 dB 0.656 dE  4.0 c 0.71 r 0.90  far: 19.11 dB 0.488 dE  4.9 c 0.36 r 0.81
+  landscape    near: 25.17 dB 0.711 dE  2.8 c 0.98 r 0.88  middle: 23.44 dB 0.668 dE  4.4 c 0.73 r 0.90  far: 19.10 dB 0.509 dE  6.1 c 0.41 r 0.81
+  clear_air    near: 24.17 dB 0.709 dE  3.6 c 0.87 r 0.88  middle: 22.74 dB 0.658 dE  4.8 c 0.72 r 0.91  far: 16.30 dB 0.502 dE  5.2 c 0.48 r 0.80
+  oracle       near: 27.02 dB 0.711 dE  2.7 c 0.81 r 0.89  middle: 24.55 dB 0.680 dE  3.7 c 0.83 r 0.91  far: 22.53 dB 0.557 dE  5.3 c 0.72 r 0.82
+
+houses.mkv / dim / zoom: veil error 0.1002, airlight error 1.1008, exponent error 0.027
+  decoded      near: 25.86 dB 0.702 dE  2.8 c 0.90 r 0.89  middle: 23.96 dB 0.691 dE  3.6 c 0.78 r 0.93
+  clahe        near: 22.77 dB 0.694 dE  3.5 c 1.02 r 0.88  middle: 21.73 dB 0.691 dE  5.6 c 0.77 r 0.91
+  dark_channel near: 24.00 dB 0.695 dE  3.5 c 0.89 r 0.88  middle: 22.14 dB 0.688 dE  3.9 c 0.75 r 0.92
+  imagescout   near: 25.76 dB 0.699 dE  3.0 c 0.93 r 0.89  middle: 23.79 dB 0.685 dE  3.6 c 0.79 r 0.92
+  landscape    near: 25.37 dB 0.698 dE  2.8 c 0.94 r 0.88  middle: 23.52 dB 0.692 dE  4.1 c 0.76 r 0.92
+  clear_air    near: 24.52 dB 0.695 dE  2.8 c 0.96 r 0.88  middle: 23.17 dB 0.683 dE  3.9 c 0.78 r 0.92
+  oracle       near: 26.12 dB 0.696 dE  2.7 c 0.82 r 0.89  middle: 24.38 dB 0.701 dE  3.5 c 0.85 r 0.93
+
+houses.mkv / smoke / wide: veil error 0.1325, airlight error 0.238, exponent error 0.431
+  decoded      near: 25.35 dB 0.710 dE  3.8 c 0.88 r 0.91  middle: 22.29 dB 0.640 dE  4.5 c 0.63 r 0.90  far: 16.97 dB 0.456 dE 12.9 c 0.16 r 0.65  edge: 15.60 dB 0.545 dE 18.6 c 0.03 r 0.20
+  clahe        near: 22.61 dB 0.699 dE  5.1 c 0.93 r 0.88  middle: 21.36 dB 0.660 dE  6.6 c 0.74 r 0.90  far: 17.78 dB 0.475 dE 11.2 c 0.23 r 0.65  edge: 16.01 dB 0.544 dE 15.2 c 0.04 r 0.19
+  dark_channel near: 21.04 dB 0.697 dE  6.6 c 0.77 r 0.90  middle: 20.74 dB 0.659 dE  6.2 c 0.72 r 0.91  far: 16.06 dB 0.475 dE 16.6 c 0.25 r 0.65  edge: 14.52 dB 0.540 dE 24.5 c 0.05 r 0.21
+  imagescout   near: 25.34 dB 0.707 dE  4.1 c 0.88 r 0.91  middle: 22.50 dB 0.633 dE  4.4 c 0.64 r 0.90  far: 17.10 dB 0.456 dE 13.5 c 0.17 r 0.64  edge: 15.53 dB 0.546 dE 19.9 c 0.03 r 0.20
+  landscape    near: 25.04 dB 0.705 dE  3.7 c 0.89 r 0.90  middle: 22.72 dB 0.654 dE  4.8 c 0.70 r 0.90  far: 17.62 dB 0.471 dE 12.6 c 0.22 r 0.65  edge: 15.80 dB 0.546 dE 18.1 c 0.04 r 0.20
+  clear_air    near: 24.98 dB 0.709 dE  4.2 c 0.91 r 0.90  middle: 22.69 dB 0.660 dE  4.5 c 0.78 r 0.90  far: 17.24 dB 0.477 dE 13.0 c 0.27 r 0.64  edge: 14.78 dB 0.545 dE 23.0 c 0.05 r 0.19
+  oracle       near: 26.52 dB 0.708 dE  2.6 c 0.82 r 0.91  middle: 24.32 dB 0.675 dE  3.6 c 0.82 r 0.91  far: 21.49 dB 0.497 dE  6.9 c 0.56 r 0.66  edge: 16.21 dB 0.457 dE 15.1 c 0.34 r 0.28
+
+houses.mkv / smoke / zoom: veil error 0.0795, airlight error 0.629, exponent error 0.37
+  decoded      near: 25.31 dB 0.708 dE  2.9 c 0.86 r 0.91  middle: 22.70 dB 0.621 dE  4.2 c 0.64 r 0.91
+  clahe        near: 22.21 dB 0.701 dE  4.0 c 0.89 r 0.89  middle: 22.63 dB 0.642 dE  5.7 c 0.71 r 0.90
+  dark_channel near: 23.25 dB 0.699 dE  3.6 c 0.79 r 0.91  middle: 21.64 dB 0.638 dE  4.8 c 0.72 r 0.91
+  imagescout   near: 25.23 dB 0.706 dE  3.1 c 0.88 r 0.91  middle: 22.90 dB 0.621 dE  4.1 c 0.67 r 0.91
+  landscape    near: 24.75 dB 0.704 dE  3.0 c 0.85 r 0.90  middle: 22.88 dB 0.638 dE  4.6 c 0.68 r 0.91
+  clear_air    near: 24.09 dB 0.702 dE  3.0 c 0.88 r 0.91  middle: 22.24 dB 0.632 dE  4.2 c 0.72 r 0.91
+  oracle       near: 25.68 dB 0.707 dE  2.7 c 0.85 r 0.92  middle: 24.37 dB 0.657 dE  3.4 c 0.84 r 0.92
+
+ranch.mkv / light / wide: veil error 0.0393, airlight error 0.06, exponent error 0.057
+  decoded      near: 21.07 dB 0.769 dE  7.9 c 0.57 r 0.89  middle: 13.62 dB 0.491 dE 12.5 c 0.13 r 0.68
+  clahe        near: 22.78 dB 0.801 dE  8.0 c 0.87 r 0.88  middle: 16.62 dB 0.578 dE 12.0 c 0.30 r 0.69
+  dark_channel near: 23.10 dB 0.820 dE  8.8 c 0.84 r 0.90  middle: 17.64 dB 0.610 dE 18.8 c 0.41 r 0.68
+  imagescout   near: 21.07 dB 0.769 dE  7.9 c 0.57 r 0.89  middle: 13.62 dB 0.491 dE 12.5 c 0.13 r 0.68
+  landscape    near: 21.54 dB 0.781 dE  8.2 c 0.66 r 0.89  middle: 14.14 dB 0.512 dE 12.1 c 0.21 r 0.65
+  clear_air    near: 25.61 dB 0.816 dE  4.7 c 1.00 r 0.90  middle: 18.48 dB 0.591 dE  9.7 c 0.42 r 0.64
+  oracle       near: 29.42 dB 0.844 dE  3.5 c 0.83 r 0.91  middle: 24.52 dB 0.657 dE  6.2 c 0.60 r 0.72
+
+ranch.mkv / light / zoom: veil error 0.0618, airlight error 0.0919, exponent error 0.149
+  decoded      near: 23.58 dB 0.823 dE  6.2 c 0.79 r 0.91
+  clahe        near: 22.89 dB 0.809 dE  7.7 c 0.99 r 0.89
+  dark_channel near: 24.96 dB 0.839 dE  6.3 c 0.87 r 0.91
+  imagescout   near: 23.58 dB 0.823 dE  6.2 c 0.79 r 0.91
+  landscape    near: 23.86 dB 0.824 dE  6.9 c 0.83 r 0.91
+  clear_air    near: 24.46 dB 0.820 dE  5.4 c 0.95 r 0.91
+  oracle       near: 29.47 dB 0.856 dE  3.4 c 0.86 r 0.92
+
+ranch.mkv / heavy / wide: veil error 0.1281, airlight error 0.1249, exponent error -0.119
+  decoded      near: 16.56 dB 0.731 dE  9.0 c 0.49 r 0.91  middle: 18.52 dB 0.625 dE 10.0 c 0.31 r 0.84  far: 16.21 dB 0.549 dE 13.2 c 0.10 r 0.73  edge: 13.80 dB 0.395 dE 13.2 c 0.02 r 0.46
+  clahe        near: 17.96 dB 0.747 dE  9.8 c 0.78 r 0.85  middle: 20.44 dB 0.702 dE 10.1 c 0.57 r 0.82  far: 17.27 dB 0.605 dE 12.5 c 0.28 r 0.72  edge: 13.54 dB 0.412 dE 12.7 c 0.09 r 0.45
+  dark_channel near: 19.86 dB 0.825 dE 13.1 c 0.90 r 0.90  middle: 21.42 dB 0.751 dE 10.0 c 0.73 r 0.86  far: 18.76 dB 0.631 dE 11.7 c 0.44 r 0.73  edge: 14.13 dB 0.428 dE 13.6 c 0.16 r 0.47
+  imagescout   near: 16.60 dB 0.716 dE  9.0 c 0.48 r 0.91  middle: 18.55 dB 0.615 dE  9.9 c 0.30 r 0.84  far: 16.15 dB 0.543 dE 13.3 c 0.09 r 0.72  edge: 13.84 dB 0.395 dE 13.8 c 0.02 r 0.44
+  landscape    near: 16.97 dB 0.752 dE  9.7 c 0.59 r 0.90  middle: 19.06 dB 0.653 dE  9.8 c 0.39 r 0.83  far: 16.52 dB 0.565 dE 12.6 c 0.16 r 0.71  edge: 13.43 dB 0.400 dE 12.3 c 0.05 r 0.46
+  clear_air    near: 18.59 dB 0.795 dE  8.3 c 0.82 r 0.87  middle: 20.11 dB 0.707 dE  9.3 c 0.62 r 0.81  far: 15.43 dB 0.544 dE 13.4 c 0.13 r 0.59  edge: 13.49 dB 0.384 dE 13.3 c 0.00 r 0.11
+  oracle       near: 27.99 dB 0.848 dE  3.8 c 0.81 r 0.92  middle: 26.93 dB 0.776 dE  4.9 c 0.74 r 0.88  far: 22.88 dB 0.635 dE  8.5 c 0.63 r 0.72  edge: 15.82 dB 0.359 dE 15.9 c 0.41 r 0.45
+
+ranch.mkv / heavy / zoom: veil error 0.0723, airlight error 0.0649, exponent error 0.283
+  decoded      near: 17.73 dB 0.778 dE 10.4 c 0.75 r 0.90  middle: 19.73 dB 0.713 dE  9.2 c 0.54 r 0.84
+  clahe        near: 18.71 dB 0.739 dE  9.9 c 1.02 r 0.84  middle: 20.70 dB 0.728 dE  9.8 c 0.77 r 0.83
+  dark_channel near: 22.17 dB 0.846 dE 11.0 c 1.03 r 0.91  middle: 23.75 dB 0.789 dE  7.5 c 0.86 r 0.88
+  imagescout   near: 17.77 dB 0.769 dE 10.9 c 0.73 r 0.89  middle: 19.77 dB 0.706 dE  9.2 c 0.53 r 0.84
+  landscape    near: 18.06 dB 0.745 dE 11.2 c 0.74 r 0.85  middle: 20.32 dB 0.713 dE  9.5 c 0.58 r 0.83
+  clear_air    near: 21.98 dB 0.824 dE  7.9 c 1.01 r 0.90  middle: 20.89 dB 0.726 dE  8.9 c 0.78 r 0.84
+  oracle       near: 28.43 dB 0.864 dE  3.8 c 0.85 r 0.92  middle: 27.63 dB 0.802 dE  4.7 c 0.82 r 0.89
+
+ranch.mkv / patchy / wide: veil error 0.1215, airlight error 0.0827, exponent error -0.357
+  decoded      near: 17.31 dB 0.634 dE  9.6 c 0.34 r 0.88  middle: 17.70 dB 0.558 dE 11.2 c 0.17 r 0.81  far: 15.32 dB 0.466 dE 14.3 c 0.03 r 0.54  edge: 13.49 dB 0.413 dE 15.7 c 0.01 r 0.20
+  clahe        near: 18.30 dB 0.691 dE 10.4 c 0.50 r 0.85  middle: 18.07 dB 0.628 dE 11.2 c 0.34 r 0.81  far: 16.02 dB 0.491 dE 12.5 c 0.10 r 0.54  edge: 12.90 dB 0.407 dE 12.2 c 0.02 r 0.20
+  dark_channel near: 19.05 dB 0.739 dE 12.1 c 0.59 r 0.87  middle: 18.82 dB 0.656 dE 11.5 c 0.42 r 0.81  far: 16.19 dB 0.504 dE 12.0 c 0.18 r 0.54  edge: 12.25 dB 0.395 dE  9.4 c 0.04 r 0.21
+  imagescout   near: 17.37 dB 0.638 dE  9.4 c 0.35 r 0.87  middle: 17.68 dB 0.556 dE 11.2 c 0.17 r 0.81  far: 15.35 dB 0.463 dE 14.4 c 0.03 r 0.51  edge: 13.65 dB 0.414 dE 16.2 c 0.00 r 0.16
+  landscape    near: 17.61 dB 0.658 dE  9.6 c 0.39 r 0.87  middle: 17.89 dB 0.575 dE 11.1 c 0.21 r 0.80  far: 15.41 dB 0.472 dE 13.4 c 0.06 r 0.55  edge: 12.79 dB 0.407 dE 15.5 c 0.01 r 0.19
+  clear_air    near: 19.31 dB 0.738 dE  7.9 c 0.60 r 0.85  middle: 18.22 dB 0.620 dE 10.2 c 0.33 r 0.76  far: 14.65 dB 0.453 dE 14.4 c 0.02 r 0.30  edge: 13.76 dB 0.410 dE 15.0 c -0.00 r -0.11
+  oracle       near: 27.04 dB 0.809 dE  4.3 c 0.78 r 0.90  middle: 26.46 dB 0.742 dE  5.3 c 0.73 r 0.84  far: 20.31 dB 0.500 dE 10.0 c 0.48 r 0.56  edge: 15.41 dB 0.320 dE 18.6 c 0.27 r 0.29
+
+ranch.mkv / patchy / zoom: veil error 0.0766, airlight error 0.0665, exponent error -0.043
+  decoded      near: 18.12 dB 0.625 dE 11.7 c 0.39 r 0.80  middle: 16.95 dB 0.609 dE 10.7 c 0.31 r 0.78
+  clahe        near: 19.46 dB 0.731 dE 11.0 c 0.67 r 0.85  middle: 17.15 dB 0.659 dE 10.7 c 0.48 r 0.81
+  dark_channel near: 20.58 dB 0.790 dE 11.6 c 0.78 r 0.89  middle: 18.29 dB 0.688 dE 10.3 c 0.57 r 0.82
+  imagescout   near: 18.23 dB 0.640 dE 11.6 c 0.41 r 0.82  middle: 16.99 dB 0.611 dE 10.7 c 0.32 r 0.78
+  landscape    near: 18.29 dB 0.615 dE 11.7 c 0.39 r 0.77  middle: 17.05 dB 0.624 dE 10.8 c 0.35 r 0.79
+  clear_air    near: 20.60 dB 0.765 dE  9.4 c 0.87 r 0.87  middle: 17.51 dB 0.664 dE 10.1 c 0.58 r 0.79
+  oracle       near: 27.44 dB 0.829 dE  4.4 c 0.82 r 0.91  middle: 26.35 dB 0.753 dE  5.5 c 0.79 r 0.85
+
+ranch.mkv / hills / wide: veil error 0.0679, airlight error 0.0745, exponent error -0.056
+  decoded      near: 18.77 dB 0.705 dE  9.2 c 0.45 r 0.90  middle: 17.43 dB 0.572 dE 10.7 c 0.18 r 0.78  far: 16.00 dB 0.547 dE 13.5 c 0.08 r 0.67  edge: 13.92 dB 0.348 dE 20.5 c 0.01 r 0.35
+  clahe        near: 20.94 dB 0.764 dE  9.0 c 0.81 r 0.86  middle: 20.06 dB 0.669 dE  9.9 c 0.43 r 0.78  far: 16.86 dB 0.588 dE 10.2 c 0.26 r 0.67  edge: 13.96 dB 0.381 dE 14.9 c 0.07 r 0.45
+  dark_channel near: 21.53 dB 0.810 dE 11.1 c 0.85 r 0.90  middle: 20.84 dB 0.694 dE 10.8 c 0.51 r 0.78  far: 17.71 dB 0.601 dE 10.0 c 0.39 r 0.67  edge: 15.41 dB 0.397 dE 13.1 c 0.10 r 0.44
+  imagescout   near: 18.83 dB 0.705 dE  9.2 c 0.45 r 0.90  middle: 17.45 dB 0.572 dE 10.7 c 0.18 r 0.78  far: 16.02 dB 0.548 dE 13.5 c 0.08 r 0.67  edge: 13.92 dB 0.348 dE 20.5 c 0.01 r 0.34
+  landscape    near: 19.26 dB 0.732 dE  9.3 c 0.54 r 0.89  middle: 17.90 dB 0.590 dE 10.3 c 0.23 r 0.76  far: 16.07 dB 0.562 dE 12.9 c 0.15 r 0.65  edge: 13.47 dB 0.352 dE 18.6 c 0.03 r 0.32
+  clear_air    near: 23.17 dB 0.807 dE  7.0 c 0.93 r 0.90  middle: 21.43 dB 0.662 dE  7.5 c 0.48 r 0.75  far: 13.95 dB 0.567 dE 10.4 c 0.22 r 0.65  edge: 12.71 dB 0.330 dE 17.6 c 0.00 r 0.08
+  oracle       near: 28.50 dB 0.837 dE  3.8 c 0.82 r 0.91  middle: 26.78 dB 0.729 dE  5.2 c 0.72 r 0.81  far: 19.25 dB 0.548 dE 10.9 c 0.71 r 0.68  edge: 14.09 dB 0.394 dE 26.9 c 0.51 r 0.51
+
+ranch.mkv / hills / zoom: veil error 0.1168, airlight error 0.2277, exponent error 0.139
+  decoded      near: 20.73 dB 0.761 dE  8.8 c 0.62 r 0.89  middle: 17.44 dB 0.661 dE 10.0 c 0.34 r 0.83
+  clahe        near: 21.47 dB 0.772 dE  9.0 c 0.94 r 0.87  middle: 20.38 dB 0.730 dE  9.6 c 0.58 r 0.84
+  dark_channel near: 24.32 dB 0.831 dE  8.1 c 0.92 r 0.91  middle: 21.13 dB 0.753 dE  9.0 c 0.63 r 0.84
+  imagescout   near: 20.91 dB 0.767 dE  8.7 c 0.64 r 0.89  middle: 17.58 dB 0.666 dE  9.9 c 0.36 r 0.84
+  landscape    near: 21.10 dB 0.762 dE  9.7 c 0.66 r 0.88  middle: 17.78 dB 0.673 dE  9.3 c 0.36 r 0.83
+  clear_air    near: 22.43 dB 0.797 dE  7.4 c 0.81 r 0.90  middle: 17.54 dB 0.662 dE 10.6 c 0.43 r 0.78
+  oracle       near: 28.53 dB 0.843 dE  3.8 c 0.84 r 0.92  middle: 27.74 dB 0.780 dE  4.5 c 0.81 r 0.86
+
+ranch.mkv / dim / wide: veil error 0.1041, airlight error 0.0825, exponent error -0.269
+  decoded      near: 22.90 dB 0.834 dE  7.2 c 0.87 r 0.92  middle: 22.48 dB 0.748 dE  8.0 c 0.54 r 0.85  far: 15.87 dB 0.519 dE 12.3 c 0.15 r 0.68
+  clahe        near: 22.49 dB 0.810 dE  7.2 c 1.06 r 0.91  middle: 23.08 dB 0.775 dE  9.0 c 0.70 r 0.85  far: 18.88 dB 0.565 dE 10.7 c 0.22 r 0.68
+  dark_channel near: 22.26 dB 0.831 dE 10.3 c 0.98 r 0.92  middle: 22.24 dB 0.775 dE  7.8 c 0.70 r 0.86  far: 18.70 dB 0.582 dE 19.6 c 0.28 r 0.68
+  imagescout   near: 23.32 dB 0.835 dE  7.4 c 0.89 r 0.92  middle: 23.00 dB 0.751 dE  7.8 c 0.56 r 0.86  far: 16.08 dB 0.522 dE 12.4 c 0.16 r 0.67
+  landscape    near: 23.11 dB 0.828 dE  7.0 c 0.94 r 0.91  middle: 22.94 dB 0.758 dE  8.0 c 0.59 r 0.85  far: 16.50 dB 0.530 dE 12.1 c 0.18 r 0.67
+  clear_air    near: 24.29 dB 0.817 dE  6.3 c 1.12 r 0.92  middle: 24.14 dB 0.761 dE  6.6 c 0.91 r 0.85  far: 15.92 dB 0.509 dE 15.6 c 0.18 r 0.55
+  oracle       near: 29.14 dB 0.865 dE  3.5 c 0.86 r 0.93  middle: 28.74 dB 0.809 dE  4.1 c 0.80 r 0.88  far: 22.80 dB 0.606 dE  7.4 c 0.62 r 0.67
+
+ranch.mkv / dim / zoom: veil error 0.1432, airlight error 0.6234, exponent error 0.103
+  decoded      near: 24.81 dB 0.846 dE  5.8 c 0.97 r 0.93  middle: 23.89 dB 0.802 dE  6.2 c 0.66 r 0.89
+  clahe        near: 22.32 dB 0.803 dE  7.5 c 1.15 r 0.91  middle: 23.14 dB 0.801 dE  9.0 c 0.79 r 0.87
+  dark_channel near: 23.96 dB 0.840 dE  8.5 c 1.00 r 0.92  middle: 23.70 dB 0.816 dE  7.7 c 0.78 r 0.88
+  imagescout   near: 24.87 dB 0.846 dE  5.9 c 0.99 r 0.93  middle: 24.01 dB 0.804 dE  6.1 c 0.67 r 0.89
+  landscape    near: 24.60 dB 0.837 dE  6.6 c 1.00 r 0.92  middle: 24.54 dB 0.812 dE  6.3 c 0.72 r 0.89
+  clear_air    near: 25.02 dB 0.826 dE  5.0 c 0.97 r 0.92  middle: 22.85 dB 0.781 dE  6.9 c 0.83 r 0.87
+  oracle       near: 28.70 dB 0.865 dE  3.7 c 0.88 r 0.93  middle: 29.36 dB 0.837 dE  3.7 c 0.84 r 0.90
+
+ranch.mkv / smoke / wide: veil error 0.1396, airlight error 0.0636, exponent error 0.197
+  decoded      near: 20.85 dB 0.768 dE  6.7 c 0.58 r 0.90  middle: 19.45 dB 0.662 dE  8.4 c 0.38 r 0.84  far: 13.36 dB 0.451 dE 11.2 c 0.07 r 0.41
+  clahe        near: 21.29 dB 0.775 dE  8.7 c 0.81 r 0.87  middle: 20.35 dB 0.712 dE  9.5 c 0.57 r 0.83  far: 15.62 dB 0.497 dE 10.8 c 0.14 r 0.46
+  dark_channel near: 23.02 dB 0.814 dE  6.5 c 0.80 r 0.90  middle: 20.89 dB 0.722 dE  7.1 c 0.60 r 0.84  far: 16.42 dB 0.515 dE 18.8 c 0.18 r 0.49
+  imagescout   near: 21.36 dB 0.775 dE  6.2 c 0.61 r 0.90  middle: 19.85 dB 0.667 dE  8.1 c 0.40 r 0.84  far: 13.28 dB 0.450 dE 10.9 c 0.07 r 0.40
+  landscape    near: 21.34 dB 0.783 dE  6.4 c 0.67 r 0.89  middle: 19.75 dB 0.675 dE  8.1 c 0.44 r 0.82  far: 13.91 dB 0.465 dE 10.8 c 0.10 r 0.46
+  clear_air    near: 22.44 dB 0.800 dE  5.1 c 0.82 r 0.90  middle: 20.69 dB 0.700 dE  6.9 c 0.62 r 0.83  far: 13.33 dB 0.439 dE 12.0 c 0.06 r 0.25
+  oracle       near: 29.00 dB 0.845 dE  3.4 c 0.82 r 0.92  middle: 28.44 dB 0.783 dE  4.1 c 0.77 r 0.86  far: 20.94 dB 0.533 dE  9.9 c 0.51 r 0.57
+
+ranch.mkv / smoke / zoom: veil error 0.1432, airlight error 0.417, exponent error 0.464
+  decoded      near: 22.99 dB 0.811 dE  5.7 c 0.79 r 0.90  middle: 21.18 dB 0.733 dE  6.9 c 0.58 r 0.87
+  clahe        near: 22.57 dB 0.802 dE  8.3 c 1.01 r 0.89  middle: 21.23 dB 0.753 dE  8.8 c 0.75 r 0.86
+  dark_channel near: 24.44 dB 0.828 dE  4.8 c 0.86 r 0.91  middle: 22.97 dB 0.768 dE  6.2 c 0.72 r 0.87
+  imagescout   near: 23.15 dB 0.814 dE  5.6 c 0.80 r 0.91  middle: 21.27 dB 0.735 dE  6.8 c 0.59 r 0.87
+  landscape    near: 23.46 dB 0.814 dE  6.8 c 0.85 r 0.90  middle: 21.67 dB 0.747 dE  7.3 c 0.62 r 0.88
+  clear_air    near: 23.54 dB 0.806 dE  4.6 c 0.89 r 0.90  middle: 21.61 dB 0.730 dE  5.7 c 0.68 r 0.85
+  oracle       near: 29.33 dB 0.856 dE  3.4 c 0.86 r 0.92  middle: 28.91 dB 0.813 dE  3.6 c 0.83 r 0.89
+
+mean over the wide cases
+  decoded      near: 21.42 dB 0.694 dE  7.0 c 0.52 r 0.88  middle: 19.70 dB 0.598 dE  7.3 c 0.37 r 0.86  far: 16.40 dB 0.470 dE  9.1 c 0.17 r 0.72  edge: 15.33 dB 0.371 dE 11.9 c 0.04 r 0.45
+  clahe        near: 22.02 dB 0.734 dE  7.3 c 0.82 r 0.86  middle: 20.95 dB 0.665 dE  8.1 c 0.59 r 0.86  far: 17.75 dB 0.532 dE  9.6 c 0.32 r 0.73  edge: 15.70 dB 0.405 dE 11.0 c 0.12 r 0.47
+  dark_channel near: 22.54 dB 0.754 dE  8.3 c 0.73 r 0.88  middle: 20.94 dB 0.672 dE  8.2 c 0.61 r 0.86  far: 17.84 dB 0.546 dE 10.3 c 0.40 r 0.73  edge: 15.44 dB 0.419 dE 12.1 c 0.20 r 0.47
+  imagescout   near: 21.49 dB 0.689 dE  7.1 c 0.52 r 0.87  middle: 19.80 dB 0.593 dE  7.3 c 0.37 r 0.86  far: 16.41 dB 0.466 dE  9.1 c 0.17 r 0.71  edge: 15.34 dB 0.371 dE 12.1 c 0.04 r 0.43
+  landscape    near: 21.73 dB 0.707 dE  7.1 c 0.59 r 0.86  middle: 20.19 dB 0.617 dE  7.2 c 0.44 r 0.84  far: 16.80 dB 0.491 dE  9.3 c 0.23 r 0.72  edge: 15.26 dB 0.382 dE 11.6 c 0.07 r 0.45
+  clear_air    near: 23.99 dB 0.763 dE  5.7 c 0.87 r 0.89  middle: 21.97 dB 0.675 dE  6.4 c 0.67 r 0.85  far: 16.79 dB 0.519 dE  9.8 c 0.32 r 0.67  edge: 14.96 dB 0.387 dE 12.9 c 0.07 r 0.29
+  oracle       near: 28.29 dB 0.792 dE  3.3 c 0.81 r 0.91  middle: 26.15 dB 0.720 dE  4.4 c 0.80 r 0.89  far: 21.19 dB 0.568 dE  8.2 c 0.73 r 0.77  edge: 15.61 dB 0.397 dE 18.5 c 0.55 r 0.52
+
+mean over the zoom cases
+  decoded      near: 22.19 dB 0.684 dE  7.3 c 0.57 r 0.71  middle: 20.67 dB 0.634 dE  7.3 c 0.44 r 0.86  far: 17.04 dB 0.458 dE  7.4 c 0.17 r 0.77  edge: 15.06 dB 0.416 dE  5.3 c 0.02 r 0.34
+  clahe        near: 21.90 dB 0.723 dE  7.6 c 0.85 r 0.85  middle: 21.09 dB 0.681 dE  8.1 c 0.64 r 0.87  far: 18.69 dB 0.541 dE  8.9 c 0.39 r 0.78  edge: 14.49 dB 0.416 dE  5.8 c 0.05 r 0.35
+  dark_channel near: 24.21 dB 0.763 dE  6.4 c 0.77 r 0.89  middle: 22.56 dB 0.699 dE  6.8 c 0.64 r 0.88  far: 18.78 dB 0.544 dE  9.5 c 0.41 r 0.77  edge: 14.37 dB 0.401 dE 13.8 c 0.02 r 0.27
+  imagescout   near: 22.26 dB 0.680 dE  7.5 c 0.58 r 0.72  middle: 20.76 dB 0.630 dE  7.4 c 0.45 r 0.84  far: 17.04 dB 0.455 dE  7.3 c 0.19 r 0.76  edge: 14.99 dB 0.413 dE  5.4 c 0.01 r 0.31
+  landscape    near: 22.20 dB 0.673 dE  7.8 c 0.59 r 0.68  middle: 20.93 dB 0.642 dE  7.5 c 0.47 r 0.83  far: 17.33 dB 0.470 dE  7.2 c 0.20 r 0.78  edge: 15.18 dB 0.416 dE  6.2 c 0.01 r 0.33
+  clear_air    near: 24.98 dB 0.755 dE  4.7 c 0.84 r 0.89  middle: 22.66 dB 0.684 dE  6.0 c 0.68 r 0.87  far: 19.05 dB 0.531 dE  9.5 c 0.41 r 0.77  edge: 14.75 dB 0.415 dE 13.3 c 0.07 r 0.34
+  oracle       near: 28.28 dB 0.789 dE  3.3 c 0.82 r 0.91  middle: 26.73 dB 0.733 dE  4.2 c 0.84 r 0.90  far: 21.34 dB 0.578 dE  7.9 c 0.85 r 0.86  edge: 16.37 dB 0.384 dE 11.0 c 0.73 r 0.68
+
+wrote final3/tuned/scores.json

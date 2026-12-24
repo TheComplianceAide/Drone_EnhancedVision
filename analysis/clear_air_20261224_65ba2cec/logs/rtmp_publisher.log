@@ -1,0 +1,7 @@
+publisher killed at 20 s
+live.sh: line 4: 23240 Killed                  ffmpeg -v error -re -i pub.flv -c copy -f flv rtmp://127.0.0.1:1935/live/mavic3
+publisher back at 28 s
+[vost#0:0/copy @ 0x558b2fc126c0] Error submitting a packet to the muxer: Broken pipe
+[out#0/flv @ 0x558b2fb380c0] Error muxing a packet
+[out#0/flv @ 0x558b2fb380c0] Error writing trailer: Broken pipe
+[out#0/flv @ 0x558b2fb380c0] Error closing file: Broken pipe
