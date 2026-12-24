@@ -1,0 +1,236 @@
+
+lane.mkv / light / wide: veil error 0.0742, airlight error 0.3327, exponent error 0.174
+  decoded      near: 13.36 dB as shown 18.62 dB 0.731 dE  8.9 c 0.87 r 0.91  middle:  7.49 dB as shown 12.08 dB 0.437 dE  8.8 c 0.51 r 0.89
+  clahe        near: 15.43 dB as shown 18.03 dB 0.715 dE  9.7 c 1.04 r 0.90  middle: 10.22 dB as shown 14.67 dB 0.518 dE  8.8 c 0.63 r 0.90
+  dark_channel near: 17.19 dB as shown 18.72 dB 0.758 dE  8.1 c 0.87 r 0.93  middle: 15.16 dB as shown 15.37 dB 0.530 dE 14.5 c 0.62 r 0.91
+  imagescout   near: 13.36 dB as shown 18.62 dB 0.731 dE  8.9 c 0.87 r 0.91  middle:  7.49 dB as shown 12.08 dB 0.437 dE  8.8 c 0.51 r 0.89
+  landscape    near: 15.82 dB as shown 18.58 dB 0.724 dE 10.2 c 0.91 r 0.91  middle:  7.54 dB as shown 12.32 dB 0.459 dE  9.8 c 0.56 r 0.90
+  clear_air    near: 20.44 dB as shown 23.49 dB 0.807 dE  5.3 c 0.95 r 0.94  middle: 15.10 dB as shown 18.45 dB 0.604 dE 10.3 c 0.75 r 0.92
+  oracle       near: 25.87 dB as shown 26.15 dB 0.825 dE  3.6 c 0.89 r 0.95  middle: 20.48 dB as shown 20.78 dB 0.669 dE  6.5 c 0.83 r 0.92
+
+lane.mkv / light / zoom: veil error 0.0592, airlight error 0.192, exponent error 0.164
+  decoded      near: 17.64 dB as shown 24.69 dB 0.893 dE  3.8 c 0.95 r 0.96
+  clahe        near: 17.73 dB as shown 18.75 dB 0.838 dE 10.1 c 1.05 r 0.93
+  dark_channel near: 17.00 dB as shown 19.05 dB 0.849 dE  7.1 c 0.81 r 0.95
+  imagescout   near: 17.64 dB as shown 24.69 dB 0.893 dE  3.8 c 0.95 r 0.96
+  landscape    near: 22.09 dB as shown 23.92 dB 0.890 dE  6.6 c 0.97 r 0.96
+  clear_air    near: 21.40 dB as shown 22.85 dB 0.882 dE  6.3 c 0.84 r 0.96
+  oracle       near: 25.34 dB as shown 25.75 dB 0.900 dE  3.0 c 0.91 r 0.96
+
+lane.mkv / heavy / wide: veil error 0.1085, airlight error 0.2125, exponent error 0.329
+  decoded      near: 12.72 dB as shown 15.44 dB 0.709 dE 14.5 c 0.90 r 0.89  middle:  9.32 dB as shown 16.86 dB 0.660 dE 12.0 c 0.72 r 0.84  far:  5.67 dB as shown 11.44 dB 0.331 dE 10.3 c 0.33 r 0.81  edge:  5.54 dB as shown  9.47 dB 0.208 dE 11.0 c 0.18 r 0.81
+  clahe        near: 17.46 dB as shown 15.19 dB 0.652 dE 14.8 c 0.89 r 0.83  middle: 11.88 dB as shown 16.53 dB 0.627 dE 14.0 c 0.88 r 0.81  far:  7.45 dB as shown 13.53 dB 0.384 dE 10.1 c 0.48 r 0.82  edge:  7.03 dB as shown 11.80 dB 0.293 dE 10.4 c 0.31 r 0.81
+  dark_channel near: 18.29 dB as shown 19.16 dB 0.841 dE  9.1 c 1.06 r 0.95  middle: 16.39 dB as shown 18.42 dB 0.727 dE 10.9 c 0.87 r 0.91  far: 12.76 dB as shown 14.45 dB 0.422 dE 12.4 c 0.50 r 0.85  edge: 11.25 dB as shown 11.90 dB 0.304 dE 15.0 c 0.32 r 0.82
+  imagescout   near: 14.63 dB as shown 15.24 dB 0.681 dE 15.7 c 0.83 r 0.87  middle: 10.51 dB as shown 16.72 dB 0.642 dE 12.7 c 0.68 r 0.83  far:  6.17 dB as shown 11.58 dB 0.326 dE 10.2 c 0.33 r 0.80  edge:  5.90 dB as shown  9.44 dB 0.204 dE 11.2 c 0.19 r 0.81
+  landscape    near: 16.65 dB as shown 15.66 dB 0.672 dE 15.3 c 0.91 r 0.86  middle: 11.73 dB as shown 17.10 dB 0.640 dE 13.5 c 0.81 r 0.82  far:  6.37 dB as shown 12.47 dB 0.366 dE  9.8 c 0.41 r 0.83  edge:  5.54 dB as shown  9.79 dB 0.239 dE 10.7 c 0.23 r 0.82
+  clear_air    near: 16.77 dB as shown 21.29 dB 0.868 dE  6.0 c 1.06 r 0.96  middle: 15.80 dB as shown 20.83 dB 0.746 dE  7.9 c 0.92 r 0.92  far: 10.81 dB as shown 16.07 dB 0.437 dE  9.2 c 0.54 r 0.84  edge:  9.44 dB as shown 13.11 dB 0.301 dE 12.2 c 0.32 r 0.80
+  oracle       near: 24.31 dB as shown 25.00 dB 0.888 dE  4.3 c 0.93 r 0.96  middle: 24.06 dB as shown 25.21 dB 0.784 dE  5.0 c 0.85 r 0.93  far: 19.43 dB as shown 20.18 dB 0.556 dE  6.9 c 0.77 r 0.87  edge: 16.01 dB as shown 16.89 dB 0.497 dE 11.3 c 0.74 r 0.83
+
+lane.mkv / heavy / zoom: veil error 0.1051, airlight error 0.1919, exponent error 0.353
+  decoded      near: 13.51 dB as shown 21.64 dB 0.894 dE  7.0 c 1.08 r 0.97  middle: 12.16 dB as shown 22.29 dB 0.868 dE  5.9 c 0.92 r 0.95
+  clahe        near: 18.16 dB as shown 18.35 dB 0.829 dE 10.3 c 0.91 r 0.92  middle: 14.80 dB as shown 17.07 dB 0.806 dE 14.6 c 0.98 r 0.92
+  dark_channel near: 18.17 dB as shown 20.56 dB 0.885 dE  6.4 c 0.89 r 0.96  middle: 16.32 dB as shown 19.82 dB 0.849 dE  6.9 c 0.86 r 0.95
+  imagescout   near: 15.15 dB as shown 21.97 dB 0.894 dE  6.8 c 1.06 r 0.97  middle: 13.65 dB as shown 22.43 dB 0.863 dE  5.6 c 0.92 r 0.95
+  landscape    near: 17.43 dB as shown 21.89 dB 0.887 dE  7.4 c 1.02 r 0.96  middle: 15.72 dB as shown 21.32 dB 0.861 dE  9.7 c 0.98 r 0.94
+  clear_air    near: 17.16 dB as shown 21.95 dB 0.876 dE  6.1 c 0.82 r 0.96  middle: 18.25 dB as shown 21.04 dB 0.854 dE  8.5 c 0.83 r 0.94
+  oracle       near: 23.30 dB as shown 23.99 dB 0.906 dE  4.6 c 0.92 r 0.97  middle: 24.11 dB as shown 25.29 dB 0.886 dE  4.3 c 0.90 r 0.96
+
+lane.mkv / patchy / wide: veil error 0.1352, airlight error 0.2246, exponent error -0.011
+  decoded      near: 12.52 dB as shown 15.55 dB 0.706 dE 14.3 c 0.89 r 0.88  middle:  7.17 dB as shown 16.07 dB 0.551 dE 10.8 c 0.59 r 0.85  far:  7.00 dB as shown 11.45 dB 0.521 dE 14.8 c 0.40 r 0.86
+  clahe        near: 16.62 dB as shown 15.42 dB 0.661 dE 14.6 c 0.96 r 0.84  middle:  9.23 dB as shown 15.75 dB 0.546 dE 11.9 c 0.72 r 0.84  far:  9.32 dB as shown 14.63 dB 0.567 dE 10.5 c 0.53 r 0.85
+  dark_channel near: 16.43 dB as shown 16.77 dB 0.798 dE 14.8 c 1.02 r 0.95  middle: 14.10 dB as shown 16.90 dB 0.605 dE 13.1 c 0.70 r 0.88  far: 11.25 dB as shown 13.50 dB 0.575 dE 13.7 c 0.51 r 0.87
+  imagescout   near: 12.52 dB as shown 15.55 dB 0.706 dE 14.3 c 0.89 r 0.88  middle:  7.17 dB as shown 16.07 dB 0.551 dE 10.8 c 0.59 r 0.85  far:  7.00 dB as shown 11.45 dB 0.521 dE 14.8 c 0.40 r 0.86
+  landscape    near: 15.91 dB as shown 15.90 dB 0.693 dE 14.5 c 0.94 r 0.87  middle:  8.74 dB as shown 16.70 dB 0.566 dE 11.3 c 0.67 r 0.85  far:  7.10 dB as shown 11.50 dB 0.530 dE 12.8 c 0.42 r 0.86
+  clear_air    near: 16.58 dB as shown 20.03 dB 0.824 dE  8.4 c 1.08 r 0.95  middle: 11.68 dB as shown 18.98 dB 0.625 dE  9.7 c 0.78 r 0.89  far: 10.85 dB as shown 15.81 dB 0.622 dE 10.6 c 0.60 r 0.88
+  oracle       near: 24.56 dB as shown 25.26 dB 0.864 dE  4.3 c 0.91 r 0.96  middle: 22.49 dB as shown 23.27 dB 0.690 dE  5.8 c 0.82 r 0.90  far: 18.26 dB as shown 18.97 dB 0.676 dE  9.9 c 0.82 r 0.89
+
+lane.mkv / patchy / zoom: veil error 0.0758, airlight error 0.1029, exponent error -0.045
+  decoded      near: 14.02 dB as shown 21.01 dB 0.878 dE  7.8 c 0.93 r 0.95  middle: 10.01 dB as shown 16.86 dB 0.752 dE  8.1 c 0.70 r 0.90
+  clahe        near: 17.51 dB as shown 18.96 dB 0.836 dE 12.4 c 0.93 r 0.91  middle: 11.16 dB as shown 13.60 dB 0.707 dE 13.4 c 0.82 r 0.88
+  dark_channel near: 17.27 dB as shown 19.54 dB 0.875 dE  7.6 c 0.88 r 0.95  middle: 15.60 dB as shown 17.71 dB 0.762 dE 11.0 c 0.77 r 0.90
+  imagescout   near: 14.02 dB as shown 21.01 dB 0.878 dE  7.8 c 0.93 r 0.95  middle: 10.01 dB as shown 16.86 dB 0.752 dE  8.1 c 0.70 r 0.90
+  landscape    near: 18.39 dB as shown 21.27 dB 0.881 dE  9.4 c 0.97 r 0.95  middle: 13.38 dB as shown 17.45 dB 0.763 dE 11.4 c 0.76 r 0.91
+  clear_air    near: 17.78 dB as shown 21.69 dB 0.888 dE  7.5 c 0.88 r 0.96  middle: 15.48 dB as shown 20.28 dB 0.789 dE 10.2 c 0.75 r 0.91
+  oracle       near: 23.84 dB as shown 24.65 dB 0.905 dE  4.2 c 0.91 r 0.96  middle: 24.13 dB as shown 25.43 dB 0.821 dE  4.8 c 0.86 r 0.92
+
+lane.mkv / hills / wide: veil error 0.128, airlight error 0.12, exponent error 0.3
+  decoded      near: 12.91 dB as shown 16.17 dB 0.710 dE 14.3 c 0.79 r 0.87  middle:  7.31 dB as shown 14.73 dB 0.501 dE  9.9 c 0.49 r 0.84  far:  5.63 dB as shown 10.25 dB 0.288 dE 12.7 c 0.23 r 0.76  edge:  4.57 dB as shown  7.71 dB 0.121 dE 10.4 c 0.07 r 0.64
+  clahe        near: 16.24 dB as shown 16.41 dB 0.698 dE 14.5 c 0.94 r 0.85  middle:  9.62 dB as shown 15.69 dB 0.517 dE 10.2 c 0.63 r 0.83  far:  7.15 dB as shown 11.92 dB 0.336 dE 10.1 c 0.38 r 0.77  edge:  5.43 dB as shown  8.74 dB 0.158 dE 10.0 c 0.15 r 0.65
+  dark_channel near: 16.81 dB as shown 17.95 dB 0.803 dE 10.7 c 0.97 r 0.95  middle: 14.93 dB as shown 16.97 dB 0.585 dE 12.7 c 0.66 r 0.88  far: 11.41 dB as shown 12.77 dB 0.352 dE 15.8 c 0.36 r 0.78  edge: 10.39 dB as shown 10.60 dB 0.172 dE 15.0 c 0.14 r 0.65
+  imagescout   near: 12.91 dB as shown 16.17 dB 0.710 dE 14.3 c 0.79 r 0.87  middle:  7.31 dB as shown 14.73 dB 0.501 dE  9.9 c 0.49 r 0.84  far:  5.63 dB as shown 10.25 dB 0.288 dE 12.7 c 0.23 r 0.76  edge:  4.57 dB as shown  7.71 dB 0.121 dE 10.4 c 0.07 r 0.64
+  landscape    near: 18.69 dB as shown 16.26 dB 0.688 dE 15.3 c 0.84 r 0.85  middle:  9.42 dB as shown 15.66 dB 0.513 dE 10.7 c 0.57 r 0.84  far:  5.98 dB as shown 10.93 dB 0.313 dE 11.4 c 0.28 r 0.77  edge:  4.01 dB as shown  7.47 dB 0.124 dE 10.1 c 0.09 r 0.62
+  clear_air    near: 20.09 dB as shown 20.25 dB 0.824 dE  8.4 c 0.94 r 0.95  middle: 13.82 dB as shown 18.57 dB 0.596 dE  9.4 c 0.69 r 0.88  far:  8.90 dB as shown 12.58 dB 0.356 dE 11.2 c 0.36 r 0.76  edge:  4.81 dB as shown  7.01 dB 0.113 dE 10.5 c 0.07 r 0.55
+  oracle       near: 25.53 dB as shown 26.07 dB 0.859 dE  3.9 c 0.90 r 0.96  middle: 23.04 dB as shown 23.79 dB 0.680 dE  5.2 c 0.80 r 0.90  far: 18.03 dB as shown 18.83 dB 0.491 dE  8.9 c 0.71 r 0.82  edge: 13.99 dB as shown 14.85 dB 0.320 dE 14.3 c 0.58 r 0.66
+
+lane.mkv / hills / zoom: veil error 0.0764, airlight error 0.1547, exponent error 0.185
+  decoded      near: 14.19 dB as shown 23.09 dB 0.886 dE  5.3 c 0.97 r 0.96
+  clahe        near: 16.44 dB as shown 17.92 dB 0.827 dE 12.1 c 1.01 r 0.93
+  dark_channel near: 16.92 dB as shown 19.71 dB 0.860 dE  6.5 c 0.85 r 0.95
+  imagescout   near: 14.19 dB as shown 23.09 dB 0.886 dE  5.3 c 0.97 r 0.96
+  landscape    near: 19.73 dB as shown 22.33 dB 0.881 dE  8.8 c 0.99 r 0.96
+  clear_air    near: 19.15 dB as shown 21.77 dB 0.873 dE  7.7 c 0.83 r 0.95
+  oracle       near: 24.82 dB as shown 25.58 dB 0.900 dE  3.8 c 0.91 r 0.96
+
+lane.mkv / dim / wide: veil error 0.3139, airlight error 1.5149, exponent error 0.131
+  decoded      near: 17.37 dB as shown 20.15 dB 0.834 dE  7.5 c 1.11 r 0.96  middle: 12.19 dB as shown 19.11 dB 0.665 dE  7.5 c 0.67 r 0.88  far:  9.29 dB as shown 12.86 dB 0.380 dE  9.7 c 0.36 r 0.88
+  clahe        near: 19.07 dB as shown 18.11 dB 0.786 dE 11.4 c 1.24 r 0.94  middle: 14.21 dB as shown 18.38 dB 0.648 dE  8.8 c 0.86 r 0.86  far: 11.49 dB as shown 14.92 dB 0.465 dE 10.2 c 0.50 r 0.89
+  dark_channel near: 16.30 dB as shown 19.13 dB 0.829 dE  6.6 c 0.94 r 0.94  middle: 15.46 dB as shown 19.08 dB 0.686 dE  8.9 c 0.73 r 0.90  far: 12.39 dB as shown 14.81 dB 0.474 dE 13.4 c 0.48 r 0.89
+  imagescout   near: 17.37 dB as shown 20.15 dB 0.834 dE  7.5 c 1.11 r 0.96  middle: 12.19 dB as shown 19.11 dB 0.665 dE  7.5 c 0.67 r 0.88  far:  9.29 dB as shown 12.86 dB 0.380 dE  9.7 c 0.36 r 0.88
+  landscape    near: 21.06 dB as shown 19.89 dB 0.826 dE  9.0 c 1.13 r 0.95  middle: 13.52 dB as shown 19.34 dB 0.670 dE  8.1 c 0.73 r 0.88  far:  9.37 dB as shown 13.19 dB 0.405 dE 10.4 c 0.41 r 0.88
+  clear_air    near: 20.11 dB as shown 22.04 dB 0.867 dE  5.1 c 0.92 r 0.95  middle: 20.07 dB as shown 21.89 dB 0.709 dE  6.2 c 0.72 r 0.91  far: 15.46 dB as shown 16.08 dB 0.519 dE  9.8 c 0.52 r 0.90
+  oracle       near: 25.58 dB as shown 25.95 dB 0.881 dE  3.6 c 0.92 r 0.96  middle: 24.71 dB as shown 25.37 dB 0.751 dE  4.4 c 0.83 r 0.91  far: 19.28 dB as shown 19.74 dB 0.628 dE  7.6 c 0.81 r 0.90
+
+lane.mkv / dim / zoom: veil error 0.2079, airlight error 1.0596, exponent error 0.149
+  decoded      near: 18.73 dB as shown 25.03 dB 0.920 dE  3.9 c 0.98 r 0.97  middle: 15.79 dB as shown 23.79 dB 0.830 dE  5.4 c 0.81 r 0.94
+  clahe        near: 18.69 dB as shown 19.83 dB 0.882 dE 11.1 c 1.09 r 0.95  middle: 16.45 dB as shown 17.04 dB 0.765 dE 14.1 c 1.06 r 0.93
+  dark_channel near: 15.08 dB as shown 18.45 dB 0.872 dE  7.6 c 0.81 r 0.95  middle: 16.45 dB as shown 20.74 dB 0.798 dE  8.5 c 0.77 r 0.93
+  imagescout   near: 18.73 dB as shown 25.03 dB 0.920 dE  3.9 c 0.98 r 0.97  middle: 15.79 dB as shown 23.79 dB 0.830 dE  5.4 c 0.81 r 0.94
+  landscape    near: 21.85 dB as shown 23.83 dB 0.916 dE  7.6 c 0.99 r 0.96  middle: 21.55 dB as shown 22.78 dB 0.824 dE 10.1 c 0.86 r 0.93
+  clear_air    near: 21.02 dB as shown 22.09 dB 0.899 dE  6.2 c 0.84 r 0.96  middle: 20.57 dB as shown 21.31 dB 0.809 dE  9.8 c 0.76 r 0.93
+  oracle       near: 24.68 dB as shown 25.24 dB 0.919 dE  3.4 c 0.92 r 0.97  middle: 25.45 dB as shown 26.31 dB 0.854 dE  3.4 c 0.87 r 0.94
+
+lane.mkv / smoke / wide: veil error 0.2607, airlight error 0.8541, exponent error 0.577
+  decoded      near: 14.67 dB as shown 19.69 dB 0.769 dE  7.4 c 0.93 r 0.92  middle: 10.61 dB as shown 17.63 dB 0.596 dE  7.7 c 0.60 r 0.88  far:  7.16 dB as shown 10.34 dB 0.295 dE 12.2 c 0.26 r 0.83
+  clahe        near: 17.39 dB as shown 18.06 dB 0.731 dE 10.9 c 1.06 r 0.90  middle: 12.11 dB as shown 16.37 dB 0.595 dE 10.0 c 0.80 r 0.87  far:  8.59 dB as shown 12.07 dB 0.371 dE 12.9 c 0.40 r 0.84
+  dark_channel near: 17.09 dB as shown 18.72 dB 0.769 dE  7.9 c 0.91 r 0.94  middle: 16.98 dB as shown 19.25 dB 0.640 dE  8.5 c 0.68 r 0.90  far: 12.41 dB as shown 13.21 dB 0.378 dE 15.7 c 0.35 r 0.85
+  imagescout   near: 14.67 dB as shown 19.69 dB 0.769 dE  7.4 c 0.93 r 0.92  middle: 10.61 dB as shown 17.63 dB 0.596 dE  7.7 c 0.60 r 0.88  far:  7.16 dB as shown 10.34 dB 0.295 dE 12.2 c 0.26 r 0.83
+  landscape    near: 19.60 dB as shown 19.46 dB 0.760 dE  9.5 c 0.98 r 0.92  middle: 12.28 dB as shown 17.98 dB 0.608 dE  8.6 c 0.67 r 0.88  far:  7.18 dB as shown 10.79 dB 0.324 dE 12.2 c 0.32 r 0.84
+  clear_air    near: 19.64 dB as shown 21.17 dB 0.791 dE  5.5 c 0.96 r 0.94  middle: 14.91 dB as shown 19.81 dB 0.634 dE  7.0 c 0.69 r 0.89  far:  9.26 dB as shown 12.03 dB 0.338 dE 11.1 c 0.32 r 0.83
+  oracle       near: 26.04 dB as shown 26.46 dB 0.842 dE  3.1 c 0.90 r 0.95  middle: 23.36 dB as shown 23.97 dB 0.721 dE  4.3 c 0.83 r 0.92  far: 18.76 dB as shown 19.43 dB 0.586 dE  7.2 c 0.77 r 0.87
+
+lane.mkv / smoke / zoom: veil error 0.1803, airlight error 0.6031, exponent error 0.471
+  decoded      near: 17.20 dB as shown 24.40 dB 0.895 dE  3.6 c 0.93 r 0.96  middle: 13.71 dB as shown 20.26 dB 0.765 dE  7.8 c 0.69 r 0.94
+  clahe        near: 18.54 dB as shown 19.02 dB 0.846 dE 11.6 c 1.06 r 0.93  middle: 16.02 dB as shown 16.96 dB 0.769 dE 13.3 c 0.97 r 0.93
+  dark_channel near: 15.00 dB as shown 17.53 dB 0.838 dE  9.8 c 0.76 r 0.94  middle: 19.06 dB as shown 19.21 dB 0.750 dE 10.1 c 0.69 r 0.93
+  imagescout   near: 17.20 dB as shown 24.40 dB 0.895 dE  3.6 c 0.93 r 0.96  middle: 13.71 dB as shown 20.26 dB 0.765 dE  7.8 c 0.69 r 0.94
+  landscape    near: 22.55 dB as shown 23.15 dB 0.893 dE  7.7 c 0.97 r 0.96  middle: 19.37 dB as shown 20.47 dB 0.784 dE 10.4 c 0.79 r 0.94
+  clear_air    near: 20.07 dB as shown 21.11 dB 0.868 dE  6.8 c 0.83 r 0.95  middle: 18.30 dB as shown 20.43 dB 0.751 dE  9.5 c 0.69 r 0.93
+  oracle       near: 25.37 dB as shown 25.87 dB 0.905 dE  3.0 c 0.91 r 0.96  middle: 23.13 dB as shown 23.75 dB 0.822 dE  3.6 c 0.87 r 0.94
+
+shore.mkv / light / wide: veil error 0.1015, airlight error 0.0563, exponent error 0.149
+  decoded      near: 15.45 dB as shown 19.23 dB 0.864 dE  2.1 c 0.70 r 0.97  middle:  6.03 dB as shown  8.71 dB 0.306 dE  5.9 c 0.29 r 0.90
+  clahe        near: 16.94 dB as shown 20.02 dB 0.851 dE  2.0 c 0.95 r 0.93  middle:  7.35 dB as shown 10.84 dB 0.356 dE  5.6 c 0.38 r 0.89
+  dark_channel near: 17.97 dB as shown 21.82 dB 0.914 dE  3.7 c 0.95 r 0.97  middle: 13.15 dB as shown 12.04 dB 0.394 dE 11.6 c 0.53 r 0.92
+  imagescout   near: 15.45 dB as shown 19.23 dB 0.864 dE  2.1 c 0.70 r 0.97  middle:  6.03 dB as shown  8.71 dB 0.306 dE  5.9 c 0.29 r 0.90
+  landscape    near: 17.55 dB as shown 19.90 dB 0.879 dE  2.1 c 0.79 r 0.96  middle:  6.78 dB as shown  9.15 dB 0.319 dE  6.1 c 0.38 r 0.90
+  clear_air    near: 22.48 dB as shown 21.56 dB 0.894 dE  1.9 c 1.00 r 0.97  middle:  9.61 dB as shown 10.89 dB 0.380 dE  4.1 c 0.53 r 0.91
+  oracle       near: 30.31 dB as shown 31.86 dB 0.952 dE  1.4 c 0.96 r 0.99  middle: 25.32 dB as shown 28.24 dB 0.860 dE  2.7 c 0.91 r 0.95
+
+shore.mkv / light / zoom: veil error 0.0801, airlight error 0.1167, exponent error 0.163
+  decoded      near: 14.79 dB as shown 21.42 dB 0.876 dE  2.1 c 0.92 r 0.97
+  clahe        near: 15.90 dB as shown 19.27 dB 0.827 dE  1.7 c 0.99 r 0.94
+  dark_channel near: 21.87 dB as shown 26.14 dB 0.930 dE  2.1 c 0.95 r 0.98
+  imagescout   near: 14.79 dB as shown 21.42 dB 0.876 dE  2.1 c 0.92 r 0.97
+  landscape    near: 16.38 dB as shown 22.27 dB 0.881 dE  1.7 c 0.94 r 0.96
+  clear_air    near: 22.29 dB as shown 26.00 dB 0.923 dE  1.7 c 0.98 r 0.98
+  oracle       near: 29.24 dB as shown 30.55 dB 0.950 dE  1.4 c 0.96 r 0.99
+
+shore.mkv / heavy / wide: veil error 0.1622, airlight error 0.069, exponent error 0.112
+  decoded      near: 14.63 dB as shown 16.68 dB 0.730 dE  1.8 c 0.42 r 0.97  middle: 10.63 dB as shown 15.63 dB 0.649 dE  2.3 c 0.30 r 0.93  far:  5.81 dB as shown 10.06 dB 0.329 dE  4.6 c 0.15 r 0.93  edge:  4.44 dB as shown  8.74 dB 0.283 dE  5.9 c 0.05 r 0.85
+  clahe        near: 17.65 dB as shown 17.62 dB 0.829 dE  1.5 c 0.86 r 0.84  middle: 12.61 dB as shown 18.20 dB 0.793 dE  2.0 c 0.78 r 0.88  far:  7.30 dB as shown 12.68 dB 0.468 dE  3.7 c 0.51 r 0.92  edge:  5.25 dB as shown  9.34 dB 0.310 dE  4.1 c 0.23 r 0.85
+  dark_channel near: 19.26 dB as shown 20.67 dB 0.917 dE  4.8 c 1.06 r 0.97  middle: 17.82 dB as shown 20.25 dB 0.865 dE  4.2 c 0.87 r 0.96  far: 12.74 dB as shown 12.79 dB 0.492 dE  6.8 c 0.62 r 0.94  edge: 10.32 dB as shown  9.48 dB 0.322 dE  7.8 c 0.36 r 0.85
+  imagescout   near: 16.80 dB as shown 16.57 dB 0.696 dE  1.8 c 0.43 r 0.97  middle: 11.64 dB as shown 15.52 dB 0.610 dE  2.4 c 0.27 r 0.92  far:  6.17 dB as shown 10.02 dB 0.308 dE  4.8 c 0.12 r 0.92  edge:  4.63 dB as shown  8.86 dB 0.282 dE  6.0 c 0.04 r 0.81
+  landscape    near: 16.33 dB as shown 16.82 dB 0.789 dE  1.9 c 0.51 r 0.94  middle: 11.66 dB as shown 16.50 dB 0.726 dE  2.2 c 0.44 r 0.92  far:  6.36 dB as shown 10.60 dB 0.397 dE  4.3 c 0.31 r 0.90  edge:  4.83 dB as shown  8.40 dB 0.290 dE  5.3 c 0.14 r 0.84
+  clear_air    near: 24.22 dB as shown 19.69 dB 0.907 dE  1.4 c 0.75 r 0.97  middle: 17.73 dB as shown 16.84 dB 0.785 dE  2.3 c 0.55 r 0.93  far:  7.48 dB as shown 10.05 dB 0.361 dE  4.3 c 0.22 r 0.91  edge:  4.87 dB as shown  8.18 dB 0.274 dE  5.5 c 0.05 r 0.84
+  oracle       near: 29.87 dB as shown 30.50 dB 0.960 dE  1.8 c 0.95 r 0.99  middle: 26.87 dB as shown 29.68 dB 0.912 dE  2.2 c 0.94 r 0.97  far: 23.61 dB as shown 25.13 dB 0.832 dE  4.4 c 0.90 r 0.96  edge: 19.45 dB as shown 21.58 dB 0.774 dE  5.9 c 0.82 r 0.89
+
+shore.mkv / heavy / zoom: veil error 0.0563, airlight error 0.0411, exponent error 0.129
+  decoded      near: 14.02 dB as shown 16.91 dB 0.865 dE  1.3 c 0.84 r 0.94  middle: 10.07 dB as shown 16.97 dB 0.774 dE  1.9 c 0.70 r 0.93  far:  9.31 dB as shown 13.76 dB 0.705 dE  4.3 c 0.53 r 0.96
+  clahe        near: 17.70 dB as shown 18.22 dB 0.848 dE  1.1 c 1.03 r 0.88  middle: 11.79 dB as shown 16.95 dB 0.763 dE  1.6 c 0.86 r 0.89  far: 12.01 dB as shown 17.31 dB 0.763 dE  4.2 c 0.64 r 0.94
+  dark_channel near: 22.54 dB as shown 24.32 dB 0.942 dE  2.7 c 1.15 r 0.98  middle: 19.98 dB as shown 22.98 dB 0.867 dE  3.1 c 0.97 r 0.96  far: 16.82 dB as shown 16.48 dB 0.774 dE  3.9 c 0.62 r 0.97
+  imagescout   near: 15.80 dB as shown 16.77 dB 0.852 dE  1.4 c 0.82 r 0.93  middle: 10.96 dB as shown 16.92 dB 0.761 dE  2.0 c 0.70 r 0.93  far:  9.77 dB as shown 13.63 dB 0.696 dE  4.4 c 0.55 r 0.95
+  landscape    near: 15.45 dB as shown 17.43 dB 0.856 dE  1.3 c 0.86 r 0.90  middle: 10.82 dB as shown 17.84 dB 0.784 dE  1.7 c 0.77 r 0.92  far:  9.21 dB as shown 13.77 dB 0.715 dE  4.0 c 0.54 r 0.96
+  clear_air    near: 18.02 dB as shown 23.76 dB 0.933 dE  1.4 c 1.19 r 0.98  middle: 15.53 dB as shown 21.13 dB 0.823 dE  1.6 c 0.99 r 0.95  far: 12.02 dB as shown 17.18 dB 0.790 dE  3.7 c 0.67 r 0.97
+  oracle       near: 28.27 dB as shown 29.13 dB 0.968 dE  1.4 c 0.95 r 0.99  middle: 26.15 dB as shown 28.54 dB 0.913 dE  1.8 c 0.95 r 0.98  far: 22.83 dB as shown 23.58 dB 0.905 dE  4.4 c 0.93 r 0.97
+
+shore.mkv / patchy / wide: veil error 0.1055, airlight error 0.0721, exponent error -0.21
+  decoded      near: 13.86 dB as shown 16.12 dB 0.811 dE  2.6 c 0.58 r 0.94  middle:  8.47 dB as shown 15.20 dB 0.637 dE  4.6 c 0.39 r 0.93  far:  4.36 dB as shown  8.29 dB 0.304 dE  4.4 c 0.19 r 0.87  edge:  8.31 dB as shown 13.05 dB 0.836 dE 10.4 c 0.06 r 0.34
+  clahe        near: 17.46 dB as shown 16.74 dB 0.843 dE  2.0 c 0.82 r 0.90  middle: 10.34 dB as shown 17.12 dB 0.725 dE  3.5 c 0.62 r 0.91  far:  5.45 dB as shown 10.01 dB 0.343 dE  6.1 c 0.31 r 0.85  edge:  8.21 dB as shown 13.47 dB 0.809 dE  9.4 c 0.12 r 0.27
+  dark_channel near: 16.96 dB as shown 18.25 dB 0.895 dE  6.6 c 0.91 r 0.95  middle: 15.85 dB as shown 17.40 dB 0.749 dE  7.1 c 0.67 r 0.93  far:  9.75 dB as shown  9.53 dB 0.354 dE 12.3 c 0.44 r 0.88  edge: 14.26 dB as shown 13.91 dB 0.802 dE  5.4 c 0.20 r 0.32
+  imagescout   near: 15.92 dB as shown 16.07 dB 0.795 dE  2.6 c 0.59 r 0.95  middle:  9.49 dB as shown 15.16 dB 0.615 dE  4.8 c 0.37 r 0.92  far:  4.73 dB as shown  8.28 dB 0.295 dE  4.2 c 0.16 r 0.87  edge:  8.54 dB as shown 13.19 dB 0.839 dE 10.1 c 0.05 r 0.31
+  landscape    near: 15.77 dB as shown 16.34 dB 0.840 dE  2.9 c 0.66 r 0.94  middle:  9.44 dB as shown 15.82 dB 0.671 dE  4.7 c 0.49 r 0.91  far:  5.00 dB as shown  8.59 dB 0.321 dE  5.2 c 0.29 r 0.86  edge:  8.92 dB as shown 12.78 dB 0.826 dE  9.9 c 0.10 r 0.34
+  clear_air    near: 20.23 dB as shown 17.15 dB 0.871 dE  2.6 c 0.82 r 0.93  middle: 14.07 dB as shown 16.84 dB 0.717 dE  3.8 c 0.62 r 0.93  far:  6.40 dB as shown  8.96 dB 0.342 dE  5.5 c 0.38 r 0.88  edge:  9.00 dB as shown 12.44 dB 0.834 dE  9.0 c 0.07 r 0.45
+  oracle       near: 28.18 dB as shown 29.73 dB 0.953 dE  1.8 c 0.95 r 0.98  middle: 25.35 dB as shown 28.45 dB 0.881 dE  3.0 c 0.94 r 0.97  far: 22.26 dB as shown 24.48 dB 0.789 dE  5.0 c 0.88 r 0.93  edge: 11.67 dB as shown 13.12 dB 0.551 dE 15.9 c 0.82 r 0.38
+
+shore.mkv / patchy / zoom: veil error 0.0781, airlight error 0.094, exponent error -0.157
+  decoded      near: 13.36 dB as shown 17.24 dB 0.852 dE  3.0 c 0.72 r 0.92  middle:  8.46 dB as shown 15.34 dB 0.671 dE  4.2 c 0.60 r 0.92
+  clahe        near: 16.84 dB as shown 17.40 dB 0.857 dE  1.8 c 0.84 r 0.89  middle:  9.63 dB as shown 15.01 dB 0.689 dE  3.1 c 0.64 r 0.90
+  dark_channel near: 19.86 dB as shown 20.82 dB 0.915 dE  5.5 c 0.97 r 0.95  middle: 16.42 dB as shown 17.93 dB 0.755 dE  7.0 c 0.76 r 0.94
+  imagescout   near: 15.14 dB as shown 17.25 dB 0.848 dE  3.2 c 0.74 r 0.93  middle:  9.33 dB as shown 15.29 dB 0.662 dE  4.4 c 0.60 r 0.92
+  landscape    near: 15.59 dB as shown 17.36 dB 0.841 dE  2.3 c 0.72 r 0.90  middle:  9.12 dB as shown 15.66 dB 0.688 dE  3.4 c 0.62 r 0.92
+  clear_air    near: 16.32 dB as shown 19.79 dB 0.900 dE  2.5 c 0.94 r 0.93  middle: 11.25 dB as shown 17.72 dB 0.727 dE  3.4 c 0.77 r 0.93
+  oracle       near: 26.82 dB as shown 28.48 dB 0.959 dE  1.8 c 0.95 r 0.98  middle: 24.49 dB as shown 27.44 dB 0.879 dE  3.1 c 0.94 r 0.97
+
+shore.mkv / hills / wide: veil error 0.1782, airlight error 0.1248, exponent error 0.036
+  decoded      near: 16.46 dB as shown 17.67 dB 0.732 dE  1.5 c 0.48 r 0.92  middle:  8.23 dB as shown 11.95 dB 0.467 dE  4.6 c 0.02 r 0.13  far:  4.38 dB as shown  9.14 dB 0.158 dE  3.9 c -0.05 r -0.28  edge:  3.19 dB as shown  9.45 dB 0.205 dE  5.0 c -0.03 r -0.57
+  clahe        near: 18.39 dB as shown 18.66 dB 0.888 dE  1.7 c 0.79 r 0.91  middle: 10.24 dB as shown 15.65 dB 0.658 dE  3.7 c 0.43 r 0.93  far:  6.04 dB as shown 10.59 dB 0.280 dE  4.2 c 0.29 r 0.83  edge:  3.76 dB as shown  7.49 dB 0.187 dE  4.2 c 0.10 r 0.67
+  dark_channel near: 17.93 dB as shown 19.78 dB 0.915 dE  4.4 c 0.79 r 0.97  middle: 16.00 dB as shown 16.39 dB 0.706 dE  7.4 c 0.47 r 0.94  far: 10.43 dB as shown 10.17 dB 0.281 dE 10.5 c 0.33 r 0.82  edge:  7.33 dB as shown  7.50 dB 0.193 dE  9.2 c 0.17 r 0.72
+  imagescout   near: 18.97 dB as shown 17.96 dB 0.745 dE  1.5 c 0.54 r 0.92  middle:  9.17 dB as shown 11.85 dB 0.462 dE  4.9 c -0.01 r 0.02  far:  4.74 dB as shown  8.99 dB 0.145 dE  3.7 c -0.09 r -0.61  edge:  3.32 dB as shown  9.90 dB 0.210 dE  5.3 c -0.05 r -0.72
+  landscape    near: 18.58 dB as shown 17.79 dB 0.790 dE  1.5 c 0.52 r 0.95  middle:  9.15 dB as shown 12.84 dB 0.519 dE  4.4 c 0.11 r 0.62  far:  4.96 dB as shown  8.99 dB 0.182 dE  4.4 c 0.03 r 0.09  edge:  3.55 dB as shown  8.25 dB 0.189 dE  5.5 c -0.00 r -0.31
+  clear_air    near: 22.66 dB as shown 18.62 dB 0.875 dE  1.7 c 0.76 r 0.93  middle: 14.32 dB as shown 14.09 dB 0.594 dE  3.6 c 0.22 r 0.72  far:  6.13 dB as shown  8.75 dB 0.183 dE  4.7 c 0.03 r 0.29  edge:  3.49 dB as shown  7.90 dB 0.183 dE  6.1 c -0.01 r -0.42
+  oracle       near: 30.75 dB as shown 31.72 dB 0.961 dE  1.2 c 0.94 r 0.99  middle: 24.58 dB as shown 28.82 dB 0.879 dE  2.8 c 0.93 r 0.97  far: 22.89 dB as shown 24.66 dB 0.781 dE  3.4 c 0.87 r 0.93  edge: 20.30 dB as shown 21.99 dB 0.760 dE  4.8 c 0.79 r 0.84
+
+shore.mkv / hills / zoom: veil error 0.0642, airlight error 0.0624, exponent error 0.069
+  decoded      near: 15.20 dB as shown 19.74 dB 0.881 dE  1.6 c 0.77 r 0.93  middle:  7.76 dB as shown 13.10 dB 0.575 dE  3.8 c 0.49 r 0.95
+  clahe        near: 17.83 dB as shown 19.31 dB 0.871 dE  1.1 c 1.06 r 0.90  middle:  9.41 dB as shown 14.43 dB 0.605 dE  3.4 c 0.59 r 0.92
+  dark_channel near: 21.69 dB as shown 24.99 dB 0.945 dE  2.9 c 1.09 r 0.98  middle: 16.94 dB as shown 17.66 dB 0.722 dE  6.4 c 0.65 r 0.95
+  imagescout   near: 17.33 dB as shown 19.88 dB 0.884 dE  1.6 c 0.81 r 0.94  middle:  8.62 dB as shown 13.17 dB 0.574 dE  3.9 c 0.50 r 0.95
+  landscape    near: 17.20 dB as shown 19.86 dB 0.874 dE  1.4 c 0.80 r 0.90  middle:  8.22 dB as shown 13.66 dB 0.595 dE  3.4 c 0.51 r 0.94
+  clear_air    near: 20.23 dB as shown 24.13 dB 0.929 dE  1.3 c 1.15 r 0.97  middle: 14.18 dB as shown 18.71 dB 0.722 dE  2.9 c 0.72 r 0.95
+  oracle       near: 29.08 dB as shown 30.01 dB 0.960 dE  1.3 c 0.94 r 0.98  middle: 24.34 dB as shown 28.02 dB 0.882 dE  2.8 c 0.94 r 0.97
+
+shore.mkv / dim / wide: veil error 0.1475, airlight error 0.0846, exponent error 0.221
+  decoded      near: 21.62 dB as shown 20.70 dB 0.910 dE  1.8 c 1.17 r 0.97  middle: 14.12 dB as shown 21.33 dB 0.842 dE  2.6 c 0.76 r 0.95  far:  8.37 dB as shown 11.18 dB 0.346 dE  4.6 c 0.30 r 0.90
+  clahe        near: 21.23 dB as shown 20.34 dB 0.865 dE  1.3 c 1.38 r 0.96  middle: 16.50 dB as shown 21.04 dB 0.831 dE  2.5 c 0.80 r 0.93  far:  9.64 dB as shown 12.79 dB 0.381 dE  4.9 c 0.31 r 0.89
+  dark_channel near: 18.83 dB as shown 23.84 dB 0.932 dE  2.3 c 1.16 r 0.97  middle: 16.71 dB as shown 22.68 dB 0.880 dE  3.0 c 0.85 r 0.96  far: 15.94 dB as shown 15.75 dB 0.480 dE  5.7 c 0.47 r 0.92
+  imagescout   near: 23.09 dB as shown 20.95 dB 0.919 dE  2.1 c 1.20 r 0.97  middle: 15.47 dB as shown 22.04 dB 0.851 dE  2.7 c 0.77 r 0.95  far:  9.14 dB as shown 11.30 dB 0.347 dE  4.7 c 0.31 r 0.90
+  landscape    near: 26.60 dB as shown 20.77 dB 0.903 dE  1.4 c 1.21 r 0.96  middle: 16.75 dB as shown 22.06 dB 0.850 dE  2.3 c 0.80 r 0.95  far:  9.18 dB as shown 11.57 dB 0.357 dE  4.8 c 0.33 r 0.91
+  clear_air    near: 23.39 dB as shown 21.35 dB 0.890 dE  1.7 c 1.31 r 0.97  middle: 20.41 dB as shown 21.17 dB 0.838 dE  2.4 c 0.91 r 0.94  far: 11.19 dB as shown 12.51 dB 0.392 dE  4.0 c 0.40 r 0.89
+  oracle       near: 30.78 dB as shown 31.62 dB 0.967 dE  1.2 c 0.95 r 0.99  middle: 27.30 dB as shown 30.58 dB 0.930 dE  2.3 c 0.95 r 0.98  far: 24.13 dB as shown 26.89 dB 0.854 dE  3.5 c 0.90 r 0.94
+
+shore.mkv / dim / zoom: veil error 0.0647, airlight error 0.1106, exponent error 0.061
+  decoded      near: 19.56 dB as shown 23.30 dB 0.938 dE  1.6 c 1.15 r 0.98  middle: 13.89 dB as shown 21.26 dB 0.823 dE  2.9 c 0.76 r 0.96
+  clahe        near: 20.44 dB as shown 20.67 dB 0.899 dE  1.0 c 1.29 r 0.97  middle: 15.37 dB as shown 18.72 dB 0.780 dE  2.5 c 0.81 r 0.93
+  dark_channel near: 21.92 dB as shown 26.88 dB 0.964 dE  1.8 c 1.08 r 0.98  middle: 19.05 dB as shown 24.94 dB 0.892 dE  2.9 c 0.86 r 0.96
+  imagescout   near: 20.95 dB as shown 24.07 dB 0.945 dE  1.7 c 1.19 r 0.98  middle: 15.20 dB as shown 22.05 dB 0.833 dE  2.9 c 0.79 r 0.96
+  landscape    near: 23.12 dB as shown 23.38 dB 0.933 dE  1.2 c 1.18 r 0.98  middle: 16.17 dB as shown 22.53 dB 0.842 dE  2.4 c 0.80 r 0.96
+  clear_air    near: 25.60 dB as shown 27.29 dB 0.964 dE  1.1 c 1.11 r 0.98  middle: 23.93 dB as shown 24.90 dB 0.877 dE  2.3 c 0.88 r 0.96
+  oracle       near: 28.91 dB as shown 29.77 dB 0.971 dE  1.4 c 0.96 r 0.99  middle: 27.02 dB as shown 29.91 dB 0.928 dE  2.2 c 0.95 r 0.98
+
+shore.mkv / smoke / wide: veil error 0.1531, airlight error 0.0605, exponent error 1.061
+  decoded      near: 17.37 dB as shown 20.45 dB 0.903 dE  6.4 c 0.91 r 0.96  middle: 11.02 dB as shown 17.86 dB 0.739 dE  6.4 c 0.64 r 0.95  far:  6.65 dB as shown  9.16 dB 0.311 dE  9.2 c 0.25 r 0.82  edge: 13.24 dB as shown 16.34 dB 0.887 dE 19.3 c 0.10 r 0.55
+  clahe        near: 18.85 dB as shown 20.11 dB 0.860 dE  3.1 c 1.15 r 0.93  middle: 13.15 dB as shown 18.82 dB 0.755 dE  2.7 c 0.77 r 0.93  far:  7.51 dB as shown 10.96 dB 0.346 dE  4.4 c 0.30 r 0.82  edge: 13.24 dB as shown 17.43 dB 0.878 dE 16.1 c 0.17 r 0.54
+  dark_channel near: 16.12 dB as shown 20.48 dB 0.904 dE  9.6 c 0.99 r 0.96  middle: 16.94 dB as shown 18.54 dB 0.767 dE  9.2 c 0.72 r 0.95  far: 11.82 dB as shown 11.09 dB 0.355 dE 25.0 c 0.38 r 0.85  edge: 10.30 dB as shown 12.79 dB 0.877 dE 45.9 c 0.19 r 0.55
+  imagescout   near: 19.58 dB as shown 20.33 dB 0.896 dE  6.9 c 0.91 r 0.95  middle: 12.28 dB as shown 17.98 dB 0.729 dE  7.2 c 0.64 r 0.95  far:  7.23 dB as shown  9.11 dB 0.307 dE  9.8 c 0.25 r 0.81  edge: 13.55 dB as shown 16.17 dB 0.883 dE 19.3 c 0.08 r 0.50
+  landscape    near: 19.72 dB as shown 20.78 dB 0.905 dE  6.4 c 0.98 r 0.95  middle: 12.33 dB as shown 18.41 dB 0.753 dE  6.2 c 0.70 r 0.95  far:  7.17 dB as shown  9.62 dB 0.322 dE  9.6 c 0.29 r 0.83  edge: 13.23 dB as shown 16.76 dB 0.893 dE 20.0 c 0.15 r 0.64
+  clear_air    near: 22.29 dB as shown 19.70 dB 0.875 dE  6.6 c 1.01 r 0.94  middle: 15.32 dB as shown 17.91 dB 0.734 dE  7.0 c 0.72 r 0.94  far:  8.18 dB as shown  9.91 dB 0.330 dE  7.5 c 0.30 r 0.83  edge: 13.90 dB as shown 16.80 dB 0.899 dE 16.8 c 0.11 r 0.69
+  oracle       near: 29.91 dB as shown 31.26 dB 0.949 dE  1.6 c 0.94 r 0.98  middle: 25.59 dB as shown 27.94 dB 0.897 dE  2.5 c 0.94 r 0.98  far: 23.15 dB as shown 25.70 dB 0.794 dE  3.9 c 0.86 r 0.92  edge: 15.34 dB as shown 16.61 dB 0.695 dE 11.1 c 0.86 r 0.68
+
+shore.mkv / smoke / zoom: veil error 0.0937, airlight error 0.1704, exponent error 0.578
+  decoded      near: 16.05 dB as shown 23.16 dB 0.901 dE  4.0 c 1.04 r 0.96  middle: 12.06 dB as shown 20.50 dB 0.820 dE  4.1 c 0.74 r 0.97
+  clahe        near: 17.40 dB as shown 19.65 dB 0.836 dE  2.1 c 1.18 r 0.94  middle: 13.92 dB as shown 18.65 dB 0.798 dE  2.2 c 0.80 r 0.94
+  dark_channel near: 19.16 dB as shown 24.45 dB 0.917 dE  3.9 c 1.05 r 0.97  middle: 18.94 dB as shown 21.41 dB 0.850 dE  4.7 c 0.77 r 0.97
+  imagescout   near: 17.59 dB as shown 23.19 dB 0.904 dE  4.3 c 1.05 r 0.96  middle: 13.18 dB as shown 20.71 dB 0.820 dE  4.4 c 0.75 r 0.97
+  landscape    near: 18.18 dB as shown 23.03 dB 0.899 dE  3.0 c 1.06 r 0.96  middle: 13.53 dB as shown 21.21 dB 0.840 dE  3.1 c 0.77 r 0.97
+  clear_air    near: 21.48 dB as shown 23.32 dB 0.894 dE  4.2 c 1.07 r 0.96  middle: 16.27 dB as shown 20.83 dB 0.830 dE  4.9 c 0.77 r 0.96
+  oracle       near: 28.66 dB as shown 29.92 dB 0.944 dE  1.7 c 0.94 r 0.98  middle: 25.31 dB as shown 27.02 dB 0.926 dE  2.4 c 0.94 r 0.98
+
+mean over the wide cases
+  decoded      near: 15.24 dB as shown 18.04 dB 0.784 dE  6.9 c 0.81 r 0.93  middle:  9.38 dB as shown 15.60 dB 0.588 dE  6.9 c 0.50 r 0.83  far:  6.43 dB as shown 10.42 dB 0.326 dE  8.6 c 0.24 r 0.74  edge:  6.55 dB as shown 10.79 dB 0.423 dE 10.3 c 0.07 r 0.44
+  clahe        near: 17.73 dB as shown 17.89 dB 0.781 dE  7.3 c 1.01 r 0.89  middle: 11.45 dB as shown 16.59 dB 0.631 dE  7.0 c 0.69 r 0.88  far:  7.99 dB as shown 12.41 dB 0.394 dE  7.7 c 0.40 r 0.85  edge:  7.15 dB as shown 11.38 dB 0.439 dE  9.0 c 0.18 r 0.63
+  dark_channel near: 17.43 dB as shown 19.61 dB 0.856 dE  7.4 c 0.97 r 0.95  middle: 15.79 dB as shown 17.77 dB 0.678 dE  9.2 c 0.70 r 0.92  far: 12.09 dB as shown 12.81 dB 0.416 dE 13.1 c 0.44 r 0.86  edge: 10.64 dB as shown 11.03 dB 0.445 dE 16.4 c 0.23 r 0.65
+  imagescout   near: 16.27 dB as shown 18.05 dB 0.779 dE  7.1 c 0.82 r 0.93  middle:  9.95 dB as shown 15.63 dB 0.580 dE  7.1 c 0.49 r 0.82  far:  6.73 dB as shown 10.42 dB 0.321 dE  8.7 c 0.23 r 0.70  edge:  6.75 dB as shown 10.88 dB 0.423 dE 10.4 c 0.06 r 0.39
+  landscape    near: 18.52 dB as shown 18.18 dB 0.789 dE  7.5 c 0.87 r 0.92  middle: 10.78 dB as shown 16.16 dB 0.608 dE  7.3 c 0.58 r 0.87  far:  6.87 dB as shown 10.82 dB 0.351 dE  8.5 c 0.31 r 0.78  edge:  6.68 dB as shown 10.57 dB 0.427 dE 10.3 c 0.12 r 0.49
+  clear_air    near: 20.74 dB as shown 20.53 dB 0.858 dE  4.6 c 0.96 r 0.95  middle: 15.24 dB as shown 18.02 dB 0.663 dE  6.1 c 0.67 r 0.90  far:  9.47 dB as shown 12.28 dB 0.388 dE  7.8 c 0.37 r 0.80  edge:  7.58 dB as shown 10.91 dB 0.434 dE 10.0 c 0.10 r 0.49
+  oracle       near: 27.64 dB as shown 28.46 dB 0.908 dE  2.6 c 0.93 r 0.97  middle: 24.43 dB as shown 26.34 dB 0.805 dE  3.9 c 0.88 r 0.94  far: 20.98 dB as shown 22.40 dB 0.699 dE  6.1 c 0.83 r 0.90  edge: 16.12 dB as shown 17.51 dB 0.600 dE 10.6 c 0.77 r 0.71
+
+mean over the zoom cases
+  decoded      near: 15.69 dB as shown 21.80 dB 0.890 dE  3.7 c 0.94 r 0.96  middle: 11.54 dB as shown 18.93 dB 0.764 dE  4.9 c 0.71 r 0.94  far:  9.31 dB as shown 13.76 dB 0.705 dE  4.3 c 0.53 r 0.96
+  clahe        near: 17.76 dB as shown 18.95 dB 0.850 dE  6.4 c 1.03 r 0.92  middle: 13.17 dB as shown 16.49 dB 0.742 dE  7.6 c 0.84 r 0.91  far: 12.01 dB as shown 17.31 dB 0.763 dE  4.2 c 0.64 r 0.94
+  dark_channel near: 18.87 dB as shown 21.87 dB 0.899 dE  5.3 c 0.94 r 0.96  middle: 17.64 dB as shown 20.27 dB 0.805 dE  6.7 c 0.79 r 0.94  far: 16.82 dB as shown 16.48 dB 0.774 dE  3.9 c 0.62 r 0.97
+  imagescout   near: 16.54 dB as shown 21.90 dB 0.890 dE  3.8 c 0.95 r 0.96  middle: 12.27 dB as shown 19.05 dB 0.762 dE  4.9 c 0.72 r 0.94  far:  9.77 dB as shown 13.63 dB 0.696 dE  4.4 c 0.55 r 0.95
+  landscape    near: 19.00 dB as shown 21.64 dB 0.886 dE  4.9 c 0.96 r 0.95  middle: 14.21 dB as shown 19.21 dB 0.776 dE  6.2 c 0.76 r 0.94  far:  9.21 dB as shown 13.77 dB 0.715 dE  4.0 c 0.54 r 0.96
+  clear_air    near: 20.04 dB as shown 22.98 dB 0.902 dE  4.4 c 0.96 r 0.96  middle: 17.08 dB as shown 20.70 dB 0.798 dE  5.9 c 0.80 r 0.94  far: 12.02 dB as shown 17.18 dB 0.790 dE  3.7 c 0.67 r 0.97
+  oracle       near: 26.53 dB as shown 27.41 dB 0.932 dE  2.6 c 0.93 r 0.97  middle: 24.90 dB as shown 26.85 dB 0.879 dE  3.2 c 0.91 r 0.96  far: 22.83 dB as shown 23.58 dB 0.905 dE  4.4 c 0.93 r 0.97
+
+wrote final5/unseen/scores.json

@@ -1,5 +1,7 @@
 # Clear Air: receipt of 24 December 2026
 
+> **Superseded and partly wrong.** The scores below give every method the best tone curve fitted to the true scene, which takes even haze out of the untouched picture for free. The section "Where it is worse than the untouched picture" is an effect of that curve for `lane`, not something you would see. Three real faults were found while checking this and are fixed. Current numbers: [second receipt](../clear_air_20261224_3542200d/README.md). Everything below is left as it was written.
+
 **In short.** Clear Air takes haze out of the live picture by measuring the air from the picture itself. On your own hazy lake recordings the change is obvious to the eye. On clear footage with computed haze, where the true scene is known, it comes closer to the truth than the untouched picture in most near and middle-distance cases, and on average closer than every other method tried there. It does not win everywhere: on the two clips it had never seen, the textbook method did as well or better in about half of the single cases and was ahead at far distance in wide views.
 
 **Not done.** It has not run on an Apple GPU, so its speed on the MacBook is unknown, and it has not flown. Everything here ran on a Linux computer with four processor cores and no GPU, where the Metal kernels were compiled as C++ and run on the processor. Frame times in these files are from that computer and say nothing about the MacBook.

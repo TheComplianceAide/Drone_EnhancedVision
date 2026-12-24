@@ -1,0 +1,6 @@
+# This repository is public.  Video and pictures cut from the owner's personal
+# recordings, and anything made from the Netflix clip (CC BY-NC-ND), stay out.
+*.mp4
+*.mkv
+*.avi
+*.png

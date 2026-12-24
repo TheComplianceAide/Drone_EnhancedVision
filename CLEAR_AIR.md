@@ -38,22 +38,27 @@ Haze does two things to a picture: it adds its own light in front of the ground,
 
 **How bright is the air?** With sky in view, the sky just above the skyline is the answer. A skyline has to be a real step: ground that only fades into thick haze is not taken for sky, and a sliver of sky over a near roof does not set the colour. Without sky, which is most zoomed views, Clear Air uses a fact about contrast. Air removes contrast in exact proportion to the light it adds. Ground seen from the air carries about the same contrast at every size, so at every distance. Plot contrast against added light over the whole picture and the points run down a straight line that hits zero contrast exactly at the brightness of the air.
 
+Smoke and thick haze often have no skyline at all: the ground just fades until nothing is left. Where the last trace of ground is gone, what you see *is* the air, so its colour is read off there. A flat lake or parking lot at the top of the picture is not mistaken for that, because it starts at an edge, while ground lost in smoke comes back little by little.
+
 **How much air is in front of each point?** Every patch of ground has something nearly black in it, and what that black thing shows is the air alone. The distance to flat ground, seen by any camera at any tilt, makes a straight ramp in one over the haze. The two together give the haze at every point: a surface that fits under the dark level everywhere, bends only so fast, and cannot run far ahead of the ramp. The ramp may never get thicker towards the camera, which is what keeps open water from turning brown.
 
 **Trees, masts and towers against the sky.** They are not on the ground ramp, and the sky behind them needs no clearing. Clear Air cuts them out by their outline (a step, where a cloud is soft), and each upright thing gets one veil from its own darkest parts.
 
 **What may be amplified?** Undoing haze multiplies contrast, and would multiply the damage from the video link too. Measured on drone footage sent through H.264 at the link's rate, the share of a detail that is real depends almost only on how strong that detail is in the decoded picture. That gives one curve per detail size. Proven detail gets the full correction; unproven detail is left exactly as strong as it arrived.
 
+**Brightness.** Haze is bright, and the camera answers it by closing down. Once the haze is gone the ground would be too dark by just that much, so at least three quarters of the light the camera held back, in stops, is given back.
+
 **Sharpness.** Aerial scenes carry about equal contrast from one size to the next. Lens, zoom, air and codec break that at the fine end. The shortfall is measured on the picture itself and only that much is restored, with a limit on how far an edge may overshoot.
 
-**Steadiness.** In a hover, frames of the same ground are merged where they agree, so the clear picture does not shimmer. Anything that moves or changes restarts from the current frame. What counts as a change is measured against the coding noise of each part of the picture. When the camera pans, zooms or changes its exposure, everything Clear Air remembers is moved and scaled along, so the picture does not pulse. Exposure brightens dark and bright ground alike, less air does not; that is how the two are told apart. One damaged video frame is shown as it comes and is not believed.
+**Steadiness.** In a hover, frames of the same ground are merged where they agree, so the clear picture does not shimmer. Anything that moves or changes restarts from the current frame. What counts as a change is measured against the coding noise of each part of the picture. When the camera pans, zooms or changes its exposure, everything Clear Air remembers is moved and scaled along, so the picture does not pulse. Exposure brightens dark and bright ground alike, less air does not; that is how the two are told apart. One damaged video frame is shown but not believed, and no frame is cleared of more light than it shows.
 
 ## What it will not do
 
 - It cannot show what the air has hidden completely. Where less than about a tenth of the light gets through, the ground stays hazy.
 - It adds no optical resolution and generates nothing. Every pixel comes from decoded pixels by a measured gain.
 - Drifting fog banks are thinned, not removed.
-- Smoke and very dim haze are cleared less than ordinary haze, and shaded ground can turn olive in smoke.
+- Smoke is cleared well when the ground fades out somewhere in the picture. Zoomed into smoke, with no sky and no such place, its colour is guessed wrong and the far ground turns ochre. Very dim haze is cleared less than ordinary haze.
+- Pale ground, such as light roofs, paving and bare winter trees, partly reads as haze and comes out too dark. Press Less.
 - Deep shade in the distance can lean teal, and far shade can lean violet.
 - In a very fast pan or zoom-out the picture can be a little too bright for a few frames while the air is measured again.
 - On a wide view of open water the haze is somewhat over-estimated, so the water comes out darker than it was.
@@ -65,7 +70,7 @@ Haze does two things to a picture: it adds its own light in front of the ground,
 
 ## How good is it?
 
-On clear footage with computed haze, where the true scene is known, it is on average closer to the truth than the untouched picture and than the other methods tried at near and middle distance. It does not win every case: on two clips it had never seen, the textbook dark-channel method did as well or better in about half of the wide views and was ahead at far distance. Lightly hazed zoomed views with deep shade can come out darker than the truth. All numbers, including the losses: [receipt of 24 December 2026](analysis/clear_air_20261224_65ba2cec/README.md).
+On clear footage with computed haze the true scene is known, so the picture can be checked against it. On two clips that were not used to build it, with a camera that sets its own exposure, the cleared picture was closer to the true scene than the untouched one in every scored case at near, middle and far distance, and on average closer than the other methods tried, except at far distance in wide views, where the textbook dark-channel method is ahead (with stronger colour errors). On the three clips used while building it there are losses: a pale housing estate comes out worse than untouched in 11 of its near and middle cases, and smoke over a zoomed forest turns ochre. All numbers, including the losses: [second receipt of 24 December 2026](analysis/clear_air_20261224_3542200d/README.md).
 
 It has not run on the MacBook's GPU yet. The first thing to do there:
 

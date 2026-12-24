@@ -1,0 +1,22 @@
+[12/24/2026, 9:58:08 AM] [INFO] Node-Media-Server v4.2.8
+[12/24/2026, 9:58:08 AM] [INFO] Homepage: https://github.com/illuspas/Node-Media-Server
+[12/24/2026, 9:58:08 AM] [INFO] License: Apache-2.0
+[12/24/2026, 9:58:08 AM] [INFO] Author: Chen Mingliang
+[12/24/2026, 9:58:08 AM] [INFO] WebSocket server listening on port undefined:8000
+[12/24/2026, 9:58:08 AM] [INFO] HTTP server listening on port undefined:8000
+[12/24/2026, 9:58:08 AM] [INFO] Rtmp Server listening on port undefined:1935
+[12/24/2026, 9:58:10 AM] [INFO] RTMP session my1e2551fwg21uy9 127.0.0.1:43820 start push /live/mavic3
+[12/24/2026, 9:58:14 AM] [INFO] RTMP session my1e2820sr50ag5d 127.0.0.1:43834 start play /live/mavic3
+[12/24/2026, 9:58:30 AM] [INFO] RTMP session my1e2551fwg21uy9 close
+[12/24/2026, 9:58:34 AM] [INFO] RTMP session my1e2820sr50ag5d close
+[12/24/2026, 9:58:34 AM] [INFO] RTMP session my1e2nlgdn5sflls 127.0.0.1:38914 start play /live/mavic3
+[12/24/2026, 9:58:35 AM] [INFO] RTMP session my1e2nlgdn5sflls close
+[12/24/2026, 9:58:35 AM] [INFO] RTMP session my1e2onnhx394r0q 127.0.0.1:34694 start play /live/mavic3
+[12/24/2026, 9:58:36 AM] [INFO] RTMP session my1e2onnhx394r0q close
+[12/24/2026, 9:58:37 AM] [INFO] RTMP session my1e2ppvgog6c7z2 127.0.0.1:34696 start play /live/mavic3
+[12/24/2026, 9:58:38 AM] [INFO] RTMP session my1e2ppvgog6c7z2 close
+[12/24/2026, 9:58:38 AM] [INFO] RTMP session my1e2qqndx6pu8dp 127.0.0.1:34710 start push /live/mavic3
+[12/24/2026, 9:58:38 AM] [INFO] RTMP session my1e2qrykcdktbof 127.0.0.1:34718 start play /live/mavic3
+[12/24/2026, 9:59:00 AM] [INFO] RTMP session my1e2qrykcdktbof close
+[12/24/2026, 9:59:01 AM] [INFO] RTMP session my1e2qqndx6pu8dp close
+[nms-heartbeat] stopping on SIGTERM
