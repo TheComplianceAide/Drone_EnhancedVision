@@ -38,6 +38,49 @@ def frames(h, w, count):
         yield np.clip(f + rng.normal(0, 2, f.shape), 0, 255).astype(np.uint8)
 
 
+def clocked(engine):
+    """Every part of the engine with the GPU waited for before and after; the
+    sum is larger than the time without waiting."""
+    import time
+    wait = torch.mps.synchronize if engine.device.type == 'mps' else (lambda: None)
+    spent = {}
+
+    def wrap(owner, name, label):
+        inner = getattr(owner, name)
+
+        def outer(*x, **k):
+            wait()
+            t = time.perf_counter()
+            r = inner(*x, **k)
+            wait()
+            spent.setdefault(label, []).append(1000 * (time.perf_counter() - t))
+            return r
+        setattr(owner, name, outer)
+    wrap(engine.history, 'settle', 'fit')
+    wrap(engine.history, 'lay', 'lay')
+    wrap(engine.ops, 'split', 'split')
+    wrap(engine.clear, 'render', 'render')
+    wrap(engine, '_watch', 'watch, all')
+    wrap(engine, '_picture', 'picture, all')
+    wrap(engine, '_zoom', 'zoom, all')
+    for n in engine.nets:
+        net = engine.nets[n]
+
+        class Clock:
+            def __getattr__(self, a, net=net):
+                return getattr(net, a)
+
+            def __call__(self, *x, net=net, n=n):
+                wait()
+                t = time.perf_counter()
+                r = net(*x)
+                wait()
+                spent.setdefault('net ' + n, []).append(1000 * (time.perf_counter() - t))
+                return r
+        engine.nets[n] = Clock()
+    return spent
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--weights')
@@ -81,8 +124,19 @@ def main():
                         e.look_at(480, 270), other.look_at(480, 270)
                     x, y = e.process(f, i / 30.0), other.process(f, i / 30.0)
                 d, z = (np.abs(u.astype(int) - v) for u, v in ((x.image, y.image), (x.zoom.image, y.zoom.image)))
-                print('against the processor,', look, ': picture mean %.2f, 99.9 %% %.0f; zoom mean %.2f, 99.9 %% %.0f codes'
-                      % (d.mean(), np.percentile(d, 99.9), z.mean(), np.percentile(z, 99.9)))
+                print('against the processor,', look, ': picture mean %.4f, largest %d; zoom mean %.4f, largest %d codes'
+                      % (d.mean(), d.max(), z.mean(), z.max()))
+        spent = clocked(e)
+        for size in a.sizes.split(','):
+            w, h = map(int, size.split('x'))
+            e.reset(), e.release(), spent.clear()
+            e.look = 'clear'
+            for i, f in enumerate(frames(h, w, a.frames)):
+                if i == 3:
+                    e.look_at(w // 2, h // 2)
+                e.process(f, i / 30.0)
+            print(size, 'part by part, GPU waited for: ms per call', json.dumps(
+                {k: [round(float(np.median(v[len(v) // 2:])), 1), 'x%.1f' % (len(v) / a.frames)] for k, v in spent.items()}))
         e.close()
 
 
