@@ -139,8 +139,8 @@ class Memory:
 class Session:
     """Engine, source state and operator settings; ``Pump`` drives it."""
 
-    def __init__(self, device='auto', require_mps=False, captures=None, look='clear', folder=WEIGHTS, engine=None):
-        self.engine = engine or OneVision(device, require_mps, folder=folder)
+    def __init__(self, device='auto', require_mps=False, captures=None, look='clear', folder=WEIGHTS, engine=None, air=None):
+        self.engine = engine or OneVision(device, require_mps, folder=folder, air=air)
         self.device = self.engine.device
         self.lock = threading.RLock()
         self.saver = Saver(captures if captures is not None else ROOT / 'snapshots' / 'one_vision')
@@ -545,7 +545,7 @@ class View:
             lines = ['%.0f pictures a second, %d x %d' % (s.fps(), *v.raw.shape[1::-1])]
             for name, word in (('air', 'Haze'), ('watch', 'Movement'), ('zoom', 'Zoom')):
                 half = s.engine.turns and (name == 'zoom' or name == 'watch' and s.look == 'natural')
-                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, 'not used'), ', every second picture' * half))
+                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, 'off, measured as in Clear Air'), ', every second picture' * half))
             if feed:
                 lines.append('Feed: %d of %d pictures worked on' % (feed['delivered'], feed['decoded']))
             lines += ['Frames used: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
@@ -709,7 +709,7 @@ def summarise(session, source, started, extra):
 
 
 def make(args, captures):
-    session = Session(args.device, args.require_mps, captures, args.look, Path(args.weights))
+    session = Session(args.device, args.require_mps, captures, args.look, Path(args.weights), air=args.air)
     if args.max_width:
         session.engine.clear.max_width = args.max_width
     return session, View(), Controls
@@ -722,6 +722,7 @@ def build_parser():
     p.add_argument('--require-mps', action='store_true', help='stop instead of running without the Apple GPU')
     p.add_argument('--weights', default=str(WEIGHTS), help='folder with the trained nets')
     p.add_argument('--look', choices=LOOKS, default='clear')
+    p.add_argument('--air', choices=('net', 'measured'), help='who says how much haze there is: the haze net, or the measurement of Clear Air')
     p.add_argument('--max-width', type=int, default=0, help='process pictures at most this wide (default 1920)')
     p.add_argument('--start-pts', type=float, help='begin a recording at this source time in seconds')
     p.add_argument('--every-frame', action='store_true', help='replay every decoded frame instead of pacing')

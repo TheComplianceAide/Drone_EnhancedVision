@@ -1,0 +1,58 @@
+One Vision exam, GitHub Actions run 51749201894, commit ab218b7, 25 December 2026, 07:41 to 08:31 UTC.
+Movement, darkness and zoom: one_vision_validation.py --read
+
+movers          one_vision       40 sequences, found 72 of 81, other tracks 14 in 2.0 min, held 0.81, false per minute at most 10.9
+movers          fable_view       40 sequences, found 63 of 81, other tracks 56 in 2.0 min, held 0.62, false per minute at most 35.0
+        One Vision minus fable_view: found 9 [3.0, 16.0], other tracks -42 [-67.0, -19.0]
+movers          rev3_search      40 sequences, found 41 of 81, other tracks 61 in 2.0 min, held 0.38, false per minute at most 37.8
+        One Vision minus rev3_search: found 31 [20.0, 42.0], other tracks -47 [-84.0, -14.0]
+movers          rev3_small_game  40 sequences, found 54 of 81, other tracks 279 in 2.0 min, held 0.52, false per minute at most 154.0
+        One Vision minus rev3_small_game: found 18 [10.0, 27.0], other tracks -265 [-342.0, -195.0]
+still           one_vision       60 sequences, found 0 of 0, other tracks 11 in 3.0 min, held 0.00, false per minute at most 6.1
+still           fable_view       60 sequences, found 0 of 0, other tracks 65 in 3.0 min, held 0.00, false per minute at most 26.6
+        One Vision minus fable_view: found 0 [0.0, 0.0], other tracks -54 [-84.0, -29.0]
+still           rev3_search      60 sequences, found 0 of 0, other tracks 54 in 3.0 min, held 0.00, false per minute at most 22.6
+        One Vision minus rev3_search: found 0 [0.0, 0.0], other tracks -43 [-76.0, -17.0]
+still           rev3_small_game  60 sequences, found 0 of 0, other tracks 391 in 3.0 min, held 0.00, false per minute at most 141.7
+        One Vision minus rev3_small_game: found 0 [0.0, 0.0], other tracks -380 [-472.0, -294.0]
+movers by night one_vision       12 sequences, found 6 of 25, other tracks 3 in 0.6 min, held 0.20, false per minute at most 12.9
+movers by night fable_view       12 sequences, found 3 of 25, other tracks 14 in 0.6 min, held 0.05, false per minute at most 36.5
+        One Vision minus fable_view: found 3 [0.0, 6.0], other tracks -11 [-34.0, 2.0]
+movers by night rev3_search      12 sequences, found 2 of 25, other tracks 2 in 0.6 min, held 0.03, false per minute at most 10.5
+        One Vision minus rev3_search: found 4 [0.0, 9.0], other tracks 1 [-4.0, 7.0]
+movers by night rev3_small_game  12 sequences, found 4 of 25, other tracks 25 in 0.6 min, held 0.14, false per minute at most 58.2
+        One Vision minus rev3_small_game: found 2 [0.0, 5.0], other tracks -22 [-43.0, -4.0]
+still by night  one_vision       12 sequences, found 0 of 0, other tracks 2 in 0.6 min, held 0.00, false per minute at most 10.5
+still by night  fable_view       12 sequences, found 0 of 0, other tracks 8 in 0.6 min, held 0.00, false per minute at most 24.1
+        One Vision minus fable_view: found 0 [0.0, 0.0], other tracks -6 [-15.0, 1.0]
+still by night  rev3_search      12 sequences, found 0 of 0, other tracks 0 in 0.6 min, held 0.00, false per minute at most 5.0
+        One Vision minus rev3_search: found 0 [0.0, 0.0], other tracks 2 [0.0, 5.0]
+still by night  rev3_small_game  12 sequences, found 0 of 0, other tracks 19 in 0.6 min, held 0.00, false per minute at most 46.5
+        One Vision minus rev3_small_game: found 0 [0.0, 0.0], other tracks -17 [-36.0, -4.0]
+spots           one_vision       17 sequences, found 68 of 102, other tracks 315 in 0.8 min, held 0.38, false per minute at most 406.8
+spots           fable_view       17 sequences, found 27 of 102, other tracks 66 in 0.8 min, held 0.17, false per minute at most 95.3
+        One Vision minus fable_view: found 41 [28.0, 54.0], other tracks 249 [124.0, 400.0]
+spots           rev3_search      17 sequences, found 20 of 102, other tracks 205 in 0.8 min, held 0.07, false per minute at most 270.8
+        One Vision minus rev3_search: found 48 [36.0, 59.0], other tracks 110 [28.0, 213.0]
+spots           rev3_small_game  17 sequences, found 36 of 102, other tracks 340 in 0.8 min, held 0.15, false per minute at most 437.6
+        One Vision minus rev3_small_game: found 32 [19.0, 45.0], other tracks -25 [-103.0, 55.0]
+dark 17 cases {'fable_view': 32.62, 'fable_view, best curve': 34.36, 'one_vision': 33.11, 'one_vision, best curve': 35.15, 'unprocessed': 32.36, 'unprocessed, best curve': 33.91}
+        One Vision minus fable_view: +0.50 dB +- 0.26, median +0.41, closer in 88%
+        One Vision minus fable_view, best curve: +0.79 dB +- 0.33, median +0.77, closer in 94%
+        One Vision minus unprocessed: +0.75 dB +- 0.22, median +0.73, closer in 94%
+        One Vision minus unprocessed, best curve: +1.24 dB +- 0.32, median +1.27, closer in 100%
+zoom 48 cases {'fable_view, one frame, shared window': 27.02, 'fable_view, shared window': 26.32, 'motion_sketch': 27.36, 'motion_sketch, shared window': 27.09, 'one frame, bicubic': 27.28, 'one frame, bicubic, shared window': 27.01, 'one_vision': 29.03, 'one_vision, shared window': 28.82}
+        One Vision minus fable_view, one frame, shared window: +1.80 dB +- 0.22, median +1.69, closer in 100%
+        One Vision minus fable_view, shared window: +2.50 dB +- 0.81, median +1.86, closer in 96%
+        One Vision minus motion_sketch: +1.67 dB +- 0.20, median +1.61, closer in 100%
+        One Vision minus motion_sketch, shared window: +1.74 dB +- 0.21, median +1.64, closer in 100%
+        One Vision minus one frame, bicubic: +1.75 dB +- 0.21, median +1.67, closer in 100%
+
+Dim people at night: tools/one_vision/night_people.py --read
+
+40 scenes
+one frame              {"db": 38.79, "db_where_nothing_passed": 38.83, "walking": 153, "walking_one_frame_shows": 52, "of_these_lost": 0, "walking_only_here": 0, "contrast_of_walkers_left": 0.71, "standing": 156, "standing_seen": 49}
+five frames            {"db": 42.16, "db_where_nothing_passed": 42.33, "walking": 153, "walking_one_frame_shows": 52, "of_these_lost": 5, "walking_only_here": 12, "contrast_of_walkers_left": 0.53, "standing": 156, "standing_seen": 75}
+One Vision             {"db": 44.52, "db_where_nothing_passed": 44.83, "walking": 153, "walking_one_frame_shows": 52, "of_these_lost": 5, "walking_only_here": 10, "contrast_of_walkers_left": 0.32, "standing": 156, "standing_seen": 91}
+Fable View             {"db": 42.39, "db_where_nothing_passed": 42.74, "walking": 153, "walking_one_frame_shows": 52, "of_these_lost": 12, "walking_only_here": 0, "contrast_of_walkers_left": 0.27, "standing": 156, "standing_seen": 80}
+Fable View, strongest  {"db": 44.45, "db_where_nothing_passed": 45.16, "walking": 153, "walking_one_frame_shows": 52, "of_these_lost": 34, "walking_only_here": 0, "contrast_of_walkers_left": 0.07, "standing": 156, "standing_seen": 94}

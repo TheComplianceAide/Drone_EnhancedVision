@@ -329,6 +329,21 @@ class Engine(SmallExamples):
             r = e.process(np.roll(picture(361, 643), i, 1), i / 30.0)
             self.assertEqual((r.image.shape, r.image.dtype), ((361, 643, 3), np.dtype('uint8')))
 
+    def test_the_haze_can_be_measured_as_in_clear_air(self):
+        from clear_air_engine import ClearAir
+        frame = picture(seed=3)
+        frame = np.clip(frame * 0.5 + 95, 0, 255).astype(np.uint8)
+        e, c = self.engine(look='clear', detect=False, air='measured'), ClearAir('cpu', steady=False)
+        self.addCleanup(c.close)
+        self.assertNotIn('air', e.nets)
+        for i in range(4):
+            mine, theirs = e.process(frame, i / 30), c.process(frame, i / 30)
+        self.assertNotIn('air', mine.settings['nets'])
+        self.assertLess(np.abs(mine.air.veil - theirs.air.veil).max(), 0.02)
+        self.assertLess(np.abs(mine.image.astype(int) - theirs.image).mean(), 3.0)
+        with self.assertRaises(ValueError):
+            self.engine(air='guessed')
+
     def test_the_large_nets_can_take_turns(self):
         for look in ('natural', 'night', 'clear'):
             e = self.engine(look=look)
@@ -710,6 +725,20 @@ class Running(SmallExamples):
         self.assertEqual(net.report['neural engine']['not used'], 'its answer differs')
         self.assertNotEqual(net.kind, 'neural engine')
         self.assertNotIn('not used', net.report['gpu (Core ML)'])
+
+    def test_the_zoom_net_is_judged_by_the_picture_it_makes(self):
+        torch.manual_seed(2)
+        stack = torch.rand(1, 8, 32, 32) * 0.02 + 0.5
+        share, taps = 5 * torch.randn(1, 32, 16, 16), torch.zeros(1, 200, 16, 16)
+        # The same on every share is nothing after the softmax ...
+        off, limit = run.apart('zoom', [share + 0.4, taps], [share, taps], (stack,))
+        self.assertLess(off, 1e-5)
+        # ... and a filter that is off is seen in the picture.
+        stack[..., ::2] = 0.9
+        bent = taps.clone()
+        bent[:, 40:80] = 0.6
+        off, limit = run.apart('zoom_224', [share, bent], [share, taps], (stack,))
+        self.assertGreater(off, limit)
 
     def test_the_neural_engine_is_named_only_when_it_is_used(self):
         truth = coreml.parts(Folder.get(), ('air',))['air'][0]

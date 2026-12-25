@@ -806,6 +806,31 @@ def _upright(low, sky):
     return stands, own
 
 
+def veil_tint(cells, A, gamma, veil, sky):
+    """How far the veil is off the colour of the air from place to place."""
+    # Under open sky no large shaded area is violet.  Where taking the veil out
+    # leaves shadows with more blue or red than green, the veil itself was that
+    # much off colour there.
+    share = 1.0 - (1.0 - veil)[..., None] ** gamma
+    left = np.maximum(_erode(cells.dark, 2) / A - share, 0.0) / (1.0 - share)
+    tint = np.maximum(left - left[..., 1:2] - SHADE_BLUE, 0.0) * (1.0 - share)
+    tint = np.minimum(cv2.GaussianBlur(tint, (0, 0), 3.0), MAX_TINT * share).astype(np.float32)
+    # The colour of the air is never known exactly, and what is left of the
+    # ground is divided by the light that got through.  So the thicker the
+    # air, the less its colour can be trusted: behind a tenth of the light a
+    # small error of the air's colour looks like a yellow or a violet field.
+    # A broad colour is shown as far as it exceeds that error; the rest is grey.
+    through = 1.0 - share
+    lit = cv2.GaussianBlur(cells.mean, (0, 0), 3.0) - A * share
+    grey = np.maximum(lit[..., 1:2] / through[..., 1:2], 0.0)
+    error = COLOUR_DOUBT[0] * A * share
+    own = COLOUR_DOUBT[1] * grey * through
+    unknown = error ** 2 / (error ** 2 + own ** 2 + 1e-9) * (1.0 - sky[..., None])
+    doubt = np.clip(unknown * (lit - grey * through) / A, -MAX_TINT * share, MAX_TINT * share)
+    doubt[..., 1] = 0.0
+    return np.where(tint > 0.0, np.maximum(tint, doubt), doubt).astype(np.float32)
+
+
 def measure_veil(cells, airlight, alpha, plane, sky, lost=0.0):
     """The veil of this frame given the slowly varying quantities."""
     hc, wc = cells.shape
@@ -853,27 +878,7 @@ def measure_veil(cells, airlight, alpha, plane, sky, lost=0.0):
     if (sky > 0.9).sum() >= 50:
         above = 0.5 * float(np.quantile(veil_cap[sky > 0.9], 0.05))
     veil = np.clip(veil * (1.0 - sky) + above * sky, 0.0, MAX_VEIL).astype(np.float32)
-    # Under open sky no large shaded area is violet.  Where taking the veil out
-    # leaves shadows with more blue or red than green, the veil itself was that
-    # much off colour there.
-    share = 1.0 - (1.0 - veil)[..., None] ** gamma
-    left = np.maximum(_erode(cells.dark, 2) / A - share, 0.0) / (1.0 - share)
-    tint = np.maximum(left - left[..., 1:2] - SHADE_BLUE, 0.0) * (1.0 - share)
-    tint = np.minimum(cv2.GaussianBlur(tint, (0, 0), 3.0), MAX_TINT * share).astype(np.float32)
-    # The colour of the air is never known exactly, and what is left of the
-    # ground is divided by the light that got through.  So the thicker the
-    # air, the less its colour can be trusted: behind a tenth of the light a
-    # small error of the air's colour looks like a yellow or a violet field.
-    # A broad colour is shown as far as it exceeds that error; the rest is grey.
-    through = 1.0 - share
-    lit = cv2.GaussianBlur(cells.mean, (0, 0), 3.0) - A * share
-    grey = np.maximum(lit[..., 1:2] / through[..., 1:2], 0.0)
-    error = COLOUR_DOUBT[0] * A * share
-    own = COLOUR_DOUBT[1] * grey * through
-    unknown = error ** 2 / (error ** 2 + own ** 2 + 1e-9) * (1.0 - sky[..., None])
-    doubt = np.clip(unknown * (lit - grey * through) / A, -MAX_TINT * share, MAX_TINT * share)
-    doubt[..., 1] = 0.0
-    tint = np.where(tint > 0.0, np.maximum(tint, doubt), doubt).astype(np.float32)
+    tint = veil_tint(cells, A, gamma, veil, sky)
     ground = sky <= 0.02
     if ground.sum() < 50:
         ground = np.ones_like(ground)

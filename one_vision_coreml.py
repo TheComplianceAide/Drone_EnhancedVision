@@ -182,10 +182,10 @@ def convert(name, module, inputs, names, results):
                       minimum_deployment_target=ct.target.macOS15)
 
 
-def check(path, module, inputs, names, results, units):
+def check(name, path, module, inputs, names, results, units):
     """Time on each processor, and the largest difference from PyTorch."""
     import coremltools as ct
-    from one_vision_run import likely
+    from one_vision_run import apart, likely
     inputs = likely(inputs)                 # as at the start of the app: soft shapes with grain, not white noise
     with torch.no_grad():
         truth = [t.numpy() for t in module(*inputs)]
@@ -202,6 +202,8 @@ def check(path, module, inputs, names, results, units):
         # Every channel against its own range: a large one must not hide a wrong small one.
         off = {n: round(float((np.abs(got[n] - v).max((0, 2, 3)) / np.maximum(np.abs(v).max((0, 2, 3)), 1e-3)).max()), 5) for n, v in zip(results, truth)}
         out[unit] = {'median_ms': round(float(np.median(took)), 1), 'slowest_ms': round(max(took), 1), 'largest_difference': off}
+        used, limit = apart(name, [torch.from_numpy(np.asarray(got[n], np.float32)) for n in results], [torch.from_numpy(v) for v in truth], inputs)
+        out[unit].update(as_used=round(used, 5), may_be=limit)
     return out
 
 
@@ -226,13 +228,16 @@ def main():
         convert(name, module, inputs, names, results).save(str(path))
         report[name] = {'numbers': sum(q.numel() for q in module.parameters()), 'converted_seconds': round(time.time() - t, 1)}
         if a.check:
-            report[name]['run'] = check(path, module, inputs, names, results, ('CPU_ONLY', 'CPU_AND_GPU', 'CPU_AND_NE'))
+            report[name]['run'] = check(name, path, module, inputs, names, results, ('CPU_ONLY', 'CPU_AND_GPU', 'CPU_AND_NE'))
         print(name, json.dumps(report[name]), flush=True)
     (out / 'report.json').write_text(json.dumps(report, indent=1))
     wrong = [f'{name} on {unit}: {result} {off:.3f}' for name, r in report.items() for unit, u in r.get('run', {}).items()
              for result, off in u['largest_difference'].items() if not off <= 0.03]
-    print('answers that differ by more than 3 %:', '; '.join(wrong) or 'none')
-    return 1 if wrong else 0
+    print('single figures that differ by more than 3 %, each channel against its own range:', '; '.join(wrong) or 'none')
+    refused = [f'{name} on {unit}: {u["as_used"]:.4f} of {u["may_be"]}' for name, r in report.items() for unit, u in r.get('run', {}).items()
+               if not u['as_used'] <= u['may_be']]
+    print('refused by the app:', '; '.join(refused) or 'none')
+    return 1 if refused else 0
 
 
 if __name__ == '__main__':

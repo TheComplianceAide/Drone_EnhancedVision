@@ -27,10 +27,12 @@ import torch
 
 from one_vision_coreml import packed, parts
 from one_vision_direct import Direct
+from one_vision_zoom import make
 
 WEIGHTS = Path(__file__).resolve().parent / 'one_vision_weights'
 NEARLY = 1.4                    # the Neural Engine may take this many times as long
 SAME = 0.03                     # largest difference from the reference, share of the range
+SAME_PICTURE = 0.01             # the same for the zoomed picture: two and a half grey levels
 CACHE = Path.home() / 'Library' / 'Caches' / 'DroneVision' / 'one_vision'
 SHARE = os.environ.get('ONE_VISION_SHARED_MEMORY') == '1'        # raw memory between us and Core ML: not until it has proved itself on a Mac
 UNITS = {'neural engine': 'CPU_AND_NE', 'gpu (Core ML)': 'CPU_AND_GPU'}
@@ -49,6 +51,15 @@ def likely(example):
         grain = torch.from_numpy(rng.normal(0, 0.02, x.shape)).float()
         out.append((base * 1.4 - 0.2 + grain).clamp(0, 1) * (x.max() - x.min()) + x.min())
     return out
+
+
+def apart(name, got, truth, example):
+    """How far off an answer is and how far it may be.  The zoom net answers with
+    figures before a softmax, of which only the picture made with them counts."""
+    if name.startswith('zoom'):
+        made = [make(example[0].float().cpu(), *(v.float().cpu() for v in x)) for x in (got, truth)]
+        return float((made[0] - made[1]).abs().max()), SAME_PICTURE
+    return max(float((a - b).abs().max() / b.abs().max().clamp_min(1e-3)) for a, b in zip(got, truth)), SAME
 
 
 def load(ct, package, unit):
@@ -140,16 +151,16 @@ class Net:
                     there = Direct(compiled, unit, {n: v.shape for n, v in zip(self.inputs, packed(self.module, example))},
                                    {n: v.shape for n, v in zip(self.outputs, truth)})
                     quick, same = self._time(lambda *x: self._coreml(there, x), example)
-                    apart = max(float((a - b).abs().max() / b.abs().max().clamp_min(1e-3)) for a, b in zip(same, got))
-                    self.report[kind + ', shared memory'] = {'ms': quick, 'difference': round(apart, 5)}
-                    if apart < 0.002 and quick < ms:
+                    other = max(float((a - b).abs().max() / b.abs().max().clamp_min(1e-3)) for a, b in zip(same, got))
+                    self.report[kind + ', shared memory'] = {'ms': quick, 'difference': round(other, 5)}
+                    if other < 0.002 and quick < ms:
                         model, ms, got = there, quick, same
                 except Exception as exc:            # without PyObjC, or not taken: through coremltools, slower
                     self.report[kind + ', shared memory'] = {'not used': f'{type(exc).__name__}: {exc}'[:200]}
             except Exception as exc:                    # said in the report; the others still count
                 self.report[kind] = {'not used': f'{type(exc).__name__}: {exc}'[:300]}
                 continue
-            off = max(float((a - b).abs().max() / b.abs().max().clamp_min(1e-3)) for a, b in zip(got, truth))
+            off, limit = apart(name, got, truth, example)
             self.report[kind] = {'ms': ms, 'difference': round(off, 4)}
             try:
                 self.report[kind]['planned'] = planned(ct, compiled, unit)
@@ -161,7 +172,7 @@ class Net:
                 # Core ML says nothing when it cannot: it runs the net on the processor.
                 self.report[kind]['not used'] = 'Core ML would run it on the processor'
                 continue
-            if off > SAME:
+            if not off <= limit:
                 self.report[kind]['not used'] = 'its answer differs'
                 continue
             if ms < best[0] or (kind == 'neural engine' and ms < NEARLY * torch_ms):

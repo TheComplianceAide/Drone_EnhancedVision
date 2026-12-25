@@ -92,10 +92,20 @@ A new net becomes the standard only if all three hold:
 
 1. at the barn in the wide view it says at least the 33 % of Clear Air;
 2. at least 1.0 dB better than Clear Air on the 384 new held-out pictures;
-3. no violet woods: in the cleared close view of the barn no more than two
-   points in a hundred more of the ground are violet than with Clear Air (blue
-   at least 12 levels over green, red not under green).
+3. no violet woods: in the cleared close view of the barn the dark woods behind
+   it are at most 0.05 more saturated than with Clear Air (0.12). The three
+   nets there are so far give 0.22 to 0.31. The first form of this condition
+   counted violet pixels and did not see what is plain to the eye; it was
+   changed at 08:15 UTC, still before the new nets.
 
 If several do, the one with the best held-out score. If none does, Clear Air's
 own measurement is the standard in One Vision and the net can be chosen with
 `--air net`. The exam scores both on the 136 cases, whichever was taken.
+
+Added 08:20 UTC, still before the new nets: the violet woods had a cause outside
+the nets. Clear Air has a rule that keeps shaded ground behind thick air from
+turning violet or yellow, and One Vision skipped it whenever a net measured the
+air. Both now share that rule (`veil_tint`); Clear Air's own measurement stayed
+the same, byte for byte. With it the three nets there are so far give 0.09 to
+0.15, so condition 3 now mostly guards against a new fault. Conditions 1 and 2
+are untouched by it.

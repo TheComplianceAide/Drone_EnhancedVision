@@ -264,11 +264,12 @@ def make_methods(device, require_mps, names, weights=None):
         engine = ClearAir(device, require_mps)
         out['clear_air'] = lambda f, s: engine.process(f, s).image
         out['_engine'] = engine
-    if 'one_vision' in names:
-        # The app itself: its own averaging of frames, and every frame of the stream.
-        from one_vision_engine import WEIGHTS, OneVision
-        whole = OneVision(device, require_mps, folder=weights or WEIGHTS, look='clear', detect=False)
-        out['one_vision'] = lambda f, s: whole.process(f, s).image
+    for name, air in (('one_vision', None), ('one_vision_net', 'net'), ('one_vision_measured', 'measured')):
+        if name in names:
+            # The app itself: its own averaging of frames, and every frame of the stream.
+            from one_vision_engine import WEIGHTS, OneVision
+            whole = OneVision(device, require_mps, folder=weights or WEIGHTS, look='clear', detect=False, air=air)
+            out[name] = lambda f, s, e=whole: e.process(f, s).image
     return out
 
 
@@ -401,7 +402,7 @@ def run_case(job):
     for i in range(n):
         shots = {}
         for name, call in methods.items():
-            stateful = name in ('clear_air', 'one_vision', 'landscape', 'imagescout')
+            stateful = name in ('clear_air', 'landscape', 'imagescout') or name.startswith('one_vision')
             if not stateful and i not in picks and i + 1 not in picks:
                 continue
             t0 = time.perf_counter()
@@ -429,7 +430,7 @@ def run_case(job):
             air_error.append([float(np.sqrt(np.mean((est.veil - true_veil)[g] ** 2))),
                               float(np.max(np.abs(est.airlight / A - 1.0))), est.alpha - alpha])
         if sheet is None or i == max(picks):
-            order = ['decoded', 'clahe', 'dark_channel', 'imagescout', 'landscape', 'clear_air', 'one_vision', 'oracle']
+            order = ['decoded', 'clahe', 'dark_channel', 'imagescout', 'landscape', 'clear_air', 'one_vision', 'one_vision_net', 'one_vision_measured', 'oracle']
             cells = [label(cv2.resize(shots[k], (960, round(960 * h / w)), interpolation=cv2.INTER_AREA), k)
                      for k in order if k in shots]
             cells.append(label(cv2.resize(truth[i], (960, round(960 * h / w)), interpolation=cv2.INTER_AREA), 'truth'))
@@ -593,7 +594,7 @@ def main(argv=None):
         for name, v in r['mover_kept'].items():
             print(f'  kept {v:5.2f}  {name}')
     code = ['clear_air_atmosphere.py', 'clear_air_engine.py', 'clear_air_memory.py', 'clear_air_ops.py', 'clear_air_validation.py']
-    if 'one_vision' in names:
+    if any(n.startswith('one_vision') for n in names):
         from one_vision_engine import WEIGHTS
         code += [f'one_vision_{k}.py' for k in ('air', 'align', 'engine', 'ops', 'run', 'watch')]
         nets = {q.name: sha256(q) for q in sorted(Path(args.weights or WEIGHTS).glob('*.pt'))}

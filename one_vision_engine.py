@@ -31,7 +31,7 @@ import fable_view_gpu as G
 import one_vision_ops as kernels
 import one_vision_watch as watch
 import one_vision_zoom as zoom
-from clear_air_atmosphere import AirEstimate, Atmosphere, WAVELENGTH_BGR, _dilate, _erode
+from clear_air_atmosphere import AirEstimate, Atmosphere, WAVELENGTH_BGR, _dilate, _erode, veil_tint
 from clear_air_engine import SHADE_DOUBT, ClearAir, Tone
 from clear_air_ops import box, control_block, linear, padded
 from one_vision_air import GRID, SIZE, corrected, guess, held_back
@@ -45,6 +45,8 @@ LOOKS = ('natural', 'clear', 'night')
 EDGE = 32                       # of its window: so far from the border the zoom net's answer no longer knows of it
 VIDEO = 219.0 / 255.0           # range of the link's brightness, of ours
 NIGHT_DOUBT = 1.5               # as SHADE_DOUBT, where no air was taken out
+AIR = 'net'                     # who says how much haze there is: 'net', or 'measured' as in Clear Air
+HEED = 1.0                      # how much of the net's correction of Clear Air's measurement is taken
 DEEPER = 1.1                    # share of the haze taken out: the net's answer is on the careful side
 LONG = 32                       # frames in a pixel of the night look, at most; more did not help
 # What the long memory of the night look may change in the picture of the last
@@ -110,7 +112,9 @@ class AirReader:
         maps, value = torch.from_numpy(maps)[None], torch.from_numpy(value).view(1, -1, 1, 1)
         told = guess(seen, maps, value)
         more, change = self.net(torch.nn.functional.pad(seen, (0, 0, 1, 1), mode='replicate'), told)
-        maps, value = corrected((more.float().cpu(), change.float().cpu()), maps, value)
+        net, number = corrected((more.float().cpu(), change.float().cpu()), maps, value)
+        # Two measurements of the same air: the net's, and Clear Air's it started from.
+        maps, value = torch.cat([maps[:, :1] + HEED * (net[:, :1] - maps[:, :1]), net[:, 1:]], 1), value + HEED * (number - value)
         maps[:, :1] = 1.0 - (1.0 - maps[:, :1].clamp(0.0, 0.985)) ** DEEPER
         # Last, because more haze taken out means more light the camera had held back.
         value = held_back(None, maps, value, torch.from_numpy(cells.mean).permute(2, 0, 1)[None].float())
@@ -203,7 +207,7 @@ class NetAtmosphere(Atmosphere):
             ground = np.ones_like(ground)
         tau = tuple(float(v) for v in np.percentile(-np.log1p(-veil[ground]), (10, 90)))
         return AirEstimate(A, float(s['alpha']), gamma, np.array(s['plane']), veil, (cells.mean[..., 1] / A[1]).astype(np.float32),
-                           sky, np.zeros((*veil.shape, 3), np.float32), float(sky.mean()), tau, 0.0, None, True, [],
+                           sky, veil_tint(cells, A, gamma, veil, sky), float(sky.mean()), tau, 0.0, None, True, [],
                            held=s['held'])
 
 
@@ -247,13 +251,20 @@ class Vision:
 
 
 class OneVision:
-    def __init__(self, device='auto', require_mps=False, folder=WEIGHTS, shape=None, try_coreml=True, look='clear', detect=True):
+    def __init__(self, device='auto', require_mps=False, folder=WEIGHTS, shape=None, try_coreml=True, look='clear', detect=True, air=None):
         self.device = G.select_device(device, require_mps)
         self.nets = {n: Net(n, self.device, folder, try_coreml=try_coreml and self.device.type == 'mps') for n in ('air', 'watch', 'zoom')}
         # A Core ML model has one size, so what is asked in two sizes exists twice.
         if try_coreml and self.device.type == 'mps':
             self.nets |= {n: Net(n, self.device, folder) for n in ('watch_720', 'zoom_224')}
-        self.clear = SeeingAir(self.nets['air'], self.device, steady=False)
+        self.air = air or AIR
+        if self.air not in ('net', 'measured'):
+            raise ValueError(f'air: {self.air!r} is neither net nor measured')
+        if self.air == 'net':
+            self.clear = SeeingAir(self.nets['air'], self.device, steady=False)
+        else:
+            del self.nets['air']                        # nobody asks it
+            self.clear = ClearAir(self.device, steady=False)
         self.clear.keep_lights = True
         self.ops = self.clear.ops
         self.dark = NightMemory(self.ops)       # the night look averages as long as the ground stays the same
@@ -303,7 +314,8 @@ class OneVision:
 
     def close(self):
         self.helper.shutdown(wait=True)
-        self.clear.atmosphere.close()
+        if self.air == 'net':
+            self.clear.atmosphere.close()
         self.clear.close()
 
     # -- what to look at -----------------------------------------------------
@@ -449,7 +461,7 @@ class OneVision:
         seen = Vision(image, frame, tracks, view, self.clear.atmosphere.last, mean, motion is not None,
                       np.array([[4 * x + 1.5, 4 * yy + 1.5, p[yy, x]] for yy, x in at]).reshape(-1, 3), ms,
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),
-                       'nets': {n: self.on.get(n, self.nets[n].used) for n in ('air', 'watch', 'zoom')},
+                       'nets': {n: self.on.get(n, self.nets[n].used) for n in ('air', 'watch', 'zoom') if n in self.nets},
                        'sat out': 'watch' if rest else 'zoom' if view is not None and self.view is None else ''}, stamp, motion)
         self.last = (self.look, self.calm, self.width, self.target), seen
         return seen
