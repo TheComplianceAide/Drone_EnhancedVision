@@ -61,7 +61,7 @@ class NightMemory(SceneMemory):
         # Too far for the picture kept: over by whole pixels, if the camera only slid.
         x, y, z = pose @ np.array([w / 2, h / 2, 1.0])
         by = [2 * round((v / z - m / 2) / 2) for v, m in ((x, w), (y, h))]      # even, for the colour has half the size
-        rest = np.array([[1.0, 0, -by[0]], [0, 1.0, -by[1]], [0, 0, 1.0]]) @ pose
+        rest = pose @ np.array([[1.0, 0, -by[0]], [0, 1.0, -by[1]], [0, 0, 1.0]])
         if max(abs(by[0]) / w, abs(by[1]) / h) > 0.5 or corner_shift(rest, w, h) > 0.03 * w:
             self.before = None
             return step, pose

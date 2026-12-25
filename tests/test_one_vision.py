@@ -31,11 +31,13 @@ import one_vision_coreml as coreml                              # noqa: E402
 import one_vision_run as run                                    # noqa: E402
 import one_vision_watch as watch                                # noqa: E402
 import one_vision_zoom as zoom                                  # noqa: E402
+from clear_air_ops import best_ops                              # noqa: E402
 from one_vision_align import Camera, Fitter, History, scaled            # noqa: E402
 from one_vision_ops import Plain                                # noqa: E402
 import one_vision_ops as kernels                                # noqa: E402
 import one_vision_engine                                        # noqa: E402
 from one_vision_engine import OneVision                         # noqa: E402
+from one_vision_night import NightMemory                        # noqa: E402
 from one_vision_run import Net                                  # noqa: E402
 from one_vision_tracks import Seen, Tracker, peaks              # noqa: E402
 
@@ -597,6 +599,18 @@ class Engine(SmallExamples):
             self.assertLess(left.max(), 4.0)
             self.assertLess((calm - ground).std(), 1.05 * (net - ground).std())
 
+    def test_the_long_memory_is_moved_over_to_the_same_place(self):
+        dark = NightMemory(best_ops(torch.device('cpu'))[0])
+        y, x = np.mgrid[0:270, 0:480].astype(np.float32)
+        image = 120 + 60 * np.sin(x / 9) * np.cos(y / 11)
+        dark.y, dark.c, dark.count = torch.from_numpy(image)[None, None], torch.zeros(1, 2, 135, 240), torch.ones(1, 1, 135, 240)
+        a = math.radians(2)
+        dark.pose = np.array([[math.cos(a), -math.sin(a), 90.0], [math.sin(a), math.cos(a), -30.0], [0, 0, 1.0]])
+        shown = lambda: cv2.warpPerspective(dark.y[0, 0].numpy(), dark.pose, (480, 270))[60:210, 160:380]
+        before = shown()
+        self.assertEqual(dark.plan(np.eye(3), 270, 480)[0], 'move')
+        self.assertLess(float(np.abs(shown() - before).max()), 0.5)
+
     def test_somebody_dim_who_walks_stays_in_the_night_picture(self):
         """The long memory averages a dim walker away; the last five frames still hold them."""
         rng, h, w = np.random.default_rng(3), 192, 320
@@ -977,21 +991,21 @@ class Remembering(SmallExamples):
                                   'marks': [{'x': 80.0, 'y': 45.0, 'size': 10.0, 'strength': 5.0}], 'to_present': np.eye(3), 'reason': '', 'move': None} | other)
 
     def finish(self, m):
-        m.job.exception(timeout=10)
+        m.asked[0].exception(timeout=10)
 
     def test_a_mark_moves_with_the_camera_from_the_picture_it_was_found_in(self):
         m = self.memory(lambda *a: self.found())
         frame = np.zeros((90, 160, 3), np.uint8)
         m.remember(frame, 0.0)
         m.step(frame, np.eye(3), 1.0)                   # just kept: not yet
-        self.assertIsNone(m.job)
+        self.assertIsNone(m.asked)
         m.step(frame, np.eye(3), 6.0)
         self.finish(m)
         right = np.array([[1, 0, 3.0], [0, 1, 0], [0, 0, 1]])
         for k in range(4):
             m.step(frame, right, 6.1 + k / 30)
         self.assertIsNotNone(m.found)
-        self.assertAlmostEqual((m.went @ (80, 45, 1))[0], 92.0)
+        self.assertAlmostEqual((m.result[1] @ (80, 45, 1))[0], 92.0)
         m.step(frame, None, 6.3)                        # the camera could not be followed: nobody knows where the mark belongs
         self.assertIsNone(m.found)
 
@@ -1000,15 +1014,51 @@ class Remembering(SmallExamples):
         m = self.memory(lambda *a: asked.append(a) or self.found())
         frame = np.zeros((90, 160, 3), np.uint8)
         m.step(frame, np.eye(3), 0.0)
-        self.assertIsNone(m.job)
+        self.assertIsNone(m.asked)
         m.remember(frame, 0.0)
         m.step(frame, np.eye(3), 1.0)                   # just kept: not yet
-        self.assertIsNone(m.job)
+        self.assertIsNone(m.asked)
         m.step(frame, np.eye(3), 6.0)
         self.finish(m)
         m.forget()
         m.step(frame, np.eye(3), 9.0)
         self.assertEqual((len(asked), m.found), (1, None))
+
+    def test_what_was_asked_about_another_place_is_not_shown(self):
+        for between in ('remember', 'forget'):
+            go = threading.Event()
+            m = self.memory(lambda *a: go.wait(10) and self.found(reason='not the same place'))
+            frame = np.zeros((90, 160, 3), np.uint8)
+            m.remember(frame, 0.0)
+            m.step(frame, np.eye(3), 6.0)
+            running = m.asked[0]
+            if between == 'forget':
+                m.forget()
+                m.step(frame, np.eye(3), 6.1)
+            m.remember(frame, 6.2)
+            go.set()
+            running.exception(timeout=10)
+            for k in range(3):
+                m.step(frame, np.eye(3), 6.3 + k / 30)
+                self.assertIsNone(m.found)
+            self.assertEqual(app.View._words(SimpleNamespace(memory=m), None, None), 'Place remembered')
+
+    def test_rings_go_when_a_picture_cannot_be_worked_on(self):
+        s, _ = Window.session(self)
+        s.process(picture(), 0.0)
+        s.memory.kept, s.memory.result = 1, (self.found(), np.eye(3))
+        with mock.patch.object(s.engine, 'process', side_effect=RuntimeError('broken')), mock.patch('sys.stderr', io.StringIO()):
+            s.process(picture(seed=2), 0.1)
+        self.assertIsNone(s.memory.result)
+
+    def test_then_is_off_after_forget_whatever_was_pressed(self):
+        s, v = Window.session(self)
+        s.process(picture(), 0.0)
+        s.memory.kept = 1
+        c = app.Controls(s, v, Window.SOURCE)
+        for key in ('then', 'raw', 'forget', 'raw'):
+            c.act(key)
+        self.assertEqual(s.mode, 'done')
 
     def test_a_failure_is_said_in_the_window(self):
         def broken(*_):
@@ -1052,8 +1102,8 @@ class Remembering(SmallExamples):
         s.process(picture(), 0.0)
         half = np.zeros((48, 80), bool)
         half[:, :40] = True
-        s.memory.kept, s.memory.went, s.mode = 1, np.eye(3), 'then'
-        s.memory.found = self.found(then=np.full((384, 640, 3), 200, np.uint8), seen=half, marks=[])
+        s.memory.kept, s.mode = 1, 'then'
+        s.memory.result = self.found(then=np.full((384, 640, 3), 200, np.uint8), seen=half, marks=[]), np.eye(3)
         shown = v.render(s, (1280, 800), Window.SOURCE)
         x, y, w, h = v.video
         level = lambda k: float(np.median(shown[y + h // 3:y + h // 2, x + int(k * w)]))

@@ -223,7 +223,9 @@ class ClearAir:
             # What would come out brighter than white is held at white as a
             # whole; the small differences on it stay.
             level, (low, most) = torch.exp2(out.clamp(-12.0, 6.0)), LIGHTS
-            out = torch.where(level > low, torch.log2(most - (most - low) * torch.exp((low - level) / (most - low))), out)
+            held = torch.where(level > low, torch.log2(most - (most - low) * torch.exp((low - level) / (most - low))), out)
+            # Snow under a clear sky is as bright as it was decoded.
+            out = out + min(max(2.0 * (tone.pivot_out - tone.pivot_in), 0.0), 1.0) * (held - out)
         return (out - base).clamp(-2.0, 3.0)
 
     def render(self, y, c, air, tone, looks, crop):

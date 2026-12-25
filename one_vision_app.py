@@ -57,19 +57,32 @@ SOON = 5.0                      # seconds after a place was kept before it is co
 class Memory:
     """Places the pilot asked to remember, and what looks different there now.
     The comparison takes longer than a picture may, so it runs beside them about
-    once a second; what it found is moved along with the camera."""
+    once a second; what it found is moved along with the camera.  Keys are pressed
+    in the window's thread, pictures come in another."""
 
     def __init__(self, folder=WEIGHTS):
         self.places, self.helper = Places(folder), ThreadPoolExecutor(max_workers=1, thread_name_prefix='one-vision-places')
-        self.kept, self.job, self.began, self.failed = 0, None, -1e9, ''
-        self.found = self.went = self.going = None      # the last comparison, and the way of the camera since its picture
+        self.lock = threading.Lock()
+        self.kept, self.began, self.failed = 0, -1e9, ''
+        self.asked = None               # the comparison that runs, and the way of the camera since its picture
+        self.result = None              # what the last one found, and the way of the camera since: always replaced together
         self.since, self.fresh = 0.0, False             # when the last place was kept, and whether that was just now
         self.said = self.advice = ''                    # where to fly: said by the last comparison; said twice running
 
+    @property
+    def found(self):
+        now = self.result
+        return None if now is None else now[0]
+
+    def _start_over(self):
+        """What still runs was asked about other places: nobody waits for it any more."""
+        self.asked, self.result, self.said, self.advice = None, None, '', ''
+
     def remember(self, picture, when):
-        self.kept += 1
-        self.found, self.since, self.fresh, self.said, self.advice = None, when, True, '', ''
-        self.helper.submit(self.places.remember, picture.copy(), when, time.strftime('%H:%M')).add_done_callback(self._told)
+        with self.lock:
+            self._start_over()
+            self.kept, self.since, self.fresh = self.kept + 1, when, True
+            self.helper.submit(self.places.remember, picture.copy(), when, time.strftime('%H:%M')).add_done_callback(self._told)
 
     def _told(self, job):
         if job.exception() is not None:
@@ -82,34 +95,42 @@ class Memory:
         self.failed = now
 
     def step(self, picture, motion, when):
-        """Once per picture."""
-        if not self.kept:
+        """Once per picture, also for one that could not be worked on: its ``motion`` is None."""
+        with self.lock:
+            if not self.kept:
+                return
+            on = lambda way: None if motion is None or way is None else motion @ way
+            if self.result is not None:
+                way = on(self.result[1])                # not known: nor is where its marks belong
+                self.result = None if way is None else (self.result[0], way)
+            if self.asked is not None:
+                self.asked = self.asked[0], on(self.asked[1])
+                if self.asked[0].done():
+                    self._take(*self.asked)
+                    self.asked = None
+            self.fresh = 0.0 <= when - self.since < SOON    # nothing to tell yet but what moves anyway
+            if self.asked is None and not self.fresh and time.monotonic() - self.began >= 1.0:
+                self.began = time.monotonic()
+                self.asked = self.helper.submit(self.places.compare, picture.copy(), when), np.eye(3)
+
+    def _take(self, job, way):
+        self.result = None
+        try:
+            found, self.failed = job.result(), ''
+        except Exception as exc:
+            self._say(exc)
             return
-        for name in ('went', 'going'):
-            way = getattr(self, name)
-            setattr(self, name, None if motion is None or way is None else motion @ way)
-        if self.went is None:
-            self.found = None                       # where its marks belong is not known any more
-        if self.job is not None and self.job.done():
-            try:
-                self.found, self.failed = self.job.result(), ''
-            except Exception as exc:
-                self.found = None
-                self._say(exc)
-            self.went, self.job = self.going, None
-            if self.went is None:
-                self.found = None
-            # In a hover that drifts a little, one comparison alone may say to move.
-            now = '' if self.found is None or self.found.move is None else heading(self.found.move)
-            self.said, self.advice = now, now if now == self.said else ''
-        self.fresh = 0.0 <= when - self.since < SOON    # nothing to tell yet but what moves anyway
-        if self.job is None and not self.fresh and time.monotonic() - self.began >= 1.0:
-            self.began, self.going = time.monotonic(), np.eye(3)
-            self.job = self.helper.submit(self.places.compare, picture.copy(), when)
+        if way is not None:
+            self.result = found, way
+        # In a hover that drifts a little, one comparison alone may say to move.
+        now = '' if way is None or found.move is None else heading(found.move)
+        self.said, self.advice = now, now if now == self.said else ''
 
     def forget(self):
-        self.helper.submit(self.places.forget).add_done_callback(self._told)
-        self.kept, self.found, self.failed = 0, None, ''
+        with self.lock:
+            self._start_over()
+            self.helper.submit(self.places.forget).add_done_callback(self._told)
+            self.kept, self.failed = 0, ''
 
     def close(self):
         self.helper.shutdown(wait=True)
@@ -205,8 +226,7 @@ class Session:
         still = not failed and engine.repeated and self.shown is not None       # nothing new was seen
         self.shown = Shown(result.raw, result, pts, self.shown.at if still else time.monotonic(), still, failed, frame)
         self.frames += 1
-        if not failed:
-            self.memory.step(result.raw, result.motion, pts)
+        self.memory.step(result.raw, result.motion, pts)
         self._govern()
 
     def _taken(self, came):
@@ -356,7 +376,7 @@ class View:
         else:
             rect = aspect_fit(area, w, h)
         self.video = rx, ry, rw, rh = rect
-        found, went = s.memory.found, s.memory.went
+        found, went = s.memory.result or (None, None)
         then = found.then if s.mode == 'then' and found is not None and not found.reason else None
         if then is not None:
             then = cv2.warpPerspective(then, went, (w, h), flags=cv2.INTER_LINEAR)
@@ -573,6 +593,7 @@ class Controls:
         elif name == 'forget':
             s.memory.forget()
             s.mode = 'done' if s.mode == 'then' else s.mode
+            self.before_raw = 'done' if self.before_raw == 'then' else self.before_raw
             s.notice('Remembered places forgotten')
         elif name == 'look':
             s.look = LOOKS[(LOOKS.index(s.look) + 1) % len(LOOKS)]

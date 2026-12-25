@@ -443,6 +443,8 @@ class Renderer(unittest.TestCase):
         self.assertGreater(boards(kept), 1.8 * boards(white))
         self.assertGreater(kept[60, 66], 200.0)     # it stays the brightest thing in the picture
         np.testing.assert_allclose(g1[110:, 140:], g0[110:, 140:], atol=1e-3)      # far from it nothing changes
+        tone = Tone(math.log2(0.12), math.log2(0.12))       # nothing given back: snow stays as white as it was
+        np.testing.assert_allclose(shown(True)[1], shown(False)[1], atol=1e-6)
 
     def test_brightness_holds_through_an_exposure_change(self):
         """The camera brightens by a third of a stop in one frame."""

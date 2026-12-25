@@ -499,8 +499,9 @@ class OneVision:
         usual = mean
         if self.look != 'night':
             self.dark.reset()                   # its pose would go stale while it is not fed
+            self.night = None                   # and its exposure
         if self.look == 'natural':
-            self.night, mean = None, float(mean)
+            mean = float(mean)
             self._valid(mean)
             return frame, mean
         if self.look == 'clear':
