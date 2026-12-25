@@ -3,7 +3,8 @@ name: One Vision exam
 # machines.  What is measured, on what and how often was written down first, in
 # analysis/one_vision_20261224/EXAM.md.  SET: held = a rehearsal of these steps on
 # pictures and two clips held back from the training; exam = the real thing,
-# once per set of nets.  Reads the code and public pictures only: no
+# once per set of nets.  Haze is scored in one-vision-exam-haze.yml, because its
+# net was trained once more while this ran; nothing here uses that net.  Reads the code and public pictures only: no
 # secrets, no write access, no deploy.  It starts only when this file changes.
 on:
   push:
@@ -18,10 +19,10 @@ env:
   DRONE_VISION_NO_RELAUNCH: '1'
   OMP_WAIT_POLICY: passive
   OMP_NUM_THREADS: '1'
-  SET: held
-  SIZES: '--sequences 8 --still 8 --night 4 --zooms 16'
-  NIGHTS: '1'
-  # exam: NIGHTS '8' and '--sequences 40 --still 60 --night 12 --zooms 48'
+  SET: exam
+  SIZES: '--sequences 40 --still 60 --night 12 --zooms 48'
+  NIGHTS: '8'
+  # rehearsal: SET held, NIGHTS '1', '--sequences 8 --still 8 --night 4 --zooms 16', places match and players
 jobs:
   pictures:
     strategy:
@@ -43,8 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        place: [match, players]
-        # exam: [pitch, earth, track, palms, reef, football, road, meadow, dryfield, lawn, soil, woods, field, infield, rally, lane, shore]
+        place: [pitch, earth, track, palms, reef, football, road, meadow, dryfield, lawn, soil, woods, field, infield, rally, lane, shore]
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -53,7 +53,6 @@ jobs:
       - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
       - run: sh tools/one_vision/fetch_place.sh ${{ matrix.place }} $RUNNER_TEMP/clips
       - run: python one_vision_validation.py --clips $RUNNER_TEMP/clips/${{ matrix.place }}.mkv --lanes movement,dark --sequences 0 --still 0 --output-dir place-${{ matrix.place }}
-      - run: python clear_air_validation.py --metered --clear $RUNNER_TEMP/clips/${{ matrix.place }}.mkv --air light,heavy,dim,smoke --methods decoded,clear_air,one_vision --weights one_vision_weights --frames 60 --samples 4 --jobs 4 --device cpu --output-dir haze-${{ matrix.place }}
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'place-${{ matrix.place }}', path: '*-${{ matrix.place }}/*.json', retention-days: 30}
@@ -83,7 +82,5 @@ jobs:
       - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
       - {uses: actions/download-artifact@v4, with: {path: got}}
       - run: python one_vision_validation.py --read $(find got -name receipt.json)
-      - run: test -z "$(find got -name scores.json)" || python clear_air_validation.py --read $(find got -name scores.json)
-        if: always()
       - run: python tools/one_vision/night_people.py --read $(find got -name people.json)
         if: always()

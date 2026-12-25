@@ -1,17 +1,32 @@
 {
  "air.pt": {
-  "sha256": "31308ccee0f1911d37ed7f33ce3a08cfd3885cb4ba1ed567d1aad43d78d0d77c",
-  "steps_trained": 4000,
-  "made_from": "a4536ae5a2f15126e64febf9c5b48542917637a542c4b75d24d4beae7b5c66f6"
+  "sha256": "25c9640cc4df0a03ee2809d39639a9095ad421c45bc8e0deaa5061fb678237a3",
+  "steps_trained": 8916,
+  "made_from": "155225ea6dfd8f03a0413ffde748e3cd6819f0d679a3433214b70948f3aac067"
  },
  "watch.pt": {
-  "sha256": "666c1ac951875f2883a11531eae3e35f13c470c702cc37157d72dafa842dbeff",
-  "steps_trained": 10200,
-  "made_from": "adeeb79b6e0222c52e2b32f3f7a4dfb93f22414e7f28c804ab80414e7f04a3c6"
+  "sha256": "fa9e6d79611b2fd287157a7868e86feb7250bf659b4869657db4246f6d59cdde",
+  "steps_trained": 34634,
+  "made_from": "92316b903e8cb3990d009e6b180643606609f8387636c3a43c5f1a611ecb76b3"
  },
  "zoom.pt": {
-  "sha256": "6c242fa60cd1f6a6cd6ff605214041ed53f862396744ed9bdb60e866149e45c8",
-  "steps_trained": null,
-  "made_from": "db0f41d24afde0de20339f6c86990546ed9b1e0d9e7ebee39ee037f62d07627c"
+  "sha256": "7fcd5062a7170c7983bbbec0e7c2bbab004bdda2c1e65c07cf99921e1f4f1154",
+  "steps_trained": 73167,
+  "made_from": "eb5327668c8c7edd225df16f4265c7b24811855f71d17d7dc8ab710c888dcb70"
+ },
+ "one_vision_air.mlpackage": {
+  "bytes": 2734305
+ },
+ "one_vision_watch.mlpackage": {
+  "bytes": 1709138
+ },
+ "one_vision_watch_720.mlpackage": {
+  "bytes": 1709116
+ },
+ "one_vision_zoom.mlpackage": {
+  "bytes": 1484981
+ },
+ "one_vision_zoom_224.mlpackage": {
+  "bytes": 1484955
  }
 }

@@ -30,7 +30,7 @@ def main():
         net = {k: v.half() if v.is_floating_point() else v for k, v in saved['net'].items()}
         path = out / f'{name}.pt'
         torch.save({'net': net, 'step': saved.get('step')}, path)
-        made[path.name] = {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'steps_trained': saved.get('step'),
+        made[path.name] = {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'steps_trained': saved.get('steps', saved.get('step')),
                            'made_from': hashlib.sha256(Path(getattr(a, name)).read_bytes()).hexdigest()}
     if a.coreml:
         for name, (module, inputs, names, results) in C.parts(str(out), C.NAMES).items():

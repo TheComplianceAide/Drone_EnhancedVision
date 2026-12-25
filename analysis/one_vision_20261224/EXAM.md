@@ -61,3 +61,21 @@ nobody in the field can apply. A mark is met only by the mean named in
 camera are computed over clear pictures. A good score proves the arithmetic and
 the nets on that kind of picture. It does not prove real haze, real night,
 detection in flight, or speed on the MacBook.
+
+## Changed before the first run, 25 December, 07:45 UTC
+
+**Haze is scored separately** (`.github/workflows/one-vision-exam-haze.yml`),
+with the same 136 cases and the same settings. The haze net that came out of the
+training was the best on the held-out photos (28.3 dB; Clear Air's measurement
+24.1) and the worst on a real recording: at a barn half hidden by haze it took
+out 18 % where Clear Air and an earlier net took out 45 to 49 %. Two reasons were
+found. The recording shows another program's green frame and yellow lines, and
+pure colours prove that no air is in front of them; without them the same net
+says 56 %. And many training photos have some haze of their own far away that
+was called clear. The haze net is therefore trained once more, with drawn lines,
+frames and letters over the pictures and without photos that are hazy
+themselves. Which net is taken is decided on held-out photos and that recording,
+before its exam. The haze score may well come out lower for it.
+
+Movement, zoom, darkness and the dim people do not use that net and are scored
+now, once, with the final movement net (`fa9e6d79`) and zoom net (`7fcd5062`).
