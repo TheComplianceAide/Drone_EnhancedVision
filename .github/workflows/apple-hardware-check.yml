@@ -59,6 +59,15 @@ jobs:
           tail -80 one.log
           echo "::notice title=One Vision tests on a Mac, exit $code::$(tail -40 one.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
           exit $code
+      - name: The other windows that share this code, on a Mac
+        if: always()
+        env: {DRONE_VISION_NO_RELAUNCH: '1'}
+        run: |
+          set +e
+          python -m unittest tests.test_fable_view tests.test_astra_oct26 tests.test_field_gpu_launch tests.test_motion_sketch_dusk_picture tests.test_motion_metal > others.log 2>&1; code=$?
+          tail -80 others.log
+          echo "::notice title=Tests of the other windows on a Mac, exit $code::$(tail -40 others.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+          exit $code
       - name: One Vision on the Apple GPU, self-test with the trained nets
         if: always() && hashFiles('one_vision_weights/*.pt') != ''
         env: {DRONE_VISION_NO_RELAUNCH: '1'}

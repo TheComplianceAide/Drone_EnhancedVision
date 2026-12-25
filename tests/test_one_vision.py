@@ -711,7 +711,8 @@ class Air(unittest.TestCase):
         from clear_air_atmosphere import _Cells, solve
         from one_vision_engine import AirReader
         frame, _ = self.hazy()
-        veil, sky, value = AirReader(air.AirNet().eval()).read(_Cells(frame))
+        with mock.patch('one_vision_engine.DEEPER', 1.0):
+            veil, sky, value = AirReader(air.AirNet().eval()).read(_Cells(frame))
         there = solve(frame)
         self.assertLess(float(np.abs(veil - cv2.resize(there.veil, veil.shape[::-1], interpolation=cv2.INTER_AREA)).max()), 0.011)
         self.assertAlmostEqual(math.exp(value[0]), float(there.airlight[1]), delta=1e-4)

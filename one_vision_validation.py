@@ -101,7 +101,7 @@ def follow(name, frames, options):
         for i, f in enumerate(frames):
             r = e.process(f, i / 30.0)
             out.append([(t.id, t.x, t.y) for t in r.tracks])
-            ms.append(r.ms['total'])
+            ms += [r.ms['total']] if r.ms else []       # an exact repeat of the last picture costs nothing
         return out, ms
     from fable_view_validation import run_fable_motion, run_rev3_motion
     if name.startswith('rev3_'):

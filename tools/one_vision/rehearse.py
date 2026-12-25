@@ -122,6 +122,7 @@ def main():
             for look in ('clear', 'night'):
                 e.reset(), other.reset(), e.release(), other.release()
                 e.look = other.look = look
+                e.width = other.width = 160 if look == 'clear' else 320      # both sizes of the zoom's window
                 for i, f in enumerate(frames(544, 960, 8)):
                     if i == 2:
                         e.look_at(480, 270), other.look_at(480, 270)

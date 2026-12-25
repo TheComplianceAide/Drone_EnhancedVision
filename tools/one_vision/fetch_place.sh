@@ -1,8 +1,9 @@
 #!/bin/sh
-# One of the 17 clear places of the final score, six seconds, without further loss.
+# One of the 17 clear places of the final score, or of the two for its rehearsal,
+# six seconds, without further loss.
 # usage: fetch_place.sh NAME FOLDER
 set -eu
-line=$(grep "^$1 " "$(dirname "$0")/exam_places.txt")
+line=$(cat "$(dirname "$0")/exam_places.txt" "$(dirname "$0")/rehearsal_places.txt" | grep "^$1 ")
 set -- "$2" $line
 mkdir -p "$1"
 curl -sSf --retry 3 -o "$1/whole.mp4" "https://storage.googleapis.com/ugc-dataset/original_videos_h264/$3_crf_10_ss_00_t_20.0.mp4"

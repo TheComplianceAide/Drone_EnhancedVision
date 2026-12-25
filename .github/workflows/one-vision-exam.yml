@@ -2,8 +2,8 @@ name: One Vision exam
 # The final score against the present scripts, shared among GitHub's own
 # machines.  What is measured, on what and how often was written down first, in
 # analysis/one_vision_20261224/EXAM.md.  SET: held = a rehearsal of these steps on
-# pictures held back from the training, without the 17 places; exam = the real
-# thing, once per set of nets.  Reads the code and public pictures only: no
+# pictures and two clips held back from the training; exam = the real thing,
+# once per set of nets.  Reads the code and public pictures only: no
 # secrets, no write access, no deploy.  It starts only when this file changes.
 on:
   push:
@@ -38,11 +38,11 @@ jobs:
         if: always()
         with: {name: 'pictures-${{ matrix.part }}', path: 'pictures-*/receipt.json', retention-days: 30}
   places:
-    if: false
     strategy:
       fail-fast: false
       matrix:
-        place: [pitch, earth, track, palms, reef, football, road, meadow, dryfield, lawn, soil, woods, field, infield, rally, lane, shore]
+        place: [match, players]
+        # exam: [pitch, earth, track, palms, reef, football, road, meadow, dryfield, lawn, soil, woods, field, infield, rally, lane, shore]
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
