@@ -9,6 +9,8 @@ One window that finds what moves, takes the haze out, brightens the dark and zoo
 
 One Vision is a side project on its own branch. It is experimental and has not flown. The launcher's default mission is unchanged. Clear Air's code was divided so that One Vision can use its parts; Clear Air's own picture stayed the same, byte for byte, over 40 generated frames.
 
+How the nets are built, trained and scored, in plain words: [NEURAL_NETWORK.md](NEURAL_NETWORK.md).
+
 ## What you do
 
 Click a marked mover to follow it in the close view. Click the ground to look there. That is all.
@@ -62,7 +64,7 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 
 ## Limits
 
-- It has not flown, and it has not run on the MacBook. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes 254 ms, and about 180 ms when the nets take turns. That is 4 to 6 pictures a second; the MacBook should be faster, but nobody has measured it.
+- It has not flown. On the owner's MacBook it opened and played a recording on 25 December; its speed there has not been measured. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes 254 ms, and about 180 ms when the nets take turns. That is 4 to 6 pictures a second.
 - If the computer needs longer for a picture than the feed takes to bring the next one, the movement net and the zoom net take turns: each looks at every second picture, and marks move on in between by their own speed. In **Clear air** and **Night** only the zoom net does so, because these pictures need the movement net's answer in every one. **More** shows it. If that is not enough, the picture is worked on at 1280 or 960 wide and the window says so. **Untouched** and the saved `raw.png` keep the size of the feed.
 - At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain. Where the long average and the last five frames differ by more than grain, the last five frames are shown, so that somebody dim who walks is seldom averaged away. They do get fainter: walkers keep about a third of their contrast, a single frame shows about 70 %. In 40 made-up night scenes a single frame showed 52 dim walkers; this picture kept 47 of them, Fable View 40 and its strongest setting 18.
 - In the dark most movers are missed. In made scenes it found 72 of 81 by day and 6 of 25 at night; Fable View and Motion Rev3 found fewer both times. **No movers seen** never means that nothing moves.
