@@ -36,7 +36,31 @@ Said here because it weakens the result:
 - The first haze training used a wrong brightness curve. It was thrown away and repeated.
 - The first zoom training was stopped after 40 checking agents found faults in its data: the truth was one pixel off, and the clips stopped where the encoder was still settling.
 - The movement net was trained twice for the second reason. The first one only served as the start of the second.
+- The first training run on GitHub's Macs (51694752355) gave nets that were not numbers. The cause was a known fault of PyTorch, issue 189690: copies to the Apple GPU that do not wait can arrive damaged. The run was thrown away and repeated with copies that wait.
 - Two ideas were measured and dropped: a further filter for the night (at most 0.3 dB, a perfect chooser 0.6) and holding on to the haze map between frames (0.0 to 0.1 dB).
+
+- Two attempts at finding more movers in the dark, on 40 darkened made sequences with 96 movers and 16 without (seeds 971000 and 981000, not the exam's). Neither was taken over. A second movement net trained on dark scenes only: 36 found with 23 false tracks, the usual one 30 with 10, or 35 with 31 at a lower bar. The long clean average of the ground in place of the oldest frame, without training for it, on the first 34 movers: 16 with 14 false tracks against 14 with 16. That one may be worth a training.
+
+## Faults that only real footage showed
+
+The scores were good while each of these was there.
+
+- **Ghosts.** What was in one frame only shone through the average of five at a seventh of its strength. Seen on a real recording with a mouse pointer in it. Now an older picture has no say where the newest one denies it.
+- **Burnt walls.** The light held back for the haze was given back to white walls too. A real barn kept 1.8 levels of detail, it has 9.7 as decoded. Now bright surroundings are held at white: 6.0. It is still flatter than the feed.
+- **Dim people averaged away at night.** The average with the best decibels lost most of the dim people who walk. Now it may not overrule the last five frames. Checked on 12 scenes nobody had used: of 20 dim walkers a single frame shows, 2 are lost; Fable View loses 6, its strongest setting 13. Of the 46 who stand 38 are found.
+
+## What changed since last time
+
+Two sets of 44 made-up returns, made after the code was finished. Reproduce with `tools/one_vision/change_pairs.py` (seeds 880000 and 990000) and `change_score.py`.
+
+| | found | false rings | other place accepted |
+| --- | --- | --- | --- |
+| within minutes | 40 of 40 | 0 | |
+| from another side or height, or real photos | 51 of 55 | 1 | |
+| after hours, other light | 18 of 39 | 0 | |
+| all | 109 of 134 | 1 | 0 of 8 |
+
+Not found: about half of what changed when the light is another, a third of the people, anything in water or at its shore. No real return after minutes or hours was available.
 
 ## Runtime
 

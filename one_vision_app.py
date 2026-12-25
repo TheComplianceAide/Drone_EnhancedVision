@@ -51,6 +51,9 @@ class Shown:
     decoded: np.ndarray = None              # as it came; ``frame`` is what was worked on and may be smaller
 
 
+SOON = 5.0                      # seconds after a place was kept before it is compared with
+
+
 class Memory:
     """Places the pilot asked to remember, and what looks different there now.
     The comparison takes longer than a picture may, so it runs beside them about
@@ -60,10 +63,12 @@ class Memory:
         self.places, self.helper = Places(folder), ThreadPoolExecutor(max_workers=1, thread_name_prefix='one-vision-places')
         self.kept, self.job, self.began, self.failed = 0, None, -1e9, ''
         self.found = self.went = self.going = None      # the last comparison, and the way of the camera since its picture
+        self.since, self.fresh = 0.0, False             # when the last place was kept, and whether that was just now
+        self.said = self.advice = ''                    # where to fly: said by the last comparison; said twice running
 
     def remember(self, picture, when):
         self.kept += 1
-        self.found = None
+        self.found, self.since, self.fresh, self.said, self.advice = None, when, True, '', ''
         self.helper.submit(self.places.remember, picture.copy(), when, time.strftime('%H:%M')).add_done_callback(self._told)
 
     def _told(self, job):
@@ -94,7 +99,11 @@ class Memory:
             self.went, self.job = self.going, None
             if self.went is None:
                 self.found = None
-        if self.job is None and time.monotonic() - self.began >= 1.0:
+            # In a hover that drifts a little, one comparison alone may say to move.
+            now = '' if self.found is None or self.found.move is None else heading(self.found.move)
+            self.said, self.advice = now, now if now == self.said else ''
+        self.fresh = 0.0 <= when - self.since < SOON    # nothing to tell yet but what moves anyway
+        if self.job is None and not self.fresh and time.monotonic() - self.began >= 1.0:
             self.began, self.going = time.monotonic(), np.eye(3)
             self.job = self.helper.submit(self.places.compare, picture.copy(), when)
 
@@ -409,7 +418,7 @@ class View:
         if s.memory.failed:
             return 'Cannot compare: %s' % s.memory.failed[:60]
         if found is None:
-            return 'Comparing with the remembered place'
+            return 'Place remembered' if s.memory.fresh else 'Comparing with the remembered place'
         ago = '%d min ago' % round(found.ago_seconds / 60) if found.ago_seconds >= 90 else '%d s ago' % found.ago_seconds
         if found.reason:
             return 'Cannot compare: %s' % found.reason
@@ -418,7 +427,7 @@ class View:
         n, share = len(found.marks), float(found.seen.mean())
         words = '%s different from %s' % ('%d look%s' % (n, 's' * (n == 1)) if n else 'Nothing looks', ago)
         words += '' if share > 0.85 else ', %d%% of the picture compared' % (100 * share)
-        return words if found.move is None else words + '; ' + heading(found.move)
+        return words + ('; ' + s.memory.advice if s.memory.advice else '')
 
     def _rings(self, canvas, rect, w, u, found, went):
         """Around what looks different; each stays on its place on the ground."""

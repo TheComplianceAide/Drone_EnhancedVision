@@ -983,14 +983,16 @@ class Remembering(SmallExamples):
         m = self.memory(lambda *a: self.found())
         frame = np.zeros((90, 160, 3), np.uint8)
         m.remember(frame, 0.0)
-        m.step(frame, np.eye(3), 1.0)
+        m.step(frame, np.eye(3), 1.0)                   # just kept: not yet
+        self.assertIsNone(m.job)
+        m.step(frame, np.eye(3), 6.0)
         self.finish(m)
         right = np.array([[1, 0, 3.0], [0, 1, 0], [0, 0, 1]])
         for k in range(4):
-            m.step(frame, right, 1.1 + k / 30)
+            m.step(frame, right, 6.1 + k / 30)
         self.assertIsNotNone(m.found)
         self.assertAlmostEqual((m.went @ (80, 45, 1))[0], 92.0)
-        m.step(frame, None, 1.3)                        # the camera could not be followed: nobody knows where the mark belongs
+        m.step(frame, None, 6.3)                        # the camera could not be followed: nobody knows where the mark belongs
         self.assertIsNone(m.found)
 
     def test_nothing_is_compared_before_a_place_is_remembered_or_after_it_is_forgotten(self):
@@ -1000,7 +1002,9 @@ class Remembering(SmallExamples):
         m.step(frame, np.eye(3), 0.0)
         self.assertIsNone(m.job)
         m.remember(frame, 0.0)
-        m.step(frame, np.eye(3), 1.0)
+        m.step(frame, np.eye(3), 1.0)                   # just kept: not yet
+        self.assertIsNone(m.job)
+        m.step(frame, np.eye(3), 6.0)
         self.finish(m)
         m.forget()
         m.step(frame, np.eye(3), 9.0)
@@ -1015,21 +1019,33 @@ class Remembering(SmallExamples):
         with mock.patch('sys.stderr', io.StringIO()) as said:
             for k in range(3):
                 m.began = -1e9
-                m.step(frame, np.eye(3), 1.0 + k)
+                m.step(frame, np.eye(3), 6.0 + k)
                 self.finish(m)
-            m.step(frame, np.eye(3), 5.0)
+            m.step(frame, np.eye(3), 9.0)
         self.assertEqual(said.getvalue().count('no such size'), 1)
         self.assertIn('no such size', app.View._words(SimpleNamespace(memory=m), None, None))
 
     def test_what_the_window_says(self):
-        words = lambda **k: app.View._words(SimpleNamespace(memory=SimpleNamespace(failed='')), self.found(**k), None)
+        words = lambda **k: app.View._words(SimpleNamespace(memory=SimpleNamespace(failed='', advice='', fresh=False)), self.found(**k), None)
         self.assertEqual(words(), '1 looks different from 10 min ago')
         self.assertEqual(words(marks=[]), 'Nothing looks different from 10 min ago')
         self.assertEqual(words(reason='not the same place'), 'Cannot compare: not the same place')
         half = np.zeros((12, 20), bool)
         half[:6] = True
         self.assertIn('50% of the picture compared', words(seen=half, marks=[]))
-        self.assertTrue(words(move=np.array([-9.0, 0.0])).endswith('; move left'))
+
+    def test_the_way_to_fly_is_said_when_two_comparisons_agree(self):
+        ways = iter([(-9.0, 0.0), None, (-9.0, 0.0), (0.0, 9.0), (1.0, 9.0), None])
+        m = self.memory(lambda *a: self.found(move=next(ways)))
+        frame, got = np.zeros((90, 160, 3), np.uint8), []
+        m.remember(frame, 0.0)
+        for k in range(7):
+            m.began = -1e9
+            m.step(frame, np.eye(3), 6.0 + k)
+            if k < 6:
+                self.finish(m)
+            got.append(app.View._words(SimpleNamespace(memory=m), m.found, None) if m.found else '')
+        self.assertEqual([x.rpartition('; ')[2] if ';' in x else '' for x in got], ['', '', '', '', '', 'move back', ''])
 
     def test_then_is_dark_where_nothing_can_be_said(self):
         s, v = Window.session(self)
