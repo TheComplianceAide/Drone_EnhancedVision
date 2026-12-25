@@ -69,13 +69,30 @@ def sha256(path):
     return h.hexdigest()
 
 
+class Clip(list):
+    """Decoded frames with ``times``, the source's own time of each in seconds
+    from the first; ``rate``, frames a second; ``mended``, how many times had
+    to be made up because the source's did not go forward."""
+
+    def __init__(self, frames, stamps):
+        super().__init__(frames)
+        steps = [b - a for a, b in zip(stamps, stamps[1:]) if b > a]
+        step = float(np.median(steps)) if steps else 1.0 / 30.0
+        # A container rounds every time to a millisecond; the mean does not mind.
+        even = [d for d in steps if d < 2.0 * step] or [step]
+        self.rate, self.times, self.mended = round(len(even) / sum(even), 1), [0.0], 0
+        for a, b in zip(stamps, stamps[1:]):
+            self.times.append(self.times[-1] + (b - a if b > a else step))
+            self.mended += b <= a
+
+
 def read_clip(path, start, count):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise RuntimeError(f'cannot open {path}')
     if start > 0:
         cap.set(cv2.CAP_PROP_POS_MSEC, 1000.0 * start)
-    frames = []
+    frames, stamps = [], []
     while len(frames) < count:
         ok, frame = cap.read()
         if not ok:
@@ -84,10 +101,11 @@ def read_clip(path, start, count):
             frame = cv2.resize(frame, (1920, round(frame.shape[0] * 1920 / frame.shape[1] / 2) * 2),
                                interpolation=cv2.INTER_AREA)
         frames.append(frame)
+        stamps.append(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0)
     cap.release()
     if len(frames) < 24:
         raise RuntimeError(f'{path}: only {len(frames)} frames could be read, 24 are needed')
-    return frames
+    return Clip(frames, stamps)
 
 
 def depth_map(h, w, bottom, top, patch, seed, shape='flat'):
@@ -374,13 +392,14 @@ def label(image, text):
 
 
 def run_case(job):
-    clip, start, air, view, args, work, names = job
+    clip, start, air, view, args, work, names, tag = job
     count = args.frames
     if args.jobs > 1:
         import torch
         torch.set_num_threads(1)
         cv2.setNumThreads(1)
     truth = read_clip(clip, start, count)
+    times, rate, mended = truth.times, truth.rate, truth.mended
     seed = 7 + sum(map(ord, air))
     hh, ww = truth[0].shape[:2]
     part = (slice(None), slice(None))
@@ -388,8 +407,8 @@ def run_case(job):
         # The middle of the frame below its centre line: no sky, little depth.
         part = (slice(int(hh * 0.45) // 2 * 2, int(hh * 0.45) // 2 * 2 + hh // 2), slice(ww // 4, ww // 4 + ww // 2))
     hazy, light, skies, A, alpha = put_behind_air(truth, air, seed, part if args.metered else None)
-    case = f'{Path(clip).stem}_{air}' + ('' if view == 'wide' else '_' + view)
-    decoded, command = through_link(hazy, work / f'{case}.mp4')
+    case = f'{tag}_{air}' + ('' if view == 'wide' else '_' + view)
+    decoded, command = through_link(hazy, work / f'{case}.mp4', rate)
     n = min(len(decoded), len(truth))
     if view == 'zoom':
         truth, decoded, light, skies = ([np.ascontiguousarray(f[part]) for f in v] for v in (truth, decoded, light, skies))
@@ -406,7 +425,7 @@ def run_case(job):
             if not stateful and i not in picks and i + 1 not in picks:
                 continue
             t0 = time.perf_counter()
-            shots[name] = call(decoded[i], i / 30.0)
+            shots[name] = call(decoded[i], times[i])
             timing[name].append(1000 * (time.perf_counter() - t0))
         previous, last = last, shots
         if i not in picks:
@@ -440,7 +459,8 @@ def run_case(job):
     cv2.imwrite(str(work / f'{case}.jpg'), sheet, [cv2.IMWRITE_JPEG_QUALITY, 90])
     spread = lambda v: {'median': round(float(np.median(v)), 1), 'p90': round(float(np.percentile(v, 90)), 1),
                         'max': round(float(np.max(v)), 1)} if v else None
-    return {'clip': Path(clip).name, 'clip_sha256': sha256(clip), 'start_seconds': start, 'frames': n, 'air': air, 'view': view,
+    return {'clip': Path(clip).name, 'clip_sha256': sha256(clip), 'start_seconds': start, 'frames': n,
+            'frames_a_second': rate, 'times_mended': mended, 'air': air, 'view': view,
             'sky_share': round(float(np.mean([k.mean() for k in skies])), 3), 'encode': command, 'scores': {m: mean_rows(r) for m, r in rows.items()},
             'milliseconds': {m: spread(v) for m, v in timing.items()},
             'veil_rms': None if not air_error else round(float(np.mean([e[0] for e in air_error])), 4),
@@ -455,7 +475,7 @@ MOVERS = ((3, 3, 2.0, (5, 5, 5), 0.52, 0.25), (3, 4, 2.0, (-6, -6, -6), 0.58, 0.
           (10, 8, 1.0, (2, 2, 2), 0.80, 0.30), (8, 5, 1.5, (0, -9, 30), 0.40, 0.70), (6, 6, 2.0, (0, -7, 25), 0.30, 0.45))
 
 
-def hover_case(spec, args, work):
+def hover_case(spec, args, work, tag):
     """A real hover, twice through the link: as recorded, and with small moving
     objects added.  How much of each object is left in the picture, and how
     much the still ground shimmers, with and without the hover memory."""
@@ -470,8 +490,7 @@ def hover_case(spec, args, work):
             y, x = place(m, i)
             f[y:y + m[0], x:x + m[1]] += np.array(m[3], np.float32)
         marked.append(np.clip(f + 0.5, 0, 255).astype(np.uint8))
-    stem = f'hover_{Path(path).stem}_{float(start or 0):.0f}'
-    link = [through_link(v, work / f'{stem}_{k}.mp4')[0] for k, v in (('plain', clean), ('marked', marked))]
+    link = [through_link(v, work / f'hover_{tag}_{k}.mp4', clean.rate)[0] for k, v in (('plain', clean), ('marked', marked))]
     from clear_air_engine import ClearAir
     engines = {k: [ClearAir(args.device, args.require_mps) for _ in link] for k in ('steady', 'single')}
     for e in engines['single']:
@@ -479,7 +498,7 @@ def hover_case(spec, args, work):
     left = {k: np.zeros(len(MOVERS)) for k in engines}
     shimmer, looks, last = {k: [] for k in ('decoded', *engines)}, [], {}
     for i in range(len(clean)):
-        got = {k: [e.process(v[i], i / 30.0) for e, v in zip(pair, link)] for k, pair in engines.items()}
+        got = {k: [e.process(v[i], clean.times[i]) for e, v in zip(pair, link)] for k, pair in engines.items()}
         if i < first + 6:
             continue
         looks.append(got['steady'][0].stacked)
@@ -548,6 +567,21 @@ def told(cases):
     return means, pairs
 
 
+def tags(specs):
+    """A file name for every FILE[@SECONDS]: the same recording from another
+    second, or another file of the same name, must not overwrite the first."""
+    out = {}
+    for spec in specs:
+        path, _, start = spec.partition('@')
+        tag = Path(path).stem + (f'_{float(start):g}s' if float(start or 0) else '')
+        if tag in out.values():
+            tag += '_' + hashlib.sha256(str(Path(path).resolve()).encode()).hexdigest()[:8]
+        if spec in out or tag in out.values():
+            raise SystemExit(f'{spec} is asked for twice')
+        out[spec] = tag
+    return out
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--clear', action='append', default=[], metavar='FILE[@SECONDS]',
@@ -572,6 +606,7 @@ def main(argv=None):
         return 0
     if not (args.clear and args.output_dir):
         p.error('--clear and --output-dir are needed')
+    called, hovering = tags(args.clear), tags(args.hover)
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=False)
     names = args.methods.split(',')
@@ -580,14 +615,14 @@ def main(argv=None):
         parts = spec.split('@')
         for air in args.air.split(','):
             for view in args.view.split(','):
-                jobs.append((parts[0], float(parts[1]) if len(parts) > 1 else 0.0, air, view, args, out, names))
+                jobs.append((parts[0], float(parts[1]) if len(parts) > 1 else 0.0, air, view, args, out, names, called[spec]))
     if args.jobs > 1:
         with multiprocessing.get_context('spawn').Pool(args.jobs) as pool:
             cases = pool.map(run_case, jobs, chunksize=1)
     else:
         cases = [run_case(j) for j in jobs]
     means, pairs = told(cases)
-    hovers = [hover_case(v, args, out) for v in args.hover]
+    hovers = [hover_case(v, args, out, hovering[v]) for v in args.hover]
     for r in hovers:
         print(f"\nhover {r['clip']}@{r['start_seconds']:.0f}: {r['looks']} frames agree, shimmer " +
               ', '.join(f'{k} {v}' for k, v in r['shimmer'].items()))

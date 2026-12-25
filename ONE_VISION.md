@@ -67,8 +67,9 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 - At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain. Where the long average and the last five frames differ by more than grain, the last five frames are shown, so that somebody dim who walks is seldom averaged away. They do get fainter: walkers keep about a third of their contrast, a single frame shows about 70 %. In 40 made-up night scenes a single frame showed 52 dim walkers; this picture kept 47 of them, Fable View 40 and its strongest setting 18.
 - In the dark most movers are missed. In made scenes it found 72 of 81 by day and 6 of 25 at night; Fable View and Motion Rev3 found fewer both times. **No movers seen** never means that nothing moves.
 - The feed does not say how its colours were coded. If it is the newer standard (BT.709), greens look too green and reds too dull, here and in every other window. One recording from the aircraft's own card beside the stream would settle it.
+- When the drone's camera steps its exposure behind haze, the picture steps along, and more strongly than the feed. Where the drone changes lenses, one picture is shown untouched.
 - Leaves and water that move in the wind can still be marked as movers now and then.
-- Haze is computed over clear photos for the training. Real haze can differ.
+- Haze is computed over clear photos for the training. Real haze can differ: an earlier net that scored best on such photos overlooked most of the haze in a real recording. The present one was chosen on that recording too, by little, and on one place in it. **More** says "Haze net"; to measure as in Clear Air instead, start with `--air measured`. In zoomed views its lead over Clear Air is small.
 - Something large, like a person close by, gets several marks: one on the head, one on the feet. The number of movers shown is then too high.
 - Movers in the training were laid into photos. How many real movers it finds is not known.
 
@@ -79,8 +80,8 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 env DRONE_VISION_NO_RELAUNCH=1 .venv/bin/python -m unittest tests.test_one_vision tests.test_one_vision_changes
 ```
 
-The marks it is judged by were written before the training (`analysis/one_vision_20261224/MARKS.md`), and what is measured before the first run (`EXAM.md` beside it).
+The marks it is judged by were written before the training (`analysis/one_vision_20261224/MARKS.md`), and what is measured before the first run (`EXAM.md` beside it). Three were met, three missed. Met: movers found, false marks, zoom. Missed: haze (0.8 dB better than Clear Air, 1.0 wanted), darkness (0.5 dB better than Fable View, 1.0 wanted), and equal figures in Core ML. All of it: `analysis/one_vision_20261224/README.md`.
 
 ## What the nets learned from
 
-Photos from [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)): 5,692 for the training, 290 held out, 214 more for the final score only. Still frames from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): 102 clips for the training, 8 held out; 19 more were used for scoring only. The pictures were cropped, resized and changed: moved, hazed, darkened, compressed. Every one is listed with its author, title and page in `analysis/one_vision_20261224/TRAINING_PICTURES.csv`. The authors do not endorse this project. No footage of the owner was used for the training.
+Photos from [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)): 5,692 for the training, 290 held out, 214 more for the final score only. The haze net learned from 4,634 of them: photos that are hazy themselves were left out. Still frames from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): 102 clips for the training, 8 held out; 19 more were used for scoring only. The pictures were cropped, resized and changed: moved, hazed, darkened, compressed. Every one is listed with its author, title and page in `analysis/one_vision_20261224/TRAINING_PICTURES.csv`. The authors do not endorse this project. No footage of the owner was used for the training.

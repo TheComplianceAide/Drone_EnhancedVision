@@ -66,3 +66,75 @@ watch_720 {"numbers": 835098, "converted_seconds": 0.5, "run": {"CPU_ONLY": {"me
 zoom {"numbers": 725608, "converted_seconds": 0.4, "run": {"CPU_ONLY": {"median_ms": 107.9, "slowest_ms": 122.6, "largest_difference": {"shares": 0.03713, "taps": 0.0371}, "as_used": 0.00263, "may_be": 0.01}, "CPU_AND_GPU": {"median_ms": 123.2, "slowest_ms": 229.4, "largest_difference": {"shares": 0.03713, "taps": 0.0371}, "as_used": 0.00263, "may_be": 0.01}, "CPU_AND_NE": {"median_ms": 123.8, "slowest_ms": 143.6, "largest_difference": {"shares": 0.03713, "taps": 0.0371}, "as_used": 0.00263, "may_be": 0.01}}}
 zoom_224 {"numbers": 725608, "converted_seconds": 0.5, "run": {"CPU_ONLY": {"median_ms": 55.8, "slowest_ms": 58.6, "largest_difference": {"shares": 0.04969, "taps": 0.04413}, "as_used": 0.00188, "may_be": 0.01}, "CPU_AND_GPU": {"median_ms": 55.6, "slowest_ms": 62.4, "largest_difference": {"shares": 0.04969, "taps": 0.04413}, "as_used": 0.00188, "may_be": 0.01}, "CPU_AND_NE": {"median_ms": 62.5, "slowest_ms": 74.8, "largest_difference": {"shares": 0.04969, "taps": 0.04413}, "as_used": 0.00188, "may_be": 0.01}}}
 single figures that differ by more than 3 %, each channel against its own range: air on CPU_ONLY: numbers 0.031; air on CPU_AND_GPU: numbers 0.031; air on CPU_AND_NE: numbers 0.031; zoom on CPU_ONLY: shares 0.037; zoom on CPU_ONLY: taps 0.037; zoom on CPU_AND_GPU: shares 0.037; zoom on CPU_AND_GPU: taps 0.037; zoom on CPU_AND_NE: shares 0.037; zoom on CPU_AND_NE: taps 0.037; zoom_224 on CPU_ONLY: shares 0.050; zoom_224 on CPU_ONLY: taps 0.044; zoom_224 on CPU_AND_GPU: shares 0.050; zoom_224 on CPU_AND_GPU: taps 0.044; zoom_224 on CPU_AND_NE: shares 0.050; zoom_224 on CPU_AND_NE: taps 0.044
+
+
+Haze: GitHub Actions run 51768448669, commit 9fa9b79, haze net ac078fb3, 25 December 2026, 10:11 to 10:33 UTC.  136 cases: 17 places, 4 kinds of air, wide and zoomed, run once.
+one_vision_net: the haze net.  one_vision_measured: the same app with Clear Air's own measurement (--air measured).
+
+mean over the wide cases
+  decoded      near: 18.86 dB as shown 22.20 dB 0.801 dE  5.8 c 0.86 r 0.91  middle: 14.99 dB as shown 19.58 dB 0.692 dE  6.2 c 0.58 r 0.87  far: 12.10 dB as shown 14.50 dB 0.487 dE  9.0 c 0.26 r 0.79  edge: 11.22 dB as shown 12.26 dB 0.402 dE 10.6 c 0.10 r 0.66
+  clear_air    near: 21.84 dB as shown 23.87 dB 0.832 dE  5.4 c 0.98 r 0.92  middle: 19.31 dB as shown 21.47 dB 0.746 dE  6.3 c 0.78 r 0.88  far: 14.68 dB as shown 16.21 dB 0.551 dE  9.2 c 0.42 r 0.78  edge: 11.90 dB as shown 12.91 dB 0.428 dE  9.6 c 0.17 r 0.65
+  one_vision_netnear: 22.98 dB as shown 24.91 dB 0.834 dE  4.5 c 0.91 r 0.92  middle: 20.29 dB as shown 22.26 dB 0.750 dE  5.7 c 0.76 r 0.88  far: 15.84 dB as shown 17.35 dB 0.573 dE  8.6 c 0.45 r 0.79  edge: 11.60 dB as shown 13.26 dB 0.443 dE  9.4 c 0.19 r 0.66
+  one_vision_measurednear: 21.81 dB as shown 23.90 dB 0.836 dE  5.4 c 0.98 r 0.92  middle: 19.26 dB as shown 21.49 dB 0.751 dE  6.3 c 0.79 r 0.89  far: 14.71 dB as shown 16.24 dB 0.562 dE  9.2 c 0.43 r 0.79  edge: 11.80 dB as shown 12.84 dB 0.436 dE  9.7 c 0.18 r 0.67
+  oracle       near: 21.99 dB as shown 28.57 dB 0.851 dE  3.0 c 0.85 r 0.93  middle: 20.52 dB as shown 26.54 dB 0.786 dE  3.9 c 0.82 r 0.90  far: 17.57 dB as shown 22.61 dB 0.664 dE  6.9 c 0.74 r 0.81  edge: 12.78 dB as shown 18.37 dB 0.554 dE 11.5 c 0.63 r 0.67
+
+mean over the zoom cases
+  decoded      near: 20.00 dB as shown 26.44 dB 0.841 dE  3.3 c 0.88 r 0.92  middle: 17.50 dB as shown 24.38 dB 0.783 dE  4.0 c 0.73 r 0.90  far: 11.20 dB as shown 13.49 dB 0.674 dE  3.9 c 0.47 r 0.96
+  clear_air    near: 22.46 dB as shown 26.02 dB 0.838 dE  3.7 c 0.92 r 0.92  middle: 21.42 dB as shown 24.42 dB 0.790 dE  4.5 c 0.83 r 0.90  far: 16.59 dB as shown 16.43 dB 0.760 dE  3.4 c 0.67 r 0.96
+  one_vision_netnear: 22.97 dB as shown 26.52 dB 0.839 dE  3.5 c 0.87 r 0.92  middle: 21.63 dB as shown 24.76 dB 0.791 dE  4.4 c 0.80 r 0.90  far: 14.51 dB as shown 14.89 dB 0.701 dE  3.8 c 0.58 r 0.93
+  one_vision_measurednear: 22.47 dB as shown 26.05 dB 0.840 dE  3.8 c 0.92 r 0.92  middle: 21.43 dB as shown 24.49 dB 0.793 dE  4.5 c 0.83 r 0.90  far: 16.66 dB as shown 16.38 dB 0.768 dE  3.3 c 0.66 r 0.97
+  oracle       near: 23.02 dB as shown 29.16 dB 0.854 dE  2.7 c 0.86 r 0.93  middle: 22.05 dB as shown 28.09 dB 0.819 dE  3.1 c 0.85 r 0.91  far: 13.58 dB as shown 23.36 dB 0.885 dE  4.5 c 0.91 r 0.97
+decoded minus clear_air: -3.26 dB as shown (median -3.73), 95 % interval -4.24 to -2.18 over 17 places, behind in 15
+    colour error +2.87 (less is better), closer to the truth in 16.6% of 307 comparisons
+clear_air minus decoded: +3.26 dB as shown (median +3.73), 95 % interval +2.18 to +4.24 over 17 places, behind in 2
+    colour error -2.87 (less is better), closer to the truth in 83.4% of 307 comparisons
+one_vision_net minus decoded: +4.06 dB as shown (median +4.65), 95 % interval +2.91 to +5.08 over 17 places, behind in 1
+    colour error -3.37 (less is better), closer to the truth in 87.0% of 307 comparisons
+one_vision_net minus clear_air: +0.80 dB as shown (median +0.85), 95 % interval +0.45 to +1.17 over 17 places, behind in 3
+    colour error -0.49 (less is better), closer to the truth in 67.8% of 307 comparisons
+one_vision_measured minus decoded: +3.25 dB as shown (median +3.71), 95 % interval +2.18 to +4.24 over 17 places, behind in 2
+    colour error -2.86 (less is better), closer to the truth in 82.1% of 307 comparisons
+one_vision_measured minus clear_air: -0.01 dB as shown (median +0.01), 95 % interval -0.11 to +0.08 over 17 places, behind in 7
+    colour error +0.01 (less is better), closer to the truth in 53.4% of 307 comparisons
+
+The same 307 comparisons taken apart (mean over comparisons; the edge of the ground is left out, as in the totals):
+by air
+  dim        net minus Clear Air +0.77 dB, minus untouched +4.06 dB, 85 comparisons, closer than untouched in  86%
+  heavy      net minus Clear Air +0.71 dB, minus untouched +4.61 dB, 86 comparisons, closer than untouched in  91%
+  light      net minus Clear Air +0.88 dB, minus untouched +3.82 dB, 51 comparisons, closer than untouched in  86%
+  smoke      net minus Clear Air +0.89 dB, minus untouched +3.65 dB, 85 comparisons, closer than untouched in  85%
+by place
+  dryfield   net minus Clear Air +0.40 dB, minus untouched +4.18 dB, 18 comparisons, closer than untouched in 100%
+  earth      net minus Clear Air +0.96 dB, minus untouched +5.26 dB, 18 comparisons, closer than untouched in 100%
+  field      net minus Clear Air +2.33 dB, minus untouched +5.03 dB, 18 comparisons, closer than untouched in  94%
+  football   net minus Clear Air -0.00 dB, minus untouched +6.00 dB, 18 comparisons, closer than untouched in 100%
+  infield    net minus Clear Air +0.21 dB, minus untouched +5.49 dB, 18 comparisons, closer than untouched in 100%
+  lane       net minus Clear Air +0.29 dB, minus untouched +5.24 dB, 18 comparisons, closer than untouched in 100%
+  lawn       net minus Clear Air +0.67 dB, minus untouched +6.57 dB, 18 comparisons, closer than untouched in 100%
+  meadow     net minus Clear Air +0.67 dB, minus untouched +3.69 dB, 18 comparisons, closer than untouched in 100%
+  palms      net minus Clear Air +0.00 dB, minus untouched +3.72 dB, 18 comparisons, closer than untouched in  78%
+  pitch      net minus Clear Air -0.25 dB, minus untouched -0.78 dB, 18 comparisons, closer than untouched in  39%
+  rally      net minus Clear Air +1.11 dB, minus untouched +1.45 dB, 18 comparisons, closer than untouched in  72%
+  reef       net minus Clear Air -0.34 dB, minus untouched +0.13 dB, 18 comparisons, closer than untouched in  50%
+  road       net minus Clear Air +2.13 dB, minus untouched +5.50 dB, 18 comparisons, closer than untouched in  94%
+  shore      net minus Clear Air +1.15 dB, minus untouched +5.96 dB, 19 comparisons, closer than untouched in  95%
+  soil       net minus Clear Air +1.39 dB, minus untouched +6.76 dB, 18 comparisons, closer than untouched in 100%
+  track      net minus Clear Air +1.56 dB, minus untouched +0.45 dB, 18 comparisons, closer than untouched in  56%
+  woods      net minus Clear Air +1.37 dB, minus untouched +4.25 dB, 18 comparisons, closer than untouched in 100%
+by view
+  wide       net minus Clear Air +1.09 dB, minus untouched +4.44 dB, 187 comparisons, closer than untouched in  91%
+  zoom       net minus Clear Air +0.36 dB, minus untouched +3.46 dB, 120 comparisons, closer than untouched in  80%
+by zone
+  far        net minus Clear Air +1.10 dB, minus untouched +3.73 dB, 52 comparisons, closer than untouched in  96%
+  middle     net minus Clear Air +0.65 dB, minus untouched +4.80 dB, 119 comparisons, closer than untouched in  91%
+  near       net minus Clear Air +0.82 dB, minus untouched +3.54 dB, 136 comparisons, closer than untouched in  80%
+
+
+The nets in Core ML against PyTorch with that haze net: run 51768448656, commit 9fa9b79, GitHub's Mac (no Neural Engine), 25 December 2026.
+
+air {"numbers": 1343463, "converted_seconds": 1.6, "run": {"CPU_ONLY": {"median_ms": 3.1, "slowest_ms": 3.7, "largest_difference": {"maps": 0.00731, "numbers": 0.00219}, "as_used": 0.00715, "may_be": 0.03}, "CPU_AND_GPU": {"median_ms": 2.9, "slowest_ms": 3.3, "largest_difference": {"maps": 0.00731, "numbers": 0.00219}, "as_used": 0.00715, "may_be": 0.03}, "CPU_AND_NE": {"median_ms": 2.9, "slowest_ms": 3.3, "largest_difference": {"maps": 0.00731, "numbers": 0.00219}, "as_used": 0.00715, "may_be": 0.03}}}
+watch {"numbers": 835098, "converted_seconds": 0.8, "run": {"CPU_ONLY": {"median_ms": 61.7, "slowest_ms": 83.0, "largest_difference": {"cues": 0.01498, "shares": 0.02315}, "as_used": 0.02315, "may_be": 0.03}, "CPU_AND_GPU": {"median_ms": 66.6, "slowest_ms": 78.8, "largest_difference": {"cues": 0.01498, "shares": 0.02315}, "as_used": 0.02315, "may_be": 0.03}, "CPU_AND_NE": {"median_ms": 62.4, "slowest_ms": 79.2, "largest_difference": {"cues": 0.01498, "shares": 0.02315}, "as_used": 0.02315, "may_be": 0.03}}}
+watch_720 {"numbers": 835098, "converted_seconds": 0.8, "run": {"CPU_ONLY": {"median_ms": 30.1, "slowest_ms": 33.8, "largest_difference": {"cues": 0.01124, "shares": 0.01917}, "as_used": 0.01917, "may_be": 0.03}, "CPU_AND_GPU": {"median_ms": 28.3, "slowest_ms": 32.2, "largest_difference": {"cues": 0.01124, "shares": 0.01917}, "as_used": 0.01917, "may_be": 0.03}, "CPU_AND_NE": {"median_ms": 29.8, "slowest_ms": 53.3, "largest_difference": {"cues": 0.01124, "shares": 0.01917}, "as_used": 0.01917, "may_be": 0.03}}}
+zoom {"numbers": 725608, "converted_seconds": 0.5, "run": {"CPU_ONLY": {"median_ms": 129.6, "slowest_ms": 141.5, "largest_difference": {"shares": 0.03713, "taps": 0.0371}, "as_used": 0.00263, "may_be": 0.01}, "CPU_AND_GPU": {"median_ms": 130.8, "slowest_ms": 163.9, "largest_difference": {"shares": 0.03713, "taps": 0.0371}, "as_used": 0.00263, "may_be": 0.01}, "CPU_AND_NE": {"median_ms": 130.2, "slowest_ms": 148.9, "largest_difference": {"shares": 0.03713, "taps": 0.0371}, "as_used": 0.00263, "may_be": 0.01}}}
+zoom_224 {"numbers": 725608, "converted_seconds": 0.5, "run": {"CPU_ONLY": {"median_ms": 57.6, "slowest_ms": 65.3, "largest_difference": {"shares": 0.04969, "taps": 0.04413}, "as_used": 0.00188, "may_be": 0.01}, "CPU_AND_GPU": {"median_ms": 58.1, "slowest_ms": 69.9, "largest_difference": {"shares": 0.04969, "taps": 0.04413}, "as_used": 0.00188, "may_be": 0.01}, "CPU_AND_NE": {"median_ms": 58.2, "slowest_ms": 65.4, "largest_difference": {"shares": 0.04969, "taps": 0.04413}, "as_used": 0.00188, "may_be": 0.01}}}
+single figures that differ by more than 3 %, each channel against its own range: zoom on CPU_ONLY: shares 0.037; zoom on CPU_ONLY: taps 0.037; zoom on CPU_AND_GPU: shares 0.037; zoom on CPU_AND_GPU: taps 0.037; zoom on CPU_AND_NE: shares 0.037; zoom on CPU_AND_NE: taps 0.037; zoom_224 on CPU_ONLY: shares 0.050; zoom_224 on CPU_ONLY: taps 0.044; zoom_224 on CPU_AND_GPU: shares 0.050; zoom_224 on CPU_AND_GPU: taps 0.044; zoom_224 on CPU_AND_NE: shares 0.050; zoom_224 on CPU_AND_NE: taps 0.044

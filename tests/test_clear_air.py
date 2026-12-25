@@ -18,6 +18,7 @@ import clear_air_app as app
 import clear_air_atmosphere as air_model
 import clear_air_ops as ops
 import clear_air_selftest as scene
+import clear_air_validation as scoring
 from clear_air_engine import ClearAir, Tone
 from clear_air_memory import SceneMemory
 from clear_air_ops import encode, linear, shoulder
@@ -329,6 +330,39 @@ class Solver(unittest.TestCase):
             before = model.update(frame, i / 30).airlight.copy()
         after = model.update(np.full_like(frame, 250), 5 / 30).airlight
         self.assertLess(float(np.max(np.abs(np.log(after / before)))), 0.05)
+
+
+class Scoring(unittest.TestCase):
+    def test_the_recordings_own_times_are_used(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'fifty.mp4'
+            frames = [np.full((64, 96, 3), 40 + i, np.uint8) for i in range(30)]
+            back, _ = scoring.through_link(frames, path, 50)
+        self.assertAlmostEqual(back.rate, 50.0, delta=0.5)
+        self.assertAlmostEqual(back.times[25], 0.5, delta=0.01)
+        self.assertEqual(back.mended, 0)
+
+    def test_times_rounded_to_a_millisecond_do_not_change_the_rate(self):
+        for rate in (15.0, 25.0, 30.0, 50.0, 60.0):
+            stamps = [round(i / rate, 3) for i in range(90)]
+            self.assertEqual(scoring.Clip([None] * 90, stamps).rate, rate)
+        gap = [0.0, 0.033, 0.067, 0.1, 1.1, 1.133, 1.167, 1.2]
+        self.assertEqual(scoring.Clip([None] * 8, gap).rate, 30.0)
+
+    def test_times_that_do_not_go_forward_are_mended_and_counted(self):
+        clip = scoring.Clip([None] * 5, [2.0, 2.04, 2.04, 2.02, 2.06])
+        self.assertEqual(clip.mended, 2)
+        self.assertTrue(all(b > a for a, b in zip(clip.times, clip.times[1:])))
+        self.assertAlmostEqual(clip.times[1], 0.04)
+
+    def test_every_case_gets_a_file_name_of_its_own(self):
+        called = scoring.tags(['a/flight.mp4', 'a/flight.mp4@30', 'a/flight.mp4@30.5', 'b/flight.mp4'])
+        self.assertEqual(len(set(called.values())), 4)
+        self.assertEqual(called['a/flight.mp4'], 'flight')
+        with self.assertRaises(SystemExit):
+            scoring.tags(['a/flight.mp4@3', 'a/flight.mp4@3'])
+        with self.assertRaises(SystemExit):
+            scoring.tags(['b/flight.mp4', 'a/flight.mp4', 'a/flight.mp4@0'])
 
 
 class Renderer(unittest.TestCase):

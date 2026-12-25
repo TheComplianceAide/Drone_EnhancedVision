@@ -1,6 +1,6 @@
 # Experiment receipt: One Vision, three small nets for haze, movement and zoom in one window
 
-Status: `DRAFT`. The haze net is being trained once more; the haze row is open.
+Status: `FINISHED`, 25 December 2026. Three of six marks met, three missed: haze, darkness and the single figures in Core ML. Controlled evidence, not flown.
 
 Date/time and timezone: 24 and 25 December 2026, UTC
 Operator/agent: Claude Code
@@ -15,16 +15,16 @@ Written before the training: [MARKS.md](MARKS.md). What is measured and how ofte
 
 | Lane | Mark | One Vision | Best other | Result |
 | --- | --- | --- | --- | --- |
-| Haze | 1.0 dB better than Clear Air, colour error no larger, brightness error smaller than untouched in 90 % | HAZE_ROW | | |
+| Haze | 1.0 dB better than Clear Air, colour error no larger, brightness error smaller than untouched in 90 % | 0.80 dB better; colour error 0.49 smaller; closer than untouched in 87 % | | **missed**: 0.2 dB and 3 points short |
 | Movement, found | at least as many as the best | 72 of 81 | Fable View 63 | **met** |
 | Movement, false, where nothing moves | no more than the best that finds half | 11 in 3 minutes | Rev3 search 54 | **met** |
 | Darkness | 1.0 dB better | 33.11 dB | Fable View 32.62 dB | **missed**: 0.50 dB better |
 | Zoom | 0.5 dB better | 29.03 dB | Motion Sketch 27.36 dB | **met**: 1.67 dB better |
-| Same answers in Core ML | within 3 % | 5.0 % | | **missed** on single figures |
+| Same answers in Core ML | within 3 % | 5.0 % | | **missed** on single figures of the zoom net |
 
-All rows but the first and the last: GitHub Actions run 51749201894, commit ab218b7, movement net `fa9e6d79`, zoom net `7fcd5062`, 25 December 2026. Every number with its interval: [exam_results.txt](exam_results.txt).
+Haze: run 51768448669, commit 9fa9b79, haze net `ac078fb3`, once. Core ML: runs 51757334402 and 51768448656. The other rows: GitHub Actions run 51749201894, commit ab218b7, movement net `fa9e6d79`, zoom net `7fcd5062`, 25 December 2026. Every number with its interval: [exam_results.txt](exam_results.txt).
 
-What else that run says:
+What else the runs say:
 
 | | One Vision | Fable View | Rev3 search | Rev3 small-game |
 | --- | --- | --- | --- | --- |
@@ -35,11 +35,25 @@ What else that run says:
 | Six small spots laid into the 17 clips | 68 of 102 | 27 | 20 | 36 |
 | Other tracks in those clips, 0.8 minutes | 315 | 66 | 205 | 340 |
 
-- **Core ML.** The mark counted every single figure a net gives. Three of the five models have figures that differ by more than 3 %: haze 3.1 %, zoom 3.7 %, small zoom 5.0 %. What the app makes of the zoom net's figures, the picture, differs by at most 0.26 % of the range, which is less than one grey level. The app therefore judges the zoom net by its picture (limit 1 %), the haze net by the haze it leads to and the movement net channel by channel (3 % each). That was decided after the miss, so the mark stays missed. Run 51757334402, commit 45c84f6, on a Mac without a Neural Engine: the same models may answer differently on one.
+- **Haze.** Better than Clear Air by 0.80 dB (95 % interval over places 0.45 to 1.17), in 14 of 17 places. It misses the mark of 1.0 dB, and the second condition too: closer to the truth than the untouched picture in 87.0 % of 307 comparisons, not 90 (Clear Air: 83.4 %). The lead comes from whole pictures, 1.09 dB; in zoomed ones it is 0.36 dB. No lead in football and palms, behind at the pitch and the reef by 0.3 dB. At the pitch the untouched picture is better than either. With Clear Air's own measurement the app gives the same as Clear Air, 0.01 dB apart.
+- **Core ML.** The mark counted every single figure a net gives. Two of the five models have figures that differ by more than 3 %: zoom 3.7 %, small zoom 5.0 %; the haze net before the last training had 3.1 %, the present one has 0.7 %. What the app makes of the zoom net's figures, the picture, differs by at most 0.26 % of the range, which is less than one grey level. The app therefore judges the zoom net by its picture (limit 1 %), the haze net by the haze it leads to and the movement net channel by channel (3 % each). That was decided after the miss, so the mark stays missed. All on a Mac without a Neural Engine: the same models may answer differently on one.
 - **In the dark three of four movers are missed.** By every program, and by this one too. That it found 6 and the others 2 to 4 may be chance: every interval includes zero. False tracks in the dark: 3 with movers and 2 without; Rev3 search has fewer, 2 and 0.
 - **Many other tracks in the clips.** In most of the 17 clips people, cars or water really move, and nobody has marked them. So the 315 are real movers and false ones together, and how many are which is not known. It is nearly five times what Fable View marks.
 - **Darkness, the best of it.** With the tone curve that suits the truth best, which nobody in the field can apply, the lead over Fable View is 0.79 dB. That misses the mark as well.
 - **Dim people at night**, 40 scenes. A single frame shows 52 of 153 people who walk. This picture averages 5 of them away, Fable View 12, its strongest setting 34. Of 156 who stand, a single frame shows 49, this picture 91, Fable View 80, its strongest setting 94. It is 2.1 dB closer to the truth than Fable View and level with the strongest setting; where nobody passed, the strongest setting is 0.3 dB closer. The price for all averaging: those who walk keep 0.32 of their contrast, in a single frame 0.71, in an average of five 0.53, in Fable View 0.27.
+
+## Over whole recordings
+
+Both of the owner's recordings, every second frame, haze part only, with the new net and with Clear Air's own measurement. Numbers in grey levels.
+
+| | Feed | Clear Air's measurement | Haze net |
+| --- | --- | --- | --- |
+| Lake, 29 s: contrast of the picture | | 55.7 | 73.2 |
+| largest jump beyond the feed's own | | 0.4 | 1.6 |
+| Woods and lake, 76 s, with fast zooms: contrast | | 45.7 | 59.1 |
+| jumps beyond the feed's own, 95 of 100 below | | 0.7 | 1.8 |
+
+More contrast is not proof of a truer picture. Looked at with every frame, three moments jump more: when the camera steps its own exposure down behind haze, the picture steps by 22 levels (15 with Clear Air's measurement, 5 in the feed), and where the drone changes lenses one single picture is shown untouched.
 
 ## What was seen before the exam
 
@@ -66,6 +80,8 @@ The scores were good while each of these was there.
 
 - **Ghosts.** What was in one frame only shone through the average of five at a seventh of its strength. Seen on a real recording with a mouse pointer in it. Now an older picture has no say where the newest one denies it.
 - **Burnt walls.** The light held back for the haze was given back to white walls too. A real barn kept 1.8 levels of detail, it has 9.7 as decoded. Now bright surroundings are held at white: 6.0. It is still flatter than the feed.
+- **A haze net that overlooked the haze.** The net with the best score on held-out photos (28.3 dB, Clear Air 24.1) saw 9 % of added light at a real barn where Clear Air sees 33 %, and the picture stayed grey. The lines another program had drawn over that recording misled it, many training photos had haze of their own that was called clear, and the computed haze never followed the outline of things. It was trained once more without these faults, and the choice among six nets was made by a rule written beforehand, on that recording and on new held-out pictures: [haze_choice.txt](haze_choice.txt). Only one of the six passed, and by little. The exam came after that choice.
+- **Violet woods.** Shaded woods behind thick haze turned violet whenever a net measured the air, because Clear Air's rule against that was not applied. Now it is.
 - **Dim people averaged away at night.** The average with the best decibels lost most of the dim people who walk. Now it may not overrule the last five frames. Checked on 12 scenes nobody had used: of 20 dim walkers a single frame shows, 2 are lost; Fable View loses 6, its strongest setting 13. The 40 scenes of the exam are above.
 
 ## What changed since last time
@@ -100,7 +116,7 @@ The frozen Rev1 scripts were not edited.
 
 | Net | Numbers | SHA-256 | Trained |
 | --- | --- | --- | --- |
-| Haze | 1,343,463 | AIR_SHA | AIR_RUN |
+| Haze | 1,343,463 | `ac078fb3b880c5bab0511aed6c4227b7da2df7120e0068ec3bf9e07fb72aa79b` | run 51751488076, 6,561 steps from the beginning |
 | Movement | 835,098 | `fa9e6d79611b2fd287157a7868e86feb7250bf659b4869657db4246f6d59cdde` | run 51708160185, 34,634 steps |
 | Zoom | 725,608 | `7fcd5062a7170c7983bbbec0e7c2bbab004bdda2c1e65c07cf99921e1f4f1154` | the same run, 73,167 steps, mean of three |
 

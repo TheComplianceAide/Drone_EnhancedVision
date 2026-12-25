@@ -120,3 +120,8 @@ wide view, Clear Air 32.5 %; 2.26 dB better; woods 0.07). It is the standard fro
 here on. It passes the first condition by little. All figures:
 [haze_choice.txt](haze_choice.txt). The haze exam runs once, now, with this net
 (`ac078fb3`) and with Clear Air's own measurement beside it.
+
+**The haze exam, 10:33 UTC, run 51768448669.** 0.80 dB better than Clear Air,
+closer than the untouched picture in 87.0 % of the comparisons: both marks
+missed. It was run once and is not repeated. The net stays the standard, by the
+rule above and because it is ahead of Clear Air in 14 of 17 places.

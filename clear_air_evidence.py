@@ -27,7 +27,7 @@ import torch.nn.functional as F
 
 import clear_air_engine as E
 from clear_air_ops import TorchOps, box, padded, up
-from clear_air_validation import ROOT, put_behind_air, read_clip, sha256, through_link
+from clear_air_validation import ROOT, put_behind_air, read_clip, sha256, tags, through_link
 
 EDGES = np.geomspace(0.004, 1000.0, 45)
 MIDDLE = np.sqrt(EDGES[1:] * EDGES[:-1])
@@ -95,6 +95,7 @@ def main(argv=None):
     p.add_argument('--every', type=int, default=9, help='score every Nth frame after the first second')
     p.add_argument('--output-dir', required=True)
     args = p.parse_args(argv)
+    called = tags(args.clear)
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=False)
     results, pooled, clips = {}, 0, []
@@ -104,11 +105,11 @@ def main(argv=None):
         clips.append({'clip': Path(name).name, 'sha256': sha256(name), 'start_seconds': float(start or 0)})
         for air in args.air.split(','):
             sent = clean if air == 'none' else put_behind_air(clean, air, 7 + sum(map(ord, air)))[0]
-            got, _ = through_link(sent, out / f'{Path(name).stem}_{air}.mp4')
+            got, _ = through_link(sent, out / f'{called[spec]}_{air}.mp4', clean.rate)
             total = 0
             for i in range(30, min(len(sent), len(got)), args.every):
                 total = total + tally(sent[i], got[i])
-            results[f'{Path(name).stem}_{air}'] = total
+            results[f'{called[spec]}_{air}'] = total
             pooled = pooled + total
     report = {'machine': platform.platform(), 'opencv': cv2.__version__, 'clips': clips, 'bands': {},
               'code_sha256': {f: sha256(ROOT / f) for f in ('clear_air_evidence.py', 'clear_air_engine.py', 'clear_air_ops.py')}}
