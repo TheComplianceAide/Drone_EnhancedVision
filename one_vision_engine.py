@@ -362,7 +362,15 @@ class OneVision:
     def _face(self, frame, x, y, size):
         """What a followed thing looks like, to know it by while the net marks
         nothing.  None if its ground looked the same before it came: then
-        that would be the look of the ground."""
+        that would be the look of the ground.  One that still fits is kept: it
+        has shown that nothing else around here looks like it."""
+        if self.face is not None:
+            half, off = self.face.shape[0] // 2, 4 + math.ceil(0.25 * size)
+            x0, y0 = round(x) - half - off, round(y) - half - off
+            part = frame[max(y0, 0):max(round(y) + half + off + 1, 0), max(x0, 0):max(round(x) + half + off + 1, 0)]
+            if min(part.shape[:2]) >= self.face.shape[0] and cv2.matchTemplate(
+                    cv2.cvtColor(np.ascontiguousarray(part), cv2.COLOR_BGR2GRAY), self.face, cv2.TM_CCOEFF_NORMED).max() > 0.85:
+                return self.face
         half = max(round(0.75 * size), 6)
         while True:                                     # large enough to be the only one of its kind around here
             x0, y0, side = round(x) - half, round(y) - half, 2 * half + 1

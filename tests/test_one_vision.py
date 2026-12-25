@@ -716,6 +716,18 @@ class Engine(SmallExamples):
             if len(places) == 1:
                 self.assertLess(math.hypot(e.where[0] - 300, e.where[1] - 200), 0.6)
 
+    def test_a_look_that_still_fits_is_kept(self):
+        """On a real recording one short mark put a poorer patch in the place
+        of a good one, and the boat was lost in plain sight."""
+        e = self.engine(look='natural')
+        ground, thing = picture(seed=5) // 3 + 50, picture(seed=9)[40:57, 60:77]
+        e.face = kept = cv2.cvtColor(np.ascontiguousarray(thing), cv2.COLOR_BGR2GRAY)
+        f = ground.copy()
+        f[192:209, 292:309] = thing
+        with mock.patch.object(e.history, 'past', []):
+            self.assertIs(e._face(f, 302.0, 201.0, 17.0), kept)
+            self.assertIsNone(e._face(ground, 302.0, 201.0, 17.0))
+
     def test_a_lost_mover_is_taken_up_again_only_when_it_is_that_one(self):
         e = self.engine(look='natural')
         e.size, e.where, e.held = (1080, 1920, 3), (500.0, 400.0), (1.0, 150.0, 0.0, 20.0)
