@@ -4,14 +4,18 @@ They run the real engine on small synthetic scenes on CPU, so they need no
 recording and no GPU.  The full-resolution numerical checks live in
 ``_FableView.py --selftest``.
 """
+import contextlib
+import io
 import json
 import math
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import cv2
 import numpy as np
+import torch
 
 import fable_view_gpu as G
 from fable_view_app import Controls, Saver, Session, View, build_parser, fire, load_script
@@ -90,6 +94,44 @@ class Registration(unittest.TestCase):
         blank = np.full((360, 640, 3), 90, np.uint8)
         ego.update(blank)
         self.assertFalse(ego.update(blank).ok)
+
+
+class Sampling(unittest.TestCase):
+    """Several PyTorch versions refuse border padding on the Apple GPU."""
+
+    def test_by_hand_is_the_same_picture(self):
+        torch.manual_seed(1)
+        for n, c, h, w, H, W in ((1, 3, 54, 96, 70, 40), (2, 1, 33, 17, 29, 31), (1, 1, 1, 9, 5, 5)):
+            image, grid = torch.rand(n, c, h, w), torch.rand(n, H, W, 2) * 3.0 - 1.5
+            grid[0, 0, 0] = 4.0                         # what lies behind the camera
+            for mode in ('nearest', 'bilinear', 'bicubic'):
+                want = torch.nn.functional.grid_sample(image, grid, mode=mode, padding_mode='border', align_corners=False)
+                self.assertLess(float((G.sample_by_hand(image, grid, mode) - want).abs().max()), 1e-5, mode)
+
+    def test_a_device_that_refuses_is_noticed(self):
+        real, G._NATIVE = G._NATIVE, {}
+        whole = torch.nn.functional.grid_sample
+        calls = []
+
+        def refuses(*a, **k):
+            calls.append(1)
+            if len(calls) == 2:
+                raise RuntimeError('MPS: Unsupported Border padding mode')
+            return whole(*a, **k)
+        try:
+            with unittest.mock.patch.object(G.F, 'grid_sample', refuses), contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertFalse(G._native(torch.device('cpu'), 'bicubic'))
+                self.assertFalse(G._native(torch.device('cpu'), 'bicubic'))
+            self.assertEqual(len(calls), 2)             # asked once
+            self.assertIn('Unsupported Border', said.getvalue())
+        finally:
+            G._NATIVE = real
+
+    def test_nothing_else_asks_for_border_padding(self):
+        root = Path(G.__file__).parent
+        for path in [*root.glob('fable_view*.py'), *root.glob('one_vision*.py'), *root.glob('clear_air*.py')]:
+            if path.name != 'fable_view_gpu.py':
+                self.assertNotIn("padding_mode='border'", path.read_text(), path.name)
 
 
 class Canvas(unittest.TestCase):

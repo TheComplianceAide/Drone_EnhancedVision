@@ -90,3 +90,30 @@ jobs:
           tail -60 whole.log
           echo "::notice title=One Vision end to end on mps, exit $code::$(grep -v 'passes/s\|ops/s' whole.log | tail -30 | cut -c1-900 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
           exit $code
+  older:
+    # A Mac that already has a PyTorch keeps it: several versions refuse steps on
+    # the Apple GPU that the newest one can do.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        torch: ['2.5.1', '2.7.1', '2.9.1']
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 1}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: python -m pip install -q torch==${{ matrix.torch }} numpy opencv-python-headless coremltools scipy psutil Pillow
+      - name: Self-tests of the three apps on the Apple GPU
+        env: {DRONE_VISION_NO_RELAUNCH: '1'}
+        run: |
+          worst=0
+          for app in _OneVision _ClearAir _FableView; do
+            set +e
+            python $app.py --selftest --device mps --require-mps > $app.log 2>&1; code=$?
+            cat $app.log
+            echo "::notice title=$app on PyTorch ${{ matrix.torch }}, exit $code::$(tail -25 $app.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+            test $code -ne 0 && worst=1
+          done
+          exit $worst

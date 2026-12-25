@@ -306,7 +306,7 @@ class FusionDetector:
             hw = tensor.shape[-2:]
             grid, _ = grids.grid(m, hw, hw)
             valid = ((grid[..., 0].abs() <= 1.0) & (grid[..., 1].abs() <= 1.0)).to(torch.float32).unsqueeze(1)
-            return F.grid_sample(tensor, grid, mode=mode, padding_mode='border', align_corners=False) * valid
+            return G.sample(tensor, grid, mode) * valid
 
         self.bg = move(self.bg, 2.0)
         self.bg_n = move(self.bg_n, 2.0)

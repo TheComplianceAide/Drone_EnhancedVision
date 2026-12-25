@@ -112,8 +112,71 @@ class GridCache:
         return grid.permute(0, 2, 3, 1), valid
 
 
+def sample_by_hand(image, grid, mode='bilinear'):
+    """``grid_sample`` with border padding, from plain indexing alone."""
+    n, c, h, w = image.shape
+    x = ((grid[..., 0] + 1.0) * w - 1.0) / 2.0
+    y = ((grid[..., 1] + 1.0) * h - 1.0) / 2.0
+    flat, size = image.reshape(n, c, h * w), (n, c) + tuple(grid.shape[1:3])
+
+    def take(u, v):
+        at = v.clamp(0, h - 1).long() * w + u.clamp(0, w - 1).long()
+        return flat.gather(2, at.reshape(n, 1, -1).expand(-1, c, -1)).reshape(size)
+
+    if mode == 'nearest':
+        return take(torch.round(x.clamp(0, w - 1)), torch.round(y.clamp(0, h - 1)))
+    if mode == 'bilinear':
+        x, y = x.clamp(0, w - 1), y.clamp(0, h - 1)
+        u, v = torch.floor(x), torch.floor(y)
+        s, t = (x - u).unsqueeze(1), (y - v).unsqueeze(1)
+        return ((take(u, v) * (1.0 - s) + take(u + 1, v) * s) * (1.0 - t)
+                + (take(u, v + 1) * (1.0 - s) + take(u + 1, v + 1) * s) * t)
+    if mode != 'bicubic':
+        raise ValueError('unknown sampling mode ' + mode)
+
+    def weights(t):                                 # the cubic of PyTorch, A = -0.75
+        a, r = -0.75, 1.0 - t
+        near = lambda d: ((a + 2.0) * d - (a + 3.0)) * d * d + 1.0
+        far = lambda d: ((a * d - 5.0 * a) * d + 8.0 * a) * d - 4.0 * a
+        return [q.unsqueeze(1) for q in (far(1.0 + t), near(t), near(r), far(1.0 + r))]
+
+    u, v = torch.floor(x), torch.floor(y)
+    across, down, out = weights(x - u), weights(y - v), 0.0
+    for j in range(4):
+        out = out + down[j] * sum(across[i] * take(u + i - 1, v + j - 1) for i in range(4))
+    return out
+
+
+_NATIVE = {}
+
+
+def _native(device, mode):
+    """Whether this PyTorch samples with border padding on this device, and
+    does it right.  Several versions refuse it on the Apple GPU ('MPS:
+    Unsupported Border padding mode'), some refuse bicubic as well."""
+    key = (device.type, mode)
+    if key not in _NATIVE:
+        image = torch.linspace(0.0, 1.0, 2 * 7 * 9).reshape(1, 2, 7, 9) ** 2
+        lines = torch.linspace(-1.4, 1.37, 23)
+        grid = torch.stack(torch.meshgrid(lines, lines, indexing='xy'), dim=-1)[None]
+        want = F.grid_sample(image, grid, mode=mode, padding_mode='border', align_corners=False)
+        try:
+            got = F.grid_sample(image.to(device), grid.to(device), mode=mode, padding_mode='border', align_corners=False).cpu()
+            why = '' if float((got - want).abs().max()) < 1e-3 else 'gives wrong values'
+        except (RuntimeError, NotImplementedError) as error:
+            why = str(error).splitlines()[0][:120]
+        _NATIVE[key] = not why
+        if why:
+            print(f'PyTorch {torch.__version__} cannot sample {mode} with border padding on {device.type} ({why}): '
+                  'done by hand, same picture, slower', flush=True)
+    return _NATIVE[key]
+
+
 def sample(image, grid, mode='bilinear'):
-    return F.grid_sample(image, grid, mode=mode, padding_mode='border', align_corners=False)
+    """The image at the places of ``grid``; outside, its edge goes on."""
+    if image.device.type == 'cpu' or _native(image.device, mode):
+        return F.grid_sample(image, grid, mode=mode, padding_mode='border', align_corners=False)
+    return sample_by_hand(image, grid, mode)
 
 
 def gaussian_kernel1d(sigma, device, radius=None):
