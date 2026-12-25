@@ -1,0 +1,17 @@
+pitch Sports_2160P-3d85 14
+earth Sports_720P-4b69 7
+track Sports_2160P-0455 7
+palms Sports_2160P-4e9f 7
+reef Vlog_2160P-4655 7
+football Sports_2160P-5ef3 7
+road Vlog_1080P-4f26 14
+meadow Vlog_2160P-4419 4
+dryfield Sports_720P-17fb 0.5
+lawn Vlog_1080P-5904 14
+soil Vlog_1080P-62fc 1
+woods Vlog_2160P-6629 0.5
+field Sports_1080P-15d1 7
+infield Sports_1080P-0d0c 7
+rally Sports_1080P-7584 14
+lane Vlog_1080P-2cda 11
+shore Vlog_720P-11c5 0.5

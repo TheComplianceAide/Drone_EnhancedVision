@@ -44,7 +44,7 @@ Three nets make decisions. None of them outputs a picture.
 
 At the start every net gets the same test picture on every processor there is. One whose answer differs from the reference by more than 3 % is refused, and of the others the fastest is used; the Neural Engine is preferred when it is nearly as fast, because that leaves the GPU to the picture. **More** shows what was chosen; the receipt of `--output-dir` also holds the times and why something was not used.
 
-Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used**, with the reason, at the start and under **More**. Memory shared with Core ML saves copies, but it has not proved itself on a Mac yet and is off. To try it: install `pyobjc-framework-CoreML` and `pyobjc-framework-Quartz` and start with `ONE_VISION_SHARED_MEMORY=1`.
+Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used**, with the reason, at the start and under **More**. Memory shared with Core ML saves copies. It ran without a fault on GitHub's Mac, but not yet with a Neural Engine, so it is off. To try it: install `pyobjc-framework-CoreML` and `pyobjc-framework-Quartz` and start with `ONE_VISION_SHARED_MEMORY=1`.
 
 ## Why it cannot make things up
 
@@ -68,8 +68,8 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 env DRONE_VISION_NO_RELAUNCH=1 .venv/bin/python -m unittest tests.test_one_vision
 ```
 
-The marks it is judged by were written before the training: `analysis/one_vision_20261224/MARKS.md`.
+The marks it is judged by were written before the training (`analysis/one_vision_20261224/MARKS.md`), and what is measured before the first run (`EXAM.md` beside it).
 
 ## What the nets learned from
 
-Photos from [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)): 5,692 for the training, 290 held out. Still frames from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): 102 clips for the training, 8 held out; 19 more were used for scoring only. The pictures were cropped, resized and changed: moved, hazed, darkened, compressed. Every one is listed with its author, title and page in `analysis/one_vision_20261224/TRAINING_PICTURES.csv`. The authors do not endorse this project. No footage of the owner was used for the training.
+Photos from [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)): 5,692 for the training, 290 held out, 214 more for the final score only. Still frames from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): 102 clips for the training, 8 held out; 19 more were used for scoring only. The pictures were cropped, resized and changed: moved, hazed, darkened, compressed. Every one is listed with its author, title and page in `analysis/one_vision_20261224/TRAINING_PICTURES.csv`. The authors do not endorse this project. No footage of the owner was used for the training.

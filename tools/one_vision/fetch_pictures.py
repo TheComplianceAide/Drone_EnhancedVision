@@ -90,11 +90,14 @@ def main():
     p.add_argument('--every', type=int, default=1, help='only every so many-th picture, for a trial')
     p.add_argument('--jobs', type=int, default=4)
     p.add_argument('--plain', action='store_true', help='only fetch: the clip makers read the pictures as they are')
-    p.add_argument('--held-only', action='store_true', help='only fetch those held back, for scoring settings')
+    p.add_argument('--only', choices=('held', 'exam'), help='only fetch those held back, for scoring settings, or those of the final score')
     a = p.parse_args()
     out = Path(a.out).resolve()
     rows = [line.split() for line in (Path(__file__).parent / 'pictures.txt').read_text().splitlines()][::a.every]
-    rows = [r for r in rows if r[0] == 'held' or not a.held_only]
+    if a.only == 'exam':
+        rows = [line.split() for line in (Path(__file__).parent / 'exam_pictures.txt').read_text().splitlines()]
+    elif a.only:
+        rows = [r for r in rows if r[0] == a.only]
     for k in ('photos', 'stills'):
         (out / k).mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(24) as pool:
@@ -104,9 +107,9 @@ def main():
         raise SystemExit('too many pictures are missing')
     gone = {m.split(':')[0] for m in missing}
     rows = [r for r in rows if r[1] not in gone]
-    for use in ('train', 'held'):
+    for use in ('train', 'held', 'exam'):
         (out / f'pics_{use}.txt').write_text('\n'.join(str(out / name) for u, name in rows if u == use))
-    if a.plain or a.held_only:
+    if a.plain or a.only:
         return
     with mp.get_context('spawn').Pool(a.jobs) as pool:
         got = [(r, x) for r, x in zip(rows, pool.imap(ready, ((name, str(out)) for _, name in rows), 8)) if x is not None]

@@ -655,7 +655,7 @@ class Running(SmallExamples):
         for more, wanted in ((0.0, True), (0.3, False)):
             Shared.more = more
             with mock.patch.dict(sys.modules, coremltools=SimpleNamespace()), mock.patch.object(run, 'NEARLY', 1e6), \
-                    mock.patch.object(run, 'Direct', Shared), mock.patch.object(run, 'planned', lambda *_: {}), \
+                    mock.patch.object(run, 'SHARE', True), mock.patch.object(run, 'Direct', Shared), mock.patch.object(run, 'planned', lambda *_: {}), \
                     mock.patch.object(run, 'load', lambda ct, package, unit: (Slow(), package)):
                 net = Net('air', 'cpu', Folder.get())
             self.assertEqual(isinstance(net.model, Shared), wanted, net.report)

@@ -109,7 +109,7 @@ def main():
             for look in ('clear', 'night', 'natural'):
                 e.reset()
                 e.release()
-                e.look, rows = look, []
+                e.look, e.width, rows = look, 160, []           # as wide as the app opens the close view
                 for i, f in enumerate(frames(h, w, a.frames)):
                     if i == 3:
                         e.look_at(w // 2, h // 2)

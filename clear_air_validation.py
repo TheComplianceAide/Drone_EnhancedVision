@@ -510,13 +510,46 @@ def against(cases, method, other, key='psnr_as_shown', tries=10000):
     total = np.array([[sum(v), len(v)] for v in d.values() if v])
     drawn = total[np.random.default_rng(0).integers(0, len(total), (tries, len(total)))].sum(1)
     low, high = np.percentile(drawn[:, 0] / drawn[:, 1], (2.5, 97.5))
-    return {'mean': round(float(total[:, 0].sum() / total[:, 1].sum()), 2), 'low': round(float(low), 2), 'high': round(float(high), 2),
+    return {'mean': round(float(total[:, 0].sum() / total[:, 1].sum()), 2), 'median': round(float(np.median(sum(d.values(), []))), 2), 'low': round(float(low), 2), 'high': round(float(high), 2),
             'places': len(total), 'places_behind': int((total[:, 0] < 0).sum())}
+
+
+def told(cases):
+    """Prints every case, the means, and each method against the untouched picture and Clear Air."""
+    for case in cases:
+        print(f"\n{case['clip']} / {case['air']} / {case['view']}: veil error {case['veil_rms']}, airlight error "
+              f"{case['airlight_error']}, exponent error {case['exponent_error']}")
+        for m, zones in case['scores'].items():
+            print(f'  {m:13s}' + '  '.join(
+                f"{z}: {r['psnr_as_shown']:5.2f} dB as shown {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
+                f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in zones.items()))
+    means = {}
+    for view in list(dict.fromkeys(c['view'] for c in cases)):
+        print(f'\nmean over the {view} cases')
+        means[view] = {}
+        for m in cases[0]['scores']:
+            mean = means[view][m] = mean_rows([c['scores'][m] for c in cases if c['view'] == view])
+            print(f'  {m:13s}' + '  '.join(
+                f"{z}: {r['psnr_as_shown']:5.2f} dB as shown {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
+                f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in mean.items()))
+    pairs = {}
+    for m in cases[0]['scores']:
+        for other in ('decoded', 'clear_air'):
+            if m not in (other, 'oracle') and other in cases[0]['scores']:
+                q = pairs[f'{m} minus {other}'] = against(cases, m, other)
+                print(f"{m} minus {other}: {q['mean']:+.2f} dB as shown (median {q['median']:+.2f}), 95 % interval {q['low']:+.2f} to {q['high']:+.2f} "
+                      f"over {q['places']} places, behind in {q['places_behind']}")
+                q['colour'] = against(cases, m, other, 'colour_error_as_shown')
+                both = [(c['scores'][m][z]['psnr_as_shown'], c['scores'][other][z]['psnr_as_shown'])
+                        for c in cases for z in c['scores'][m] if z != 'edge' and z in c['scores'][other]]
+                q['better_in'] = round(float(np.mean([x > y for x, y in both])), 3)
+                print(f"    colour error {q['colour']['mean']:+.2f} (less is better), closer to the truth in {q['better_in']:.1%} of {len(both)} comparisons")
+    return means, pairs
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--clear', action='append', required=True, metavar='FILE[@SECONDS]',
+    p.add_argument('--clear', action='append', default=[], metavar='FILE[@SECONDS]',
                    help='clear drone footage')
     p.add_argument('--hover', action='append', default=[], metavar='FILE[@SECONDS]',
                    help='real hover footage for the shimmer and small-mover check')
@@ -530,8 +563,14 @@ def main(argv=None):
     p.add_argument('--device', default='auto')
     p.add_argument('--require-mps', action='store_true')
     p.add_argument('--weights', help='folder with the nets of One Vision')
-    p.add_argument('--output-dir', required=True)
+    p.add_argument('--output-dir')
+    p.add_argument('--read', nargs='*', help='only put the scores.json of several runs together')
     args = p.parse_args(argv)
+    if args.read:
+        told([c for f in args.read for c in json.loads(Path(f).read_text())['cases']])
+        return 0
+    if not (args.clear and args.output_dir):
+        p.error('--clear and --output-dir are needed')
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=False)
     names = args.methods.split(',')
@@ -546,34 +585,7 @@ def main(argv=None):
             cases = pool.map(run_case, jobs, chunksize=1)
     else:
         cases = [run_case(j) for j in jobs]
-    for case in cases:
-        print(f"\n{case['clip']} / {case['air']} / {case['view']}: veil error {case['veil_rms']}, airlight error "
-              f"{case['airlight_error']}, exponent error {case['exponent_error']}")
-        for m, zones in case['scores'].items():
-            print(f'  {m:13s}' + '  '.join(
-                f"{z}: {r['psnr_as_shown']:5.2f} dB as shown {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
-                f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in zones.items()))
-    means = {}
-    for view in args.view.split(','):
-        print(f'\nmean over the {view} cases')
-        means[view] = {}
-        for m in cases[0]['scores']:
-            mean = means[view][m] = mean_rows([c['scores'][m] for c in cases if c['view'] == view])
-            print(f'  {m:13s}' + '  '.join(
-                f"{z}: {r['psnr_as_shown']:5.2f} dB as shown {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
-                f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in mean.items()))
-    pairs = {}
-    for m in cases[0]['scores']:
-        for other in ('decoded', 'clear_air'):
-            if m not in (other, 'oracle') and other in cases[0]['scores']:
-                q = pairs[f'{m} minus {other}'] = against(cases, m, other)
-                print(f"{m} minus {other}: {q['mean']:+.2f} dB as shown, 95 % interval {q['low']:+.2f} to {q['high']:+.2f} "
-                      f"over {q['places']} places, behind in {q['places_behind']}")
-                q['colour'] = against(cases, m, other, 'colour_error_as_shown')
-                both = [(c['scores'][m][z]['psnr_as_shown'], c['scores'][other][z]['psnr_as_shown'])
-                        for c in cases for z in c['scores'][m] if z != 'edge' and z in c['scores'][other]]
-                q['better_in'] = round(float(np.mean([x > y for x, y in both])), 3)
-                print(f"    colour error {q['colour']['mean']:+.2f} (less is better), closer to the truth in {q['better_in']:.1%} of {len(both)} comparisons")
+    means, pairs = told(cases)
     hovers = [hover_case(v, args, out) for v in args.hover]
     for r in hovers:
         print(f"\nhover {r['clip']}@{r['start_seconds']:.0f}: {r['looks']} frames agree, shimmer " +

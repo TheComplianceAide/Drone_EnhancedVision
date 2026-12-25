@@ -77,7 +77,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
         print('note  %s' % engine.warning)
     folder = Path(WEIGHTS if weights is None else weights)
     packed = json.loads((folder / 'made.json').read_text()) if (folder / 'made.json').exists() else {}
-    for name in engine.nets if packed or weights is None or folder.resolve() == WEIGHTS else ():      # nets in training are not packed
+    for name in ('air', 'watch', 'zoom') if packed or weights is None or folder.resolve() == WEIGHTS else ():      # nets in training are not packed
         same = packed.get(name + '.pt', {}).get('sha256') == hashlib.sha256((folder / (name + '.pt')).read_bytes()).hexdigest()
         check('%s net is the one that was packed, 1 for yes' % name, float(same), low=1)
     rng = np.random.default_rng(5)

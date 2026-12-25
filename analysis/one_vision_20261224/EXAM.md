@@ -1,0 +1,44 @@
+# One Vision: what the exam measures, written before it was run
+
+Written 2026-12-25, 01:05 UTC, while the nets were still in training. The pass
+marks are in `MARKS.md` and stay as they are. The numbers below are not changed
+after the first run. Anything that has to be changed is written down here with
+the reason, and both results are kept.
+
+| Lane | What | How many | Counted |
+| --- | --- | --- | --- |
+| Haze | the 17 public clips, four kinds of computed haze (light, heavy, dim, smoke), wide and zoomed, with automatic exposure | 136 cases | 60 frames each, all given to every method; 4 of them scored |
+| Movement, spots | the six Gaussian spots of Fable View's own test, laid into the same 17 clips | 17 sequences | 90 frames after 75 frames of lead |
+| Movement, movers | cut-out movers over exam pictures under a moving camera | 40 sequences | the same |
+| Movement, nothing moves | still decoys, water, leaves and depth over exam pictures | 60 sequences, 3 minutes | the same |
+| Darkness | the 17 clips darkened with calibrated noise | 17 cases | the last 12 of 30 frames |
+| Zoom | exam pictures photographed at half their resolution by a drifting camera | 48 cases | the last frame |
+
+All of it goes through H.264 at the rate of the live link, and all methods get
+the same decoded frames: `one_vision_validation.py`, `clear_air_validation.py`,
+`.github/workflows/one-vision-exam.yml`.
+
+**Exam pictures.** 214 photos of Open Images V7, drawn at random (seed 20261224)
+from the same 44 kinds of scene as the training pictures, among those that had
+never been fetched, then put through the same automatic rule (no border, not
+grey, not hazy, not soft): `tools/one_vision/exam_pictures.txt`. No net was
+trained on them, no setting was chosen on them, and no score was computed on
+them before this was written. Compared by fingerprint with all 5,982 training
+and held-out photos; the 12 closest pairs are different scenes.
+
+**The 17 places are not fresh.** They were kept out of the training, but Clear
+Air was scored on them before, 24 of the 136 haze cases (pitch, reef, soil) were
+looked at while One Vision was being developed, and all 136 were scored once,
+with an early haze net and a method that gave only 6 of 40 frames to the net. So
+this is the second scoring, and it is said wherever the result is quoted.
+
+**How it is reported.** Mean, median, in how many cases it is better, and the
+95 % interval over places or sequences. For haze and darkness two numbers: the
+picture as shown, and after the tone curve that suits the truth best, which
+nobody in the field can apply. A mark is met only by the mean named in
+`MARKS.md`.
+
+**Known weakness of the measure.** Haze, darkness, movers and the drifting
+camera are computed over clear pictures. A good score proves the arithmetic and
+the nets on that kind of picture. It does not prove real haze, real night,
+detection in flight, or speed on the MacBook.

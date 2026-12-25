@@ -1,0 +1,69 @@
+name: One Vision exam
+# The final score against the present scripts, shared among GitHub's own
+# machines.  What is measured, on what and how often was written down first, in
+# analysis/one_vision_20261224/EXAM.md.  SET: held = a rehearsal of these steps on
+# pictures held back from the training, without the 17 places; exam = the real
+# thing, once per set of nets.  Reads the code and public pictures only: no
+# secrets, no write access, no deploy.  It starts only when this file changes.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-exam.yml']
+permissions:
+  contents: read
+concurrency:
+  group: one-vision-exam
+  cancel-in-progress: false
+env:
+  DRONE_VISION_NO_RELAUNCH: '1'
+  OMP_WAIT_POLICY: passive
+  OMP_NUM_THREADS: '1'
+  SET: held
+  SIZES: '--sequences 8 --still 8 --zooms 16'
+jobs:
+  pictures:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4]        # not a multiple of the number of methods
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
+      - run: python tools/one_vision/fetch_pictures.py --out $RUNNER_TEMP/pics --only $SET
+      - run: python one_vision_validation.py --pictures $RUNNER_TEMP/pics/pics_$SET.txt $SIZES --lanes movement,zoom --part ${{ matrix.part }}/5 --output-dir pictures-${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'pictures-${{ matrix.part }}', path: 'pictures-*/receipt.json', retention-days: 30}
+  places:
+    if: false
+    strategy:
+      fail-fast: false
+      matrix:
+        place: [pitch, earth, track, palms, reef, football, road, meadow, dryfield, lawn, soil, woods, field, infield, rally, lane, shore]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
+      - run: sh tools/one_vision/fetch_place.sh ${{ matrix.place }} $RUNNER_TEMP/clips
+      - run: python one_vision_validation.py --clips $RUNNER_TEMP/clips/${{ matrix.place }}.mkv --lanes movement,dark --sequences 0 --still 0 --output-dir place-${{ matrix.place }}
+      - run: python clear_air_validation.py --metered --clear $RUNNER_TEMP/clips/${{ matrix.place }}.mkv --air light,heavy,dim,smoke --methods decoded,clear_air,one_vision --weights one_vision_weights --frames 60 --samples 4 --jobs 4 --device cpu --output-dir haze-${{ matrix.place }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'place-${{ matrix.place }}', path: '*-${{ matrix.place }}/*.json', retention-days: 30}
+  result:
+    needs: [pictures, places]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
+      - {uses: actions/download-artifact@v4, with: {path: got}}
+      - run: python one_vision_validation.py --read $(find got -name receipt.json)
+      - run: test -z "$(find got -name scores.json)" || python clear_air_validation.py --read $(find got -name scores.json)
+        if: always()

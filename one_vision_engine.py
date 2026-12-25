@@ -78,6 +78,8 @@ class AirReader:
         told = guess(seen, maps, value)
         more, change = self.net(torch.nn.functional.pad(seen, (0, 0, 1, 1), mode='replicate'), told)
         maps, value = corrected((more.float().cpu(), change.float().cpu()), maps, value)
+        maps[:, :1] = 1.0 - (1.0 - maps[:, :1].clamp(0.0, 0.985)) ** DEEPER
+        # Last, because more haze taken out means more light the camera had held back.
         value = held_back(None, maps, value, torch.from_numpy(cells.mean).permute(2, 0, 1)[None].float())
         return maps[0, 0].numpy(), maps[0, 1].numpy(), value[0, :, 0, 0].numpy()
 
@@ -108,7 +110,6 @@ class NetAtmosphere(Atmosphere):
 
     def _read(self, cells):
         veil, sky, value = self.reader.read(cells)
-        veil = (1.0 - (1.0 - np.clip(veil, 0.0, 0.985)) ** DEEPER).astype(np.float32)
         h, w = cells.shape
         veil = cv2.resize(veil, (w, h), interpolation=cv2.INTER_LINEAR)
         sky = np.clip(cv2.resize(sky, (w, h), interpolation=cv2.INTER_LINEAR) * 1.1 - 0.05, 0.0, 1.0).astype(np.float32)

@@ -205,6 +205,7 @@ def dark_case(job):
     torch.set_num_threads(1)
     cv2.setNumThreads(1)
     from fable_view_engine import FableConfig, FableEngine
+    from clear_air_validation import tone_match
     from fable_view_selftest import low_light
     from one_vision_engine import OneVision
     rng = np.random.default_rng(7)
@@ -222,9 +223,14 @@ def dark_case(job):
         y, c = ours.calmed
         mine = ours.ops.bgr(torch.cat([y, torch.nn.functional.interpolate(c, scale_factor=2, mode='bilinear', align_corners=False)], 1))
         mine = mine[0].permute(1, 2, 0).cpu().numpy()[:540, :960] * 255.0
-        rows['unprocessed'].append(psnr(f, truth))
-        rows['fable_view'].append(psnr(fable.last_estimate[0].permute(1, 2, 0).cpu().numpy() * 255.0, truth))
-        rows['one_vision'].append(psnr(mine, truth))
+        theirs = fable.last_estimate[0].permute(1, 2, 0).cpu().numpy() * 255.0
+        for who, picture in (('unprocessed', f), ('fable_view', theirs), ('one_vision', mine)):
+            rows[who].append(psnr(picture, truth))
+            # Grain below black is cut off and grain above is bent by the curve, so the
+            # mean of any number of frames is a little too dark or too bright.  Here
+            # every method first gets the curve that suits the truth best.
+            fit = tone_match(picture.astype(np.float32), truth.astype(np.float32), np.ones(truth.shape[:2], bool))
+            rows.setdefault(who + ', best curve', []).append(psnr(fit, truth))
     name = Path(path).stem
     if options['pictures']:
         cv2.imwrite(f"{options['out']}/dark_{name}.jpg", np.vstack([np.hstack([f, r.image])]))
@@ -295,12 +301,61 @@ def zoom_case(job):
     return seed, {k: round(v, 3) for k, v in rows.items()} | {'frames_used': round(z.looks, 2), 'truth_off_by': off}
 
 
+def one_case(job):
+    lane, what = job
+    return lane, {'movement': movement_case, 'dark': dark_case, 'zoom': zoom_case}[lane](what)
+
+
+def put(results, lane, got):
+    if lane == 'movement':
+        kind, spec, method, row = got
+        results.setdefault(lane, {}).setdefault(kind, {}).setdefault(Path(str(spec)).stem, {})[method] = row
+    else:
+        results.setdefault(lane, {})[got[0]] = got[1]
+
+
+def told(results):
+    """What the results say, in lines."""
+    for kind, cases in results.get('movement', {}).items():
+        for m in sorted({m for c in cases.values() for m in c}, key=lambda m: (m != 'one_vision', m)):
+            r = [c[m] for c in cases.values() if m in c]
+            minutes = sum(q['frames'] for q in r) / 1800
+            print(f"{kind:7} {m:16} {len(r)} sequences, found {sum(q['found'] for q in r)} of {sum(q['things'] for q in r)}, "
+                  f"other tracks {sum(q['other_tracks'] for q in r)} in {minutes:.1f} min, held "
+                  f"{np.mean([h for q in r for h in q['share_held']] or [0]):.2f}, false per minute at most "
+                  f"{at_most(sum(q['other_tracks'] for q in r), minutes)}")
+            pairs = [(c['one_vision'], c[m]) for c in cases.values() if m != 'one_vision' and m in c and 'one_vision' in c]
+            if pairs:
+                print(f"        One Vision minus {m}: found {sum(a['found'] - b['found'] for a, b in pairs)} "
+                      f"{spread(pairs, lambda q: q[0]['found'] - q[1]['found'])}, other tracks "
+                      f"{sum(a['other_tracks'] - b['other_tracks'] for a, b in pairs)} "
+                      f"{spread(pairs, lambda q: q[0]['other_tracks'] - q[1]['other_tracks'])}")
+    for lane in ('dark', 'zoom'):
+        rows = results.get(lane)
+        if not rows:
+            continue
+        if lane == 'zoom':
+            wrong = [k for k, r in rows.items() if tuple(r['truth_off_by']) != (0, 0)]
+            if len(wrong) > len(rows) // 4:
+                raise SystemExit('zoom: the truth does not lie under the window in cases %s' % wrong)
+        names = sorted({k for r in rows.values() for k in r} - {'truth_off_by', 'frames_used'})
+        print(lane, len(rows), 'cases', {k: round(float(np.mean([r[k] for r in rows.values() if k in r])), 2) for k in names})
+        for k in names:
+            ours = 'one_vision' + ''.join(k.partition(', ')[1:] if k.endswith((', shared window', ', best curve')) else '').replace('one frame, ', '')
+            both = [r[ours] - r[k] for r in rows.values() if ours in r and k in r]
+            if k != ours and both:
+                print(f'        One Vision minus {k}: {np.mean(both):+.2f} dB +- {1.96 * np.std(both, ddof=1) / len(both) ** 0.5 if len(both) > 1 else 0:.2f}, '
+                      f'median {np.median(both):+.2f}, closer in {np.mean(np.array(both) > 0):.0%}')
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--clips', nargs='*', default=[], help='clear public clips kept out of the training')
     p.add_argument('--pictures', help='text file with pictures kept out of the training')
     p.add_argument('--weights', default=str(ROOT / 'one_vision_weights'))
-    p.add_argument('--output-dir', required=True)
+    p.add_argument('--output-dir', help='a new folder')
+    p.add_argument('--part', default='0/1', help='k/n: every n-th case, from the k-th, to share the work among machines')
+    p.add_argument('--read', nargs='*', help='only put the receipts of such parts together')
     p.add_argument('--lanes', default='movement,dark,zoom')
     p.add_argument('--methods', default='one_vision,fable_view,rev3_search,rev3_small_game')
     p.add_argument('--device', default='cpu')
@@ -312,6 +367,19 @@ def main(argv=None):
     p.add_argument('--jobs', type=int, default=4)
     p.add_argument('--keep-pictures', action='store_true', help='write comparison pictures; keep them out of version control')
     a = p.parse_args(argv)
+    if a.read:
+        whole = {}
+        for f in a.read:
+            got = json.loads(Path(f).read_text())['results']
+            for lane, rows in got.items():
+                if lane != 'movement':
+                    whole.setdefault(lane, {}).update(rows)
+                for kind, cases in rows.items() if lane == 'movement' else ():
+                    for spec, by in cases.items():
+                        whole.setdefault(lane, {}).setdefault(kind, {}).setdefault(spec, {}).update(by)
+        return told(whole)
+    if not a.output_dir:
+        p.error('--output-dir is missing')
     a.clips = [str(q) for c in a.clips for q in (sorted(Path(c).glob('*.mkv')) + sorted(Path(c).glob('*.mp4')) if Path(c).is_dir() else [c])]
     out = Path(a.output_dir)
     if out.exists() and any(out.iterdir()):
@@ -325,45 +393,22 @@ def main(argv=None):
                'opencv': cv2.__version__, 'ffmpeg': subprocess.run(['ffmpeg', '-version'], capture_output=True, text=True).stdout.splitlines()[0],
                'code_sha256': {n: sha256(ROOT / n) for n in CODE}, 'weights_sha256': {q.name: sha256(q) for q in sorted(Path(a.weights).glob('*.pt'))},
                'clips_sha256': {Path(c).name: sha256(c) for c in a.clips}, 'pictures': len(files), 'results': {}}
-    lanes = a.lanes.split(',')
-    save = lambda: (out / 'receipt.json').write_text(json.dumps(receipt, indent=1) + '\n')
+    lanes, methods = a.lanes.split(','), a.methods.split(',')
+    jobs = []
+    if 'movement' in lanes:
+        jobs += [('movement', ('spots', c, m, options)) for c in a.clips for m in methods]
+        jobs += [('movement', ('movers', 910008 + k, m, options)) for k in range(a.sequences) for m in methods]
+        jobs += [('movement', ('still', 930000 + k, m, options)) for k in range(a.still) for m in methods]
+    if 'dark' in lanes:
+        jobs += [('dark', (c, options)) for c in a.clips]
+    if 'zoom' in lanes:
+        jobs += [('zoom', (920000 + k, options)) for k in range(a.zooms)]
+    k, n = map(int, a.part.split('/'))
     with mp.get_context('spawn').Pool(a.jobs, maxtasksperchild=4) as pool:
-        if 'movement' in lanes:
-            methods = a.methods.split(',')
-            jobs = [('spots', c, m, options) for c in a.clips for m in methods]
-            jobs += [('movers', 910008 + k, m, options) for k in range(a.sequences) for m in methods]
-            jobs += [('still', 930000 + k, m, options) for k in range(a.still) for m in methods]
-            rows = receipt['results']['movement'] = {}
-            for kind, spec, method, row in pool.imap_unordered(movement_case, jobs):
-                rows.setdefault(kind, {}).setdefault(Path(str(spec)).stem, {})[method] = row
-            for kind, cases in rows.items():
-                for m in methods:
-                    r = [c[m] for c in cases.values() if m in c]
-                    minutes = sum(q['frames'] for q in r) / 1800
-                    print(f"{kind:7} {m:16} found {sum(q['found'] for q in r)} of {sum(q['things'] for q in r)}, "
-                          f"other tracks {sum(q['other_tracks'] for q in r)} in {minutes:.1f} min, held "
-                          f"{np.mean([h for q in r for h in q['share_held']] or [0]):.2f}, false per minute at most "
-                          f"{at_most(sum(q['other_tracks'] for q in r), minutes)}", flush=True)
-                    pairs = [(c['one_vision'], c[m]) for c in cases.values() if m != 'one_vision' and m in c and 'one_vision' in c]
-                    if pairs:
-                        print(f"        One Vision minus {m}: found {sum(a['found'] - b['found'] for a, b in pairs)} "
-                              f"{spread(pairs, lambda q: q[0]['found'] - q[1]['found'])}, other tracks "
-                              f"{sum(a['other_tracks'] - b['other_tracks'] for a, b in pairs)} "
-                              f"{spread(pairs, lambda q: q[0]['other_tracks'] - q[1]['other_tracks'])}", flush=True)
-            save()
-        if 'dark' in lanes:
-            rows = receipt['results']['dark'] = dict(pool.imap_unordered(dark_case, [(c, options) for c in a.clips]))
-            print('dark', {k: round(float(np.mean([r[k] for r in rows.values()])), 2) for k in next(iter(rows.values()))}, flush=True)
-            save()
-        if 'zoom' in lanes:
-            rows = receipt['results']['zoom'] = dict(pool.imap_unordered(zoom_case, [(920000 + k, options) for k in range(a.zooms)]))
-            save()
-            wrong = [k for k, r in rows.items() if r['truth_off_by'] != (0, 0)]
-            if len(wrong) > len(rows) // 4:
-                raise SystemExit('zoom: the truth does not lie under the window in cases %s' % wrong)
-            names = sorted({k for r in rows.values() for k in r} - {'truth_off_by'})
-            print('zoom', {k: round(float(np.mean([r[k] for r in rows.values() if k in r])), 2) for k in names}, flush=True)
-            save()
+        for lane, got in pool.imap_unordered(one_case, jobs[k::n]):
+            put(receipt['results'], lane, got)
+            (out / 'receipt.json').write_text(json.dumps(receipt, indent=1) + '\n')
+    told(receipt['results'])
     print('receipt:', out / 'receipt.json')
     return 0
 
