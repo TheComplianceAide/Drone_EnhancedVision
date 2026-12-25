@@ -711,7 +711,7 @@ class Engine(SmallExamples):
             for x, y in places:
                 f[y - 8:y + 9, x - 8:x + 9] = thing
             e.face = cv2.cvtColor(np.ascontiguousarray(thing), cv2.COLOR_BGR2GRAY)
-            e.held, e.at, e.sure, e.where = (1.0, 60.0, 0.0, 17.0), 1.5, 1.5, (270.0, 200.0)
+            e.held, e.at, e.sure, e.moved, e.where = (1.0, 60.0, 0.0, 17.0), 1.5, 1.5, 1.5, (270.0, 200.0)
             self.assertEqual(e._by_its_look(f, 2.0), len(places) == 1)
             if len(places) == 1:
                 self.assertLess(math.hypot(e.where[0] - 300, e.where[1] - 200), 0.6)

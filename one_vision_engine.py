@@ -285,7 +285,7 @@ class OneVision:
         self.repeated = False                           # the last picture given was the one before it again
         self.turns = False                              # the two large nets take turns, for a chip that is too slow for both in every picture
         self.where = self.held = None                   # its place now; a followed thing when last marked: stamp, vx, vy, size
-        self.face = self.at = self.sure = None          # what it looks like, when it was where ``where`` says, and when it was last really seen
+        self.face = self.at = self.sure = self.moved = None     # what it looks like, when it was where ``where`` says, was last really seen, last moved
         self.target, self.width = None, WINDOW          # ('point', x, y) in the present frame, or ('track', id)
         self.reset()
 
@@ -327,7 +327,7 @@ class OneVision:
 
     def follow(self, number):
         self.target, self.where, self.held = ('track', int(number)), None, None
-        self.face = self.at = self.sure = None
+        self.face = self.at = self.sure = self.moved = None
 
     def release(self):
         self.target = self.where = None
@@ -363,10 +363,18 @@ class OneVision:
         """What a followed thing looks like, to know it by while the net marks
         nothing.  None if its ground looked the same before it came: then
         that would be the look of the ground."""
-        half = int(np.clip(round(0.75 * size), 6, 40))
-        x0, y0, side = round(x) - half, round(y) - half, 2 * half + 1
-        if min(x0, y0) < 0 or x0 + side > frame.shape[1] or y0 + side > frame.shape[0]:
-            return None
+        half = max(round(0.75 * size), 6)
+        while True:                                     # large enough to be the only one of its kind around here
+            x0, y0, side = round(x) - half, round(y) - half, 2 * half + 1
+            if half > 48 or min(x0, y0) < 0 or x0 + side > frame.shape[1] or y0 + side > frame.shape[0]:
+                return None
+            xa, ya, near = max(x0 - 24, 0), max(y0 - 24, 0), half // 2
+            part = cv2.cvtColor(np.ascontiguousarray(frame[ya:y0 + side + 24, xa:x0 + side + 24]), cv2.COLOR_BGR2GRAY)
+            like = cv2.matchTemplate(part, part[y0 - ya:y0 - ya + side, x0 - xa:x0 - xa + side], cv2.TM_CCOEFF_NORMED)
+            like[max(y0 - ya - near, 0):y0 - ya + near + 1, max(x0 - xa - near, 0):x0 - xa + near + 1] = -1.0
+            if like.max() < 0.85:
+                break
+            half = math.ceil(1.35 * half)
         before = next((p for p in self.history.past if self.stamp - p.stamp > 0.25), None)
         if before is None:
             return None
@@ -389,8 +397,10 @@ class OneVision:
         if unseen > 2.5:
             return False
         side, half = self.face.shape[0], self.face.shape[0] // 2
-        speed = math.hypot(vx, vy)
-        reach = int(math.ceil(4.0 + 0.5 * size + speed * gap + 0.35 * speed * (unseen - gap)))
+        # A feed that stalls repeats its picture and then catches up: standing
+        # still says nothing about the speed, and a leap is as long as the stall was.
+        speed, still = math.hypot(vx, vy), min(stamp - self.moved, 0.7)
+        reach = int(math.ceil(4.0 + 0.5 * size + speed * still + 0.35 * speed * (unseen - gap)))
         x, y = self.where[0] + vx * gap, self.where[1] + vy * gap
         x0, y0 = max(round(x) - half - reach, 0), max(round(y) - half - reach, 0)
         part = frame[y0:max(round(y) + half + reach + 1, 0), x0:max(round(x) + half + reach + 1, 0)]
@@ -408,9 +418,9 @@ class OneVision:
         du = between(*like[v, u - 1:u + 2]) if 0 < u < like.shape[1] - 1 else 0.0
         dv = between(*like[v - 1:v + 2, u]) if 0 < v < like.shape[0] - 1 else 0.0
         now = float(x0 + u + half + du), float(y0 + v + half + dv)
-        # A feed that stalls repeats its picture and then catches up: standing still says nothing about the speed.
-        if gap > 1e-3 and math.hypot(now[0] - self.where[0], now[1] - self.where[1]) > 0.2 * speed * gap:
-            vx, vy = (a + 0.3 * ((b - c) / gap - a) for a, b, c in zip((vx, vy), now, self.where))
+        if still > 1e-3 and math.hypot(now[0] - self.where[0], now[1] - self.where[1]) > 0.2 * speed * gap:
+            vx, vy = (a + 0.3 * ((b - c) / still - a) for a, b, c in zip((vx, vy), now, self.where))
+            self.moved = stamp
         self.where, self.at, self.sure, self.held = now, stamp, stamp, (since, vx, vy, size)
         return True
 
@@ -684,7 +694,8 @@ class OneVision:
             if t is not None and not t.coasting:
                 self.target, self.where, step = ('track', t.id), (t.x, t.y), np.array([t.vx, t.vy])
                 thing, places = t.size * full.shape[1] / frame.shape[1], t.trail
-                self.held, self.at, self.sure = (self.stamp, t.vx, t.vy, t.size), self.stamp, self.stamp
+                self.held, self.at = (self.stamp, t.vx, t.vy, t.size), self.stamp
+                self.sure = self.moved = self.stamp
                 self.face = self._face(frame, t.x, t.y, t.size)
             elif t is None and self.where is None:
                 self.target = None
