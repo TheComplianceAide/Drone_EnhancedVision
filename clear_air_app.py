@@ -542,24 +542,27 @@ def prepared(name, window, make, *what):
     what is going on.  Compiling the nets for a Mac for the first time takes long."""
     if not window:
         return make(*what)
-    done, since = [], time.monotonic()
+    done, thread, since = [], None, time.monotonic()
 
     def work():
         try:
             done.append((make(*what), None))
         except BaseException as exc:                    # handed on below
             done.append((None, exc))
-    threading.Thread(target=work, daemon=True, name='start').start()
     while not done:
         canvas = np.empty((BASE_H, BASE_W, 3), np.uint8)
         canvas[:] = BG
-        for k, (line, size) in enumerate((('Starting, %.0f s' % (time.monotonic() - since), 30),
-                                          ('Preparing for this Mac. The first start takes longest.', 17), ('Q  quit', 17))):
+        for k, (line, size) in enumerate((('Starting', 30), ('Preparing for this Mac. The first start takes longest.', 17), ('Q  quit', 17))):
             text(canvas, line, (BASE_W - text_width(line, size, k == 0)) // 2, BASE_H * 0.42 + (k > 0) * (20 + 28 * k), size,
                  SECONDARY if k else FG, k == 0)
         cv2.imshow(name, canvas)
-        if cv2.waitKeyEx(100) & 0xFF in (ord('q'), 27):
+        if cv2.waitKeyEx(100) & 0xFF in (ord('q'), ord('Q'), 27):
             raise SystemExit(0)
+        # Core ML holds the whole program while it compiles or loads a model, so
+        # the window must have been painted before that begins.
+        if thread is None and time.monotonic() - since > 0.4:
+            thread = threading.Thread(target=work, daemon=True, name='start')
+            thread.start()
     result, failed = done[0]
     if failed is not None:
         cv2.destroyWindow(name)

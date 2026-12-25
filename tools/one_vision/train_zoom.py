@@ -9,7 +9,7 @@ import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
-from fit import fit, halves, moved, options         # noqa: E402
+from fit import Rows, fit, halves, moved, options         # noqa: E402
 from make_zoom import H, LAGS, W                    # noqa: E402
 from one_vision_zoom import ZoomNet, agree, make, merge     # noqa: E402
 
@@ -17,10 +17,9 @@ HALF = np.array([[2.0, 0, 0.5], [0, 2.0, 0.5], [0, 0, 1]])      # pixel of the l
 
 
 class Clips:
-    def __init__(self, folder, seed):
-        d = Path(folder)
-        self.seen, self.true = (np.load(d / f'{n}.npy', mmap_mode='r') for n in ('seen', 'true'))
-        self.mats, self.rng = np.load(d / 'mats.npy'), np.random.default_rng(seed)
+    def __init__(self, folders, seed):
+        self.seen, self.true, self.mats = Rows(folders, 'seen'), Rows(folders, 'true'), Rows(folders, 'mats').all()
+        self.rng = np.random.default_rng(seed)
 
     def batch(self, b, size):
         """Pieces of ``size`` pixels of the double grid."""

@@ -7,7 +7,7 @@ One window that finds what moves, takes the haze out, brightens the dark and zoo
 .venv/bin/python _OneVision.py --source "/path/to/recording.mp4"
 ```
 
-One Vision is a side project on its own branch. It is experimental and has not flown. The launcher's default mission is unchanged. Clear Air's code was divided so that One Vision can use its parts; Clear Air's own picture stayed the same, byte for byte, over the 12 frames compared.
+One Vision is a side project on its own branch. It is experimental and has not flown. The launcher's default mission is unchanged. Clear Air's code was divided so that One Vision can use its parts; Clear Air's own picture stayed the same, byte for byte, over 40 generated frames.
 
 ## What you do
 
@@ -44,7 +44,7 @@ Three nets make decisions. None of them outputs a picture.
 
 At the start every net gets the same test picture on every processor there is. One whose answer differs from the reference by more than 3 % is refused, and of the others the fastest is used; the Neural Engine is preferred when it is nearly as fast, because that leaves the GPU to the picture. **More** shows what was chosen; the receipt of `--output-dir` also holds the times and why something was not used.
 
-Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used** at the start.
+Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used** at the start and under **More**.
 
 ## Why it cannot make things up
 

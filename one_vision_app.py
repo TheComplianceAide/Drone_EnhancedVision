@@ -96,6 +96,8 @@ class Session:
         engine.look, engine.calm, engine.width = self.look, self.calm, self.close_width
         while self.wish:
             name, *what = self.wish.popleft()
+            if name == 'reset':
+                self.full_size()                # on the engine's own thread, between two frames
             getattr(engine, name)(*what)
         held = engine.target
         t0 = time.perf_counter()
@@ -211,6 +213,7 @@ class Session:
         details = {'app': 'One Vision', 'source': source, 'source_time': s.pts, 'device': str(self.device), 'made_with': r.settings,
                    'frames_averaged': r.looks,
                    'movers': [{'number': t.id, 'x': t.x, 'y': t.y, 'size': t.size, 'pixels_per_second': [t.vx, t.vy]} for t in r.tracks],
+                   'movers_are_in': 'pixels of picture.png, which can be smaller than raw.png',
                    'meaning': 'raw.png is the decoded frame, untouched. picture.png is made from it and up to four earlier '
                               'frames; close.png from eight frames. Nets choose the weights; every value is a weighted mean '
                               'of decoded pixels followed by a curve, held close to the range of the pixels around it. '
@@ -304,7 +307,7 @@ class View:
         after = chip(canvas, state, rx + 14 * u, ry + 12 * u, 22 * u, colour)
         if shown.failed:
             after = chip(canvas, 'NOT WORKED ON, PICTURE UNTOUCHED', after, ry + 12 * u, 22 * u, RED)
-        if s.marks and not big:
+        if s.marks and not big and (r.tracks or r.registered and not shown.failed):      # without the camera nothing can be said
             n = len(r.tracks)
             after = chip(canvas, '%d moving' % n if n else 'Nothing moving', after, ry + 12 * u, 22 * u, AMBER if n else SECONDARY)
         if s.look == 'clear' and not shown.failed and r.air is not None and r.air.ground_tau[1] >= 0.12:
@@ -340,9 +343,9 @@ class View:
         side = min(side, canvas.shape[1] - x, canvas.shape[0] - y)
         picture = close.raw if s.mode == 'raw' else close.image
         interp = cv2.INTER_AREA if picture.shape[1] > side else cv2.INTER_CUBIC
-        # The window lies on whole pixels of the feed; without the rest of the way it would tremble by one.
-        still = lambda v: cv2.warpAffine(v, np.array([[1, 0, 2 * close.rest[0]], [0, 1, 2 * close.rest[1]]]), v.shape[1::-1],
-                                         flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+        # The view lies on half pixels of the feed; without the rest of the way it would tremble.
+        still = lambda v: cv2.warpAffine(v, np.array([[1, 0, 1 + 2 * close.rest[0]], [0, 1, 1 + 2 * close.rest[1]]]),
+                                         (v.shape[1] - 2, v.shape[0] - 2), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP)
         canvas[y:y + side, x:x + side] = cv2.resize(still(picture), (side, side), interpolation=interp)
         if s.mode == 'compare':
             half = side // 2
@@ -397,6 +400,8 @@ class View:
             lines += ['Frames averaged: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
             if s.failures:
                 lines.append(('%d not worked on: %s' % (s.failures, s.last_failure))[:56])
+        if s.engine.warning:
+            lines.append(s.engine.warning[:56])
         lines += ['', 'Click a mover to follow it, the ground to look there.', 'Space  untouched      C  compare      L  look',
                   'N  follow next      Z  large      X  let go', '+ / -  closer, wider      V  marks', 'S  save      R  start over      P  pause      Q  quit']
         for line in lines:
@@ -456,7 +461,6 @@ class Controls:
         elif name == 'reset':
             s.wish.append(('release',))
             s.wish.append(('reset',))
-            s.full_size()
             s.notice('Started over')
         elif name == 'pause':
             s.paused = not s.paused

@@ -194,7 +194,8 @@ def check(path, module, inputs, names, results, units):
             t = time.perf_counter()
             got = model.predict(feed)
             took.append(1000 * (time.perf_counter() - t))
-        off = {n: round(float(np.abs(got[n] - v).max() / max(np.abs(v).max(), 1e-6)), 5) for n, v in zip(results, truth)}
+        # Every channel against its own range: a large one must not hide a wrong small one.
+        off = {n: round(float((np.abs(got[n] - v).max((0, 2, 3)) / np.maximum(np.abs(v).max((0, 2, 3)), 1e-3)).max()), 5) for n, v in zip(results, truth)}
         out[unit] = {'median_ms': round(float(np.median(took)), 1), 'slowest_ms': round(max(took), 1), 'largest_difference': off}
     return out
 

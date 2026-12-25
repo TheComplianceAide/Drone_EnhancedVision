@@ -40,7 +40,6 @@ class Past:
     back: np.ndarray = field(default_factory=lambda: np.eye(3))     # present pixel -> pixel of this frame
     light: tuple = (1.0, 0.0)   # this frame = light[0] * present + light[1]
     fitted: float = None        # stamp of the present frame it was last fitted to
-    before: tuple = None        # back and light, seen from the frame before the present one
 
 
 def scaled(m, k):
@@ -50,50 +49,54 @@ def scaled(m, k):
     return m / m[2, 2]
 
 
-def nearby(laid, margin, ages, rounds=4):
+def nearby(laid, margin, ages, thing=None, rounds=4):
     """Where each earlier picture really shows what the middle of ``laid`` shows
-    now.  The camera's motion holds for the ground as a whole; a roof, a mast or
-    a followed thing has moved against it.  ``laid``: n x S x S in live pixels,
-    now first, as the camera's motion places them, with ``margin`` pixels around
-    the part that counts; ``ages`` in thirtieths of a second, growing.  Returns
-    n x 2 shifts in live pixels, none where there is nothing to hold on to, and
-    how much brighter each still is there: exposure that changed since its fit."""
+    now.  The camera's motion holds for the ground as a whole; a roof or a
+    followed thing has moved against it.  ``laid``: n x S x S in live pixels, now
+    first, with ``margin`` pixels around the part that counts; ``ages`` in
+    thirtieths of a second.  ``thing``: size of what is followed.  The ground
+    around it must not decide, so its middle counts most, and the answer stays
+    near the speed that is known.  Returns n x 2 shifts in live pixels."""
     n, S = len(laid), laid.shape[1]
+    half = S // 2 - margin
+    every = max(1, half // 32)
     soft = [cv2.GaussianBlur(v, (0, 0), 1.0) for v in laid]
-    at = np.s_[margin:S - margin:2, margin:S - margin:2]
+    at = np.s_[margin:S - margin:every, margin:S - margin:every]
     want = soft[0][at].ravel()
-    gx, gy = np.gradient(soft[0], axis=1)[at].ravel(), np.gradient(soft[0], axis=0)[at].ravel()
-    J = np.stack([gx, gy, np.ones_like(gx), (want - want.mean()) / 32.0])
-    out, level, pace, last = np.zeros((n, 2)), np.zeros(n), np.zeros(2), 0.0
-    if np.linalg.eigvalsh(J[:2] @ J[:2].T / want.size)[0] < 0.05:
-        return out, level
-    size = (len(range(margin, S - margin, 2)),) * 2
+    ax = np.arange(margin, S - margin, every) - (S - 1) / 2
+    w = np.ones((len(ax), len(ax))) if thing is None else np.exp(-(ax[None] ** 2 + ax[:, None] ** 2) / (2 * (0.25 * max(thing, 8.0)) ** 2))
+    w = w.ravel() / w.sum()
+    J = np.stack([np.gradient(soft[0], axis=1)[at].ravel(), np.gradient(soft[0], axis=0)[at].ravel(), np.ones(want.size)])
+    out, pace, last = np.zeros((n, 2)), np.zeros(2), 0.0
+    if np.linalg.eigvalsh((J[:2] * w) @ J[:2].T)[0] < 0.05:
+        return out                              # nothing to hold on to
 
     def rest(k, d):
-        M = np.array([[2.0, 0, margin + d[0]], [0, 2.0, margin + d[1]]])
-        r = cv2.warpAffine(soft[k], M, size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE).ravel() - want
-        middle = float(np.median(r))
-        r -= middle
-        return r, float(np.log1p((r / 4.0) ** 2).mean()), middle
+        M = np.array([[float(every), 0, margin + d[0]], [0, float(every), margin + d[1]]])
+        r = cv2.warpAffine(soft[k], M, (len(ax),) * 2, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE).ravel() - want
+        order = np.argsort(r)
+        r = r - r[order[np.searchsorted(np.cumsum(w[order]), 0.5)]]
+        return r, float((np.log1p((r / 4.0) ** 2) * w).sum())
     for k in range(1, n):
         if ages[k] <= last:                     # the same frame once more
-            out[k], level[k] = out[k - 1], level[k - 1]
+            out[k] = out[k - 1]
             continue
+        room = min(margin - 2.0, 1.0 + (1.5 if thing is None else 0.6) * ages[k])
         d, best = pace * ages[k], None          # it goes on as it went between the frames before
         for _ in range(rounds + 1):
-            r, cost, middle = rest(k, d)
+            r, cost = rest(k, d)
             if best is not None and cost >= best[0]:
                 break
-            best = cost, d.copy(), middle
-            q = 1.0 / (1.0 + (r / (1.5 + 2.0 * np.abs(r).mean())) ** 2) ** 2
-            step = np.linalg.solve((J * q) @ J.T + 1e-3 * q.sum() * np.eye(4), (J * q) @ r)
+            best = cost, d.copy()
+            q = w / (1.0 + (r / (1.5 + 2.0 * (np.abs(r) * w).sum())) ** 2) ** 2
+            step = np.linalg.solve((J * q) @ J.T + 1e-3 * q.sum() * np.eye(3), (J * q) @ r)
             d = d - np.clip(step[:2], -1.5, 1.5)
-            if np.abs(d).max() > margin - 2:
+            if np.hypot(*d) > room:
                 break
-        plain = rest(k, np.zeros(2))
-        out[k], level[k] = (best[1], best[2]) if best[0] < 0.97 * plain[1] else (0.0, plain[2])
+        if best[0] < 0.97 * rest(k, np.zeros(2))[1]:
+            out[k] = best[1]
         pace, last = out[k] / ages[k], ages[k]
-    return out, level
+    return out
 
 
 class Camera(EgoMotion):
@@ -183,6 +186,7 @@ class History:
         self.ops, self.reach = ops, int(reach)
         self.fitter = Fitter(ops)
         self.past, self.real = deque(), None        # ``real``: decoded rows and columns
+        self.lit = None                             # the frame whose exposure all light is counted from
 
     def reset(self):
         self.past.clear()
@@ -195,7 +199,6 @@ class History:
         else:
             inverse = np.linalg.inv(motion)
             for p in self.past:
-                p.before = p.back, p.light
                 m = p.back @ inverse
                 p.back = m / m[2, 2]
         self.past.appendleft(Past(stamp, y, c, coarse(y), frame))
@@ -224,15 +227,14 @@ class History:
         for p, b, light in zip(todo, backs, lights):
             p.back, p.light, p.fitted = scaled(b, 1.0 / SMALL), light, now.stamp
         last = self.past[1]
-        if any(p is last for p in todo):
-            # The others were fitted to an earlier present frame.  What camera
-            # and exposure did since then is known best from the last frame.
-            a, b = last.light
+        if self.lit != now.stamp and any(p is last for p in todo):
+            # The others were fitted to an earlier present frame; what the
+            # exposure did since then is known from the last one.  Doing the
+            # same with their places makes these worse.
+            self.lit, (a, b) = now.stamp, last.light
             for p in self.past:
-                if p.fitted not in (None, now.stamp):
-                    m, (c, d) = p.before
-                    m = m @ last.back
-                    p.back, p.light = m / m[2, 2], (c * a, c * b + d)
+                if p is not now and all(p is not q for q in todo):
+                    p.light = p.light[0] * a, p.light[0] * b + p.light[1]
 
     @torch.no_grad()
     def lay(self, chosen):

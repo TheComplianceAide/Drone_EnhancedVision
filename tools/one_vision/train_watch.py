@@ -9,7 +9,7 @@ import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
-from fit import fit, halves, moved, options         # noqa: E402
+from fit import Rows, fit, halves, moved, options         # noqa: E402
 from make_clips import H, LAGS, W                   # noqa: E402
 from one_vision_watch import CELL, WatchNet, blend, pack    # noqa: E402
 
@@ -18,15 +18,13 @@ FAINT = 8.0         # change of the picture by a mover, over the noise there: be
 
 
 class Clips:
-    def __init__(self, folder, seed, gaps=0.1, often=0.7):
+    def __init__(self, folders, seed, gaps=0.1, often=0.0):
         self.gaps = gaps            # share of pieces with a short or gappy past, as after a start
-        d = Path(folder)
-        self.seen, self.true = (np.load(d / f'{n}.npy', mmap_mode='r') for n in ('seen', 'true'))
-        self.movers, self.mats = np.load(d / 'movers.npy'), np.load(d / 'mats.npy')
-        # How much each mover changes the picture (``make_clips.py --weigh``), beside its place, step and size.
-        self.strength = np.load(d / 'strength.npy')
-        # Fast flight over relief is where movers are missed: more often than it was drawn.
-        often = 1.0 + often * (np.load(d / 'speed.npy') > 3.0)
+        self.seen, self.true = Rows(folders, 'seen'), Rows(folders, 'true')
+        # ``strength``: how much each mover changes the picture, beside its place, step and size.
+        self.movers, self.mats, self.strength, speed = (Rows(folders, n).all() for n in ('movers', 'mats', 'strength', 'speed'))
+        # ``often``: how much more often clips of fast flight are drawn.  It takes pieces away from hover and slow flight.
+        often = 1.0 + often * (speed > 3.0)
         self.odds = often / often.sum()
         self.rng = np.random.default_rng(seed)
 
@@ -199,7 +197,7 @@ def main():
     a = p.parse_args()
 
     def score(net):
-        held = Clips(a.held, 2, gaps=0.0, often=0.0)        # with a full past, and the same pieces every time
+        held = Clips(a.held, 2, gaps=0.0)        # with a full past, and the same pieces every time
         with torch.no_grad():
             rows = [losses(net, moved(held.batch(8, 352), a.device)) for _ in range(a.rounds)]
         got = {n: round(float(np.mean([float(r[1][n]) for r in rows])), 4) for n in rows[0][1]}

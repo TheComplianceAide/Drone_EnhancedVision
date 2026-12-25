@@ -569,6 +569,11 @@ def main(argv=None):
                 q = pairs[f'{m} minus {other}'] = against(cases, m, other)
                 print(f"{m} minus {other}: {q['mean']:+.2f} dB as shown, 95 % interval {q['low']:+.2f} to {q['high']:+.2f} "
                       f"over {q['places']} places, behind in {q['places_behind']}")
+                q['colour'] = against(cases, m, other, 'colour_error_as_shown')
+                both = [(c['scores'][m][z]['psnr_as_shown'], c['scores'][other][z]['psnr_as_shown'])
+                        for c in cases for z in c['scores'][m] if z != 'edge' and z in c['scores'][other]]
+                q['better_in'] = round(float(np.mean([x > y for x, y in both])), 3)
+                print(f"    colour error {q['colour']['mean']:+.2f} (less is better), closer to the truth in {q['better_in']:.1%} of {len(both)} comparisons")
     hovers = [hover_case(v, args, out) for v in args.hover]
     for r in hovers:
         print(f"\nhover {r['clip']}@{r['start_seconds']:.0f}: {r['looks']} frames agree, shimmer " +

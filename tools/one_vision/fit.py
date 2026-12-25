@@ -4,13 +4,15 @@ import json
 import math
 import sys
 import time
+from pathlib import Path
 
+import numpy as np
 import torch
 
 
 def options(rate, batch):
     p = argparse.ArgumentParser()
-    p.add_argument('--train', required=True)
+    p.add_argument('--train', required=True, help='a folder of the makers, or several with commas between')
     p.add_argument('--held', required=True)
     p.add_argument('--out', required=True)
     p.add_argument('--hours', type=float, default=1.0)
@@ -25,6 +27,25 @@ def options(rate, batch):
     p.add_argument('--every', type=int, default=1500, help='steps between scorings')
     p.add_argument('--score', action='store_true', help='only score --start')
     return p
+
+
+class Rows:
+    """One array of the makers, from one folder or from several with commas between."""
+
+    def __init__(self, folders, name):
+        self.parts = [np.load(Path(d) / f'{name}.npy', mmap_mode='r') for d in folders.split(',')]
+        self.starts = np.cumsum([0] + [len(p) for p in self.parts])
+
+    def __len__(self):
+        return int(self.starts[-1])
+
+    def __getitem__(self, at):
+        k, *more = at if isinstance(at, tuple) else (at,)
+        part = int(np.searchsorted(self.starts, k, 'right')) - 1
+        return self.parts[part][(int(k - self.starts[part]), *more)]
+
+    def all(self):
+        return np.concatenate(self.parts)
 
 
 class Stream(torch.utils.data.IterableDataset):

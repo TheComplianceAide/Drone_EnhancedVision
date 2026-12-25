@@ -30,6 +30,7 @@ class AstraLiveSource:
         self.stop=threading.Event()
         self.frame=None;self.ts=None;self.delivered_ts=None
         self.times=deque(maxlen=120)    # arrival, the stream's own time, number of the connection
+        self.newest=0.0                 # publisher's time of the last picture handed on
         self.status='connecting'
         self.stats=Counter()
         self.closed_cleanly=False
@@ -41,7 +42,7 @@ class AstraLiveSource:
         # A 250 ms timeout can interrupt an RTMP packet mid-read under model
         # load and desynchronize FFmpeg. One second is bounded and tolerates
         # ordinary scheduling gaps without repeatedly corrupting the session.
-        params=[cv2.CAP_PROP_OPEN_TIMEOUT_MSEC,1000,cv2.CAP_PROP_READ_TIMEOUT_MSEC,1000]
+        params=[cv2.CAP_PROP_OPEN_TIMEOUT_MSEC,3000,cv2.CAP_PROP_READ_TIMEOUT_MSEC,1000]
         while not self.stop.is_set():
             cap=None
             try:
@@ -54,7 +55,7 @@ class AstraLiveSource:
                 if not cap.isOpened():
                     with self.lock:self.status='waiting for video';self.stats['open_failures']+=1
                     self.stop.wait(.35);continue
-                last_good=time.monotonic();paced=False;recent=deque(maxlen=7)
+                last_good=opened=time.monotonic();paced=False;recent=deque(maxlen=7)
                 while not self.stop.is_set():
                     ok,frame=cap.read()
                     if not ok or frame is None:
@@ -69,18 +70,23 @@ class AstraLiveSource:
                         break
                     last_good=time.monotonic()
                     came=time.time();pos=cap.get(cv2.CAP_PROP_POS_MSEC)/1000.0
+                    # When the picture was taken, by the publisher's clock: the same in every connection.
+                    taken=cap.get(cv2.CAP_PROP_PTS)/max(1.0,cap.get(cv2.CAP_PROP_FPS)) if hasattr(cv2,'CAP_PROP_PTS') else 0.0
                     if not paced:
                         # The server first repeats everything since the last key
                         # frame, as fast as it can.  While the aircraft's link is
                         # down that is all there is, and it is old: a connection
-                        # counts as live once pictures come at their own pace.
-                        recent.append((last_good,pos))
+                        # counts as live once pictures come at their own pace,
+                        # and pictures already shown do not count towards that.
+                        if 0<taken<=self.newest and last_good-opened<1.5:recent.clear()
+                        else:recent.append((last_good,pos))
                         if len(recent)==recent.maxlen:
                             took,shown=(b-a for a,b in zip(recent[0],recent[-1]))
-                            paced=took>.5*(shown if 0<shown<3 else .2)
+                            paced=took>.7*(shown if 0<shown<3 else .2)
                         if not paced:
                             with self.lock:self.stats['catching_up']+=1
                             continue
+                    self.newest=taken
                     with self.lock:
                         self.frame,self.ts=frame,came
                         self.times.append((came,pos,self.stats['open_attempts']))
@@ -104,7 +110,7 @@ class AstraLiveSource:
             return frame,ts,fresh
 
     def close(self):
-        self.stop.set();self.thread.join(1.5)
+        self.stop.set();self.thread.join(3.5)
         return self.closed_cleanly
 
 

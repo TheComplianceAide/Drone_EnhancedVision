@@ -16,7 +16,7 @@ import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
-from fit import fit, halves, moved, options         # noqa: E402
+from fit import Rows, fit, halves, moved, options         # noqa: E402
 from one_vision_air import (AirNet, GRID, SIZE, SPREAD, WAVE, cells, cleared, corrected, decode, encode,   # noqa: E402
                             guess, held_back)
 
@@ -149,15 +149,15 @@ class Maker:
 class Measured:
     """What ``make_air.py`` wrote, in batches."""
 
-    def __init__(self, folder, seed=0):
-        self.data = {p.stem: torch.from_numpy(np.load(p, mmap_mode='c')) for p in Path(folder).glob('*.npy')}
+    def __init__(self, folders, seed=0):
+        self.data = {p.stem: Rows(folders, p.stem) for p in Path(folders.split(',')[0]).glob('*.npy')}
         self.rng, self.order, self.at = torch.Generator().manual_seed(seed if isinstance(seed, int) else 1000 * seed[0] + seed[1]), None, 0
 
     def __len__(self):
         return len(self.data['seen'])
 
     def get(self, index, flip=False):
-        d = {k: v[index] for k, v in self.data.items()}
+        d = {k: torch.from_numpy(np.stack([v[int(i)] for i in index])) for k, v in self.data.items()}
         b = len(index)
         code = lambda x: x.float() / 255.0
         mean, clear = cells(light(d['seen'])), light(d['clear'])

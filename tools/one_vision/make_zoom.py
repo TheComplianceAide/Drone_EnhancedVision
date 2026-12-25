@@ -19,7 +19,8 @@ KEEP = [m - g for m in MOMENTS for g in LAGS]
 
 def one(job):
     """``job``: seed, picture files, and True for softer lenses too: for the
-    training only, the scenes that are scored stay as they were."""
+    training only, the scenes that are scored stay as they were.  Untouched
+    pictures of the recorded feed show edges as soft as a sigma of 4 gives."""
     seed, files, *softer = job
     cv2.setNumThreads(1)
     rng = np.random.default_rng(seed)
@@ -51,7 +52,7 @@ def one(job):
     X, Y = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
     blur = rng.uniform(0.45, 1.25)              # lens, motion and scaler, sigma in sharp pixels
     if softer and rng.random() < 0.4:
-        blur = rng.uniform(1.25, 2.6)
+        blur = math.exp(rng.uniform(math.log(1.25), math.log(4.0)))
     noise = rng.uniform(0, 2.0) if rng.random() < 0.75 else rng.uniform(2.0, 9.0)
     light = 1.0 if rng.random() < 0.8 else rng.uniform(0.25, 0.8)
     sharp, seen = [], []
@@ -92,6 +93,7 @@ def main():
     p.add_argument('--count', type=int, default=2400)
     p.add_argument('--first', type=int, default=0)
     p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--sharp', action='store_true', help='sharp lenses only, as in the scenes that are scored')
     a = p.parse_args()
     files = Path(a.pictures).read_text().split()
     out = Path(a.out)
@@ -100,7 +102,7 @@ def main():
     seen, true = make('seen', (len(KEEP), H // 2, W // 2), np.uint8), make('true', (len(MOMENTS), H, W), np.uint8)
     mats = make('mats', (len(KEEP), 3, 3), np.float64)
     with mp.get_context('spawn').Pool(a.jobs) as pool:
-        for i, r in enumerate(pool.imap(one, ((a.first + k, files, True) for k in range(a.count)), 4)):
+        for i, r in enumerate(pool.imap(one, ((a.first + k, files, *(() if a.sharp else (True,))) for k in range(a.count)), 4)):
             seen[i], true[i], mats[i] = r
             if i % 200 == 0:
                 print(i, flush=True)

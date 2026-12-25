@@ -35,7 +35,7 @@ from clear_air_atmosphere import AirEstimate, Atmosphere, WAVELENGTH_BGR, _dilat
 from clear_air_engine import SHADE_DOUBT, ClearAir, Tone
 from clear_air_memory import SceneMemory
 from clear_air_ops import box, control_block, linear, padded
-from one_vision_air import GRID, SIZE, corrected, guess
+from one_vision_air import GRID, SIZE, corrected, guess, held_back
 from one_vision_align import Camera, History, nearby, scaled
 from one_vision_run import WEIGHTS, Net
 from one_vision_tracks import Tracker
@@ -77,6 +77,7 @@ class AirReader:
         told = guess(seen, maps, value)
         more, change = self.net(torch.nn.functional.pad(seen, (0, 0, 1, 1), mode='replicate'), told)
         maps, value = corrected((more.float().cpu(), change.float().cpu()), maps, value)
+        value = held_back(None, maps, value, torch.from_numpy(cells.mean).permute(2, 0, 1)[None].float())
         return maps[0, 0].numpy(), maps[0, 1].numpy(), value[0, :, 0, 0].numpy()
 
 
@@ -191,7 +192,7 @@ class ZoomView:
     looks: float                # frames that went into it, on average
     lost: bool = False
     note: str = ''
-    rest: tuple = (0.0, 0.0)    # the chosen place minus the middle, in live pixels; for showing without a tremble
+    rest: tuple = (0.0, 0.0)    # the chosen place minus the middle, at most a quarter of a live pixel: for showing it without a tremble
 
 
 @dataclass
@@ -224,9 +225,14 @@ class OneVision:
         self.fast, note = kernels.best(self.device)
         if note and not self.warning:
             self.warning = note
-        why = self.nets['watch'].report.get('Core ML', {}).get('not used')
+        # No package, no model file, or an answer that differs: it costs speed, so say it.
+        why = {}
+        for q in (*self.nets.values(), *([self.smaller] if self.smaller is not None else [])):
+            for k in ('Core ML', 'neural engine'):
+                if 'not used' in q.report.get(k, {}):
+                    why.setdefault(q.report[k]['not used'], []).append(q.name)
         if why and not self.warning:
-            self.warning = 'The nets run on the GPU, not on the Neural Engine: ' + why
+            self.warning = 'Neural Engine not used: ' + '; '.join('%s (%s)' % (k, ', '.join(v)) for k, v in why.items())
         self.motion, self.history, self.tracker = Camera(), History(self.fast), Tracker()
         self.grids = G.GridCache(self.device)
         self.helper = ThreadPoolExecutor(max_workers=2, thread_name_prefix='one-vision')
@@ -384,7 +390,9 @@ class OneVision:
         if self.detect:
             tracks = self.tracker.update(cues, motion, stamp, crop)
         mark('tracks')
-        image, mean = self._picture(frame, whole, y, c, looks, None if air is None else air.result(), stamp, crop, motion)
+        air = None if air is None else air.result()
+        mark('air wait')                                # what the haze takes longer than all of the above
+        image, mean = self._picture(frame, whole, y, c, looks, air, stamp, crop, motion)
         mark('picture')
         view = self._zoom(full, frame, image, motion, tracks)
         mark('zoom')
@@ -537,7 +545,7 @@ class OneVision:
     def _zoom(self, full, frame, image, motion, tracks):
         if self.target is None:
             return None
-        lost, note, step, reach, places = False, '', np.zeros(2), 128.0, ()
+        lost, note, step, thing, places = False, '', np.zeros(2), None, ()
         if self.target[0] == 'track':
             t = next((t for t in tracks if t.id == self.target[1]), None)
             if t is None:
@@ -545,7 +553,7 @@ class OneVision:
                 t = None if self.held is None else self._again(tracks, self.stamp)
             if t is not None:
                 self.target, self.where, step = ('track', t.id), (t.x, t.y), np.array([t.vx, t.vy])
-                reach, places = 1.3 * t.size * full.shape[1] / frame.shape[1], t.trail
+                thing, places = t.size * full.shape[1] / frame.shape[1], t.trail
                 if not t.coasting:
                     self.held = self.stamp, t.vx, t.vy, t.size
             elif self.where is None:
@@ -601,17 +609,20 @@ class OneVision:
                     continue
                 y, c = self.ops.split(np.ascontiguousarray(p.frame[ya:yb, xa:xb]))
                 pieces.append((y, c, np.array([[1, 0, -xa], [0, 1, -ya], [0, 0, 1.0]]) @ m, p.light))
-            # What stands up or moves is not where the ground's motion puts it.
-            half, margin = int(np.clip(reach, 24, 128)) // 4 * 2, 24
-            live = np.array([[1, 0, round(cx) - half - margin], [0, 1, round(cy) - half - margin], [0, 0, 1.0]])
-            back = np.linalg.inv(dense)
-            laid, _ = self.fast.window([(y, c, m @ back @ live, light) for y, c, m, light in pieces], half + margin, self.history.real if k == 1.0 else None)
-            off, level = nearby(laid[:, 0].cpu().numpy(), margin, [30.0 * (stamp - p.stamp) for p in chosen])
-            for i, (d, up) in enumerate(zip(off, level)):
-                if d.any() or up:
-                    move = back @ np.array([[1, 0, d[0]], [0, 1, d[1]], [0, 0, 1.0]]) @ dense
-                    y, c, m, (a, b) = pieces[i]
-                    pieces[i], maps[i] = (y, c, m @ move, (a, b + a * float(np.clip(up, -12, 12)))), maps[i] @ move
+            if thing is not None or self.width <= 120:
+                # What moves by itself or stands up is not where the ground's motion puts it.
+                half, margin = int(np.clip(thing / 2, 8, 64)) if thing is not None else int(self.width) // 2, 24
+                px, py = ((v + 0.5) * k - 0.5 for v in self.where)      # near the border not the middle of the window
+                live = np.array([[1, 0, round(px) - half - margin], [0, 1, round(py) - half - margin], [0, 0, 1.0]])
+                back = np.linalg.inv(dense)
+                laid, _ = self.fast.window([(y, c, m @ back @ live, light) for y, c, m, light in pieces], half + margin,
+                                           self.history.real if k == 1.0 else None)
+                off = nearby(laid[:, 0].cpu().numpy(), margin, [30.0 * (stamp - p.stamp) for p in chosen], thing)
+                for i, d in enumerate(off):
+                    if d.any():
+                        move = back @ np.array([[1, 0, d[0]], [0, 1, d[1]], [0, 0, 1.0]]) @ dense
+                        y, c, m, light = pieces[i]
+                        pieces[i], maps[i] = (y, c, m @ move, light), maps[i] @ move
             ys, cs = self.fast.window(pieces, side, self.history.real if k == 1.0 else None)
             luma = ((ys * VIDEO + 16.0) / 255.0).clamp(0.0, 1.0).transpose(0, 1).contiguous()
             share, taps = self.nets['zoom'](luma, self.fast.phase(maps, side))
@@ -625,11 +636,11 @@ class OneVision:
         width = int(round(min(float(self.width), side)))
         spare = 2 * (side - width)                      # of the double grid, in all
         # The net's window stops at the edge of the frame; the part shown goes on to the place itself.
-        u, v = (int(np.clip(round(2 * ((p + 0.5) * k - 0.5 - o) + 1 - width), 0, spare))
-                for p, o in ((self.where[0], x0), (self.where[1], y0)))
+        place = [(p + 0.5) * k - 0.5 for p in self.where]
+        u, v = (int(np.clip(round(2 * (p - o) + 1 - width), 0, spare)) for p, o in zip(place, (x0, y0)))
+        rest = tuple(float(np.clip(p - (o + (q + width) / 2 - 0.5), -0.25, 0.25)) for p, o, q in zip(place, (x0, y0), (u, v)))
         shown, raw = (p[v:v + 2 * width, u:u + 2 * width] for p in (shown, raw))
-        return ZoomView(shown, raw, (x0 + (u + width) / 2) / k - 0.5, (y0 + (v + width) / 2) / k - 0.5, width / k, looks, lost, note,
-                        (cx - (x0 + (u + width) / 2), cy - (y0 + (v + width) / 2)))
+        return ZoomView(shown, raw, (x0 + (u + width) / 2) / k - 0.5, (y0 + (v + width) / 2) / k - 0.5, width / k, looks, lost, note, rest)
 
     def _carry(self, motion):
         if motion is None or self.where is None:

@@ -100,7 +100,7 @@ f5b5296de7c257761d3ce3231d2e67208de857cb0ee0c42ed9b3abfb9de9228d  Clear_Air_demo
 
 ## Provenance
 
-Scripts are in [how](how/) with `WORK`, `SCRATCH` and `REPO` in place of folder names. Clips, sources, licences and versions are as listed in the second receipt. The SHA-256 of a clip file is different after cutting it again, because the container stores a random identifier. The pictures here are made from a YouTube-UGC clip (Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); haze was added and the clip was compressed again and processed.
+Scripts are in [how](how/) with `WORK`, `SCRATCH` and `REPO` in place of folder names. Clips, sources, licences and versions are as listed in the second receipt. The SHA-256 of a clip file is different after cutting it again, because the container stores a random identifier. The pictures here are made from a YouTube-UGC clip ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); forest: 'Aerial Cinematography | AlexGV' by ~Vlogs by Alex~); haze was added and the clip was compressed again and processed.
 
 ```
 1ae2d90f48ccf4b4fc6e2931c87e5fec431d84b8e03311fd22282984926908ae  _ClearAir.py

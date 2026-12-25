@@ -447,12 +447,26 @@ class Engine(SmallExamples):
         grey[96:204, 96:204] = False            # the app weighs strong colours a little differently
         self.assertLess(float(np.abs(luma[0] - yuv[:h])[grey].max()), 2.5 / 255)
         self.assertLess(float(np.abs(chroma[:2] - colour).mean()), 1.5 / 255)
+        b, _, r = (v / 255 for v in (40, 60, 220))                      # where it is strong: BT.709, video range
+        grey709 = 0.0722 * b + 0.7152 * 60 / 255 + 0.2126 * r
+        for k, want in enumerate(((b - grey709) / 1.8556, (r - grey709) / 1.5748)):
+            self.assertAlmostEqual(float(chroma[k, 60:90, 60:90].mean()), want * 224 / 255, delta=2.0 / 255)
         self.assertLess(float(np.abs(chroma[2:]).max()), 1e-3)          # nothing has changed yet
         stack = got['zoom'][0].numpy()[0, 0]
         x0, y0 = (int(math.floor(v - 160)) for v in (np.clip(150, 160, w - 161), np.clip(150, 160, h - 161)))
         small = cv2.resize(stack, (320, 320), interpolation=cv2.INTER_AREA)
         d = np.abs(small - yuv[y0:y0 + 320, x0:x0 + 320])[grey[y0:y0 + 320, x0:x0 + 320]]
         self.assertLess(float(d.mean()), 2.0 / 255)
+
+    def test_the_movement_net_is_told_how_the_colour_changed(self):
+        e, got = self.engine(look='natural'), []
+        ask = e.nets['watch']
+        e.nets['watch'] = mock.Mock(side_effect=lambda *x: (got.append(x[1].clone()), ask(*x))[1], used='')
+        for i in range(18):                                             # redder from frame to frame, no brighter
+            e.process(np.clip(picture() + np.array([0, -0.51, 1.0]) * 2 * i, 0, 255).astype(np.uint8), i / 30.0)
+        early, late = (float(got[-1][0, k].mean()) * 255 for k in (3, 5))
+        self.assertAlmostEqual(late / early, 16 / 3, delta=0.8)
+        self.assertLess(late, -10)
 
     def test_a_followed_mover_stays_sharp_in_the_close_view(self):
         e = self.engine(look='natural', detect=True)
@@ -461,9 +475,10 @@ class Engine(SmallExamples):
         now = [0]
         seen = lambda *a: [Seen(1, *at(now[0]), 9.0, 90.0, -60.0, 9.0, False, 1.0)]
         with mock.patch.object(e.tracker, 'update', side_effect=seen):
-            e.follow(1)
             for i in range(18):
                 now[0] = i
+                if i == 17:             # the zoom net is slow here: only for the last picture
+                    e.follow(1)
                 f = ground.copy()
                 x, y = map(int, at(i))
                 f[y - 4:y + 5, x - 4:x + 5] = 240
@@ -483,6 +498,20 @@ class Engine(SmallExamples):
                 self.assertEqual(z.raw.shape[:2], (2 * min(width, 320),) * 2)
                 self.assertGreater(int(z.raw.max()), 200, (x, y, width))
                 self.assertLess(abs(x - z.x), z.width / 2)
+
+    def test_the_close_view_knows_how_far_it_is_from_the_place(self):
+        """It lies on half pixels of the feed; the window moves it the rest of the way."""
+        f = picture() // 4
+        for x, y in ((300.0, 200.0), (300.3, 200.45), (300.74, 199.1), (30.2, 200.6)):
+            for width in (81, 160):
+                e = self.engine(look='natural')
+                e.width = width
+                e.look_at(x, y)
+                z = e.process(f, 0.0).zoom
+                self.assertLessEqual(max(map(abs, z.rest)), 0.25 + 1e-6)
+                if x > 100:
+                    self.assertAlmostEqual(z.x + z.rest[0], x, 5)
+                self.assertAlmostEqual(z.y + z.rest[1], y, 5)
 
     def test_the_night_close_view_is_as_bright_as_the_picture(self):
         """With a feed of the size of the picture and with a larger one."""

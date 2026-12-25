@@ -68,11 +68,12 @@ def psnr(a, b, mask=None):
 
 
 # -- movement -----------------------------------------------------------------
-def made_sequence(seed, files, frames, moving, size=(960, 540)):
+def made_sequence(seed, files, frames, moving, size=(960, 540), middle=None):
     """A held-out picture under a drifting camera, with or without movers."""
     import make_clips as C
     C.W, C.H, C.T = *size, frames
     way_rng = np.random.default_rng(10 ** 6 + seed)
+    centre = frames / 2 if middle is None else middle       # the frame at which the camera is over the scene
 
     def camera(_):
         speed = [0.0, 0.3, 1.0, 2.5][seed % 4]
@@ -80,7 +81,7 @@ def made_sequence(seed, files, frames, moving, size=(960, 540)):
         v = speed * np.array([math.cos(way), 0.7 * math.sin(way)])
         middle, mats, path = np.array([[1, 0, C.W / 2], [0, 1, C.H / 2], [0, 0, 1.0]]), [], []
         for i in range(frames):
-            k = i - frames / 2
+            k = i - centre
             p = v * k + way_rng.normal(0, shake, 2)
             c, s = math.cos(turn * k), math.sin(turn * k)
             mats.append(middle @ np.array([[c, -s, p[0]], [s, c, p[1]], [0, 0, 1]]) @ np.linalg.inv(middle))
@@ -104,8 +105,8 @@ def follow(name, frames, options):
         return out, ms
     from fable_view_validation import run_fable_motion, run_rev3_motion
     if name.startswith('rev3_'):
-        # Rev3 turns itself down when a frame takes over 35 ms.  On the Mac it keeps up; a slow or
-        # busy test machine must not cost it picture size and background model.
+        # Rev3 turns itself down when frames take over 35 ms.  The others have no such rule, so all run
+        # in full; the count must not depend on how busy the test machine is.
         import importlib
         importlib.import_module('_09_M5_Fable_MotionISR_Rev3').Pipeline.note_loop_ms = lambda self, ms: None
     stamps = [i / 30.0 for i in range(len(frames))]
@@ -181,10 +182,11 @@ def movement_case(job):
             shown.append(np.clip(x + 0.5, 0, 255).astype(np.uint8))
         frames, sizes, spare = link(shown), [4 * s[5] for s in SPOTS], ()
     else:
-        frames, t, _ = made_sequence(spec, options['files'], options['lead'] + options['frames'], kind == 'movers')
         lead = options['lead']
-        # Things that hardly creep are not asked for.
-        keep = [j for j in range(t.shape[1]) if np.isfinite(t[:, j, 0]).any() and
+        frames, t, _ = made_sequence(spec, options['files'], lead + options['frames'], kind == 'movers', size, lead + options['frames'] / 2)
+        # Things that hardly creep, or that are not in the picture while the count runs, are not asked for.
+        there = ((t[lead:, :, :2] >= 0) & (t[lead:, :, :2] < size)).all(2).sum(0)
+        keep = [j for j in range(t.shape[1]) if there[j] >= 15 and
                 math.hypot(*np.nanmedian(t[:, j, 2:4], 0)) >= 0.18]
         truth, sizes = t[:, keep, :2].astype(np.float64), [float(t[0, j, 4]) for j in keep]
         spare = t[:, [j for j in range(t.shape[1]) if j not in keep]][:, :, [0, 1, 4]].astype(np.float64)
@@ -240,12 +242,12 @@ def zoom_case(job):
     from fable_view_engine import FableConfig, FableEngine
     from motion_sketch_zoom import enlarge
     from one_vision_engine import OneVision
-    # Small enough that a photo of 1024 x 768 is never enlarged to become the "sharp" picture.
-    T, live = 30, (456, 336)
-    Z.W, Z.H, Z.T, C.W, C.H, C.T = 912, 672, T, 912, 672, T
+    # Only photos that need no enlarging: an enlarged one has nothing sharp to give back.
+    T, live = 30, (480, 352)
+    Z.W, Z.H, Z.T, C.W, C.H, C.T = 960, 704, T, 960, 704, T
     Z.KEEP, Z.MOMENTS = list(range(T)), (T - 1,)
     # The clip maker returns brightness; colour is not scored.
-    grey, true, _ = Z.one((seed, options['files']))
+    grey, true, _ = Z.one((seed, options['large']))
     frames = [cv2.cvtColor(np.clip((g.astype(np.float32) - 16) * 255 / 219 + 0.5, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR) for g in grey]
     truth = np.clip((true[0].astype(np.float32) - 16) * 255 / 219, 0, 255)
     ours = OneVision(options['device'], folder=options['weights'], look='natural', detect=False)
@@ -263,8 +265,8 @@ def zoom_case(job):
             fable.zoom.set_point(live[0] / 2, live[1] / 2, fable.stab.to_canvas)
         r, q = ours.process(f, i / 30.0), fable.process(f, i / 30.0)
     z = r.zoom
-    # The window starts on live pixel z.x - 160, and live pixel i holds the sharp pixels 2i and 2i + 1.
-    x0, y0 = int(round(2 * z.x - 320)), int(round(2 * z.y - 320))
+    # The window starts on a whole live pixel, and live pixel i holds the sharp pixels 2i and 2i + 1.
+    x0, y0 = (2 * math.floor(p - z.width / 2 + 0.5 + 1e-6) for p in (z.x, z.y))
     cut = lambda v: v[24:-24, 24:-24]
     want = cut(truth[y0:y0 + 640, x0:x0 + 640])
     grey_of = lambda v: v[..., 1].astype(np.float32)
@@ -303,7 +305,7 @@ def main(argv=None):
     p.add_argument('--methods', default='one_vision,fable_view,rev3_search,rev3_small_game')
     p.add_argument('--device', default='cpu')
     p.add_argument('--frames', type=int, default=90)
-    p.add_argument('--lead', type=int, default=90, help='frames before the count begins; Motion Rev3 calibrates for 66')
+    p.add_argument('--lead', type=int, default=75, help='frames before the count begins; Motion Rev3 calibrates for 66')
     p.add_argument('--sequences', type=int, default=40)
     p.add_argument('--still', type=int, default=60)
     p.add_argument('--zooms', type=int, default=24)
@@ -316,7 +318,8 @@ def main(argv=None):
         raise SystemExit('%s already holds results; evidence is never overwritten' % out)
     out.mkdir(parents=True, exist_ok=True)
     files = Path(a.pictures).read_text().split() if a.pictures else []
-    options = dict(device=a.device, weights=a.weights, files=files, frames=a.frames, lead=a.lead, dark_frames=30, light=0.05, out=str(out), pictures=a.keep_pictures)
+    large = [f for f in files if (lambda s: s[1] >= 1020 and s[0] >= 764)(cv2.imread(f).shape)] if 'zoom' in a.lanes else []
+    options = dict(device=a.device, weights=a.weights, files=files, large=large, frames=a.frames, lead=a.lead, dark_frames=30, light=0.05, out=str(out), pictures=a.keep_pictures)
     import torch
     receipt = {'command': ' '.join(['one_vision_validation.py'] + (argv or sys.argv[1:])), 'machine': platform.platform(), 'torch': torch.__version__,
                'opencv': cv2.__version__, 'ffmpeg': subprocess.run(['ffmpeg', '-version'], capture_output=True, text=True).stdout.splitlines()[0],
