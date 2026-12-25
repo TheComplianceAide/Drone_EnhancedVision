@@ -165,6 +165,7 @@ def movement_case(job):
     torch.set_num_threads(1)
     cv2.setNumThreads(1)
     size = (960, 540)
+    kind, night = kind.removesuffix(' by night'), kind.endswith(' by night')
     if kind == 'spots':
         frames = read(spec, options['lead'] + options['frames'], size)
         truth = np.full((len(frames), len(SPOTS), 2), np.nan)
@@ -190,6 +191,11 @@ def movement_case(job):
                 math.hypot(*np.nanmedian(t[:, j, 2:4], 0)) >= 0.18]
         truth, sizes = t[:, keep, :2].astype(np.float64), [float(t[0, j, 4]) for j in keep]
         spare = t[:, [j for j in range(t.shape[1]) if j not in keep]][:, :, [0, 1, 4]].astype(np.float64)
+    if night:
+        from fable_view_selftest import low_light
+        rng = np.random.default_rng(7)
+        frames = link([low_light(f, rng, scale=options['light'])[0] for f in frames])
+        kind += ' by night'
     t0 = time.time()
     tracks, ms = follow(method, frames, options)
     # Every method has seen the scene before the count begins, as in flight.
@@ -320,7 +326,7 @@ def told(results):
         for m in sorted({m for c in cases.values() for m in c}, key=lambda m: (m != 'one_vision', m)):
             r = [c[m] for c in cases.values() if m in c]
             minutes = sum(q['frames'] for q in r) / 1800
-            print(f"{kind:7} {m:16} {len(r)} sequences, found {sum(q['found'] for q in r)} of {sum(q['things'] for q in r)}, "
+            print(f"{kind:15} {m:16} {len(r)} sequences, found {sum(q['found'] for q in r)} of {sum(q['things'] for q in r)}, "
                   f"other tracks {sum(q['other_tracks'] for q in r)} in {minutes:.1f} min, held "
                   f"{np.mean([h for q in r for h in q['share_held']] or [0]):.2f}, false per minute at most "
                   f"{at_most(sum(q['other_tracks'] for q in r), minutes)}")
@@ -363,6 +369,7 @@ def main(argv=None):
     p.add_argument('--lead', type=int, default=75, help='frames before the count begins; Motion Rev3 calibrates for 66')
     p.add_argument('--sequences', type=int, default=40)
     p.add_argument('--still', type=int, default=60)
+    p.add_argument('--night', type=int, default=0, help='so many of the sequences with and without movers again, darkened as in the darkness lane')
     p.add_argument('--zooms', type=int, default=24)
     p.add_argument('--jobs', type=int, default=4)
     p.add_argument('--keep-pictures', action='store_true', help='write comparison pictures; keep them out of version control')
@@ -399,6 +406,8 @@ def main(argv=None):
         jobs += [('movement', ('spots', c, m, options)) for c in a.clips for m in methods]
         jobs += [('movement', ('movers', 910008 + k, m, options)) for k in range(a.sequences) for m in methods]
         jobs += [('movement', ('still', 930000 + k, m, options)) for k in range(a.still) for m in methods]
+        jobs += [('movement', ('movers by night', 910008 + k, m, options)) for k in range(a.night) for m in methods]
+        jobs += [('movement', ('still by night', 930000 + k, m, options)) for k in range(a.night) for m in methods]
     if 'dark' in lanes:
         jobs += [('dark', (c, options)) for c in a.clips]
     if 'zoom' in lanes:

@@ -11,12 +11,18 @@ the reason, and both results are kept.
 | Movement, spots | the six Gaussian spots of Fable View's own test, laid into the same 17 clips | 17 sequences | 90 frames after 75 frames of lead |
 | Movement, movers | cut-out movers over exam pictures under a moving camera | 40 sequences | the same |
 | Movement, nothing moves | still decoys, water, leaves and depth over exam pictures | 60 sequences, 3 minutes | the same |
+| Movement in the dark | 12 of the sequences with movers and 12 without, darkened with the noise of the darkness lane | 24 sequences | the same |
 | Darkness | the 17 clips darkened with calibrated noise | 17 cases | the last 12 of 30 frames |
 | Zoom | exam pictures photographed at half their resolution by a drifting camera | 48 cases | the last frame |
 
 All of it goes through H.264 at the rate of the live link, and all methods get
 the same decoded frames: `one_vision_validation.py`, `clear_air_validation.py`,
 `.github/workflows/one-vision-exam.yml`.
+
+Movement in the dark has no mark, because nobody had thought of it when the marks
+were written. It was added on 2026-12-25, 01:45 UTC, before the first run: a
+checking agent had found that an early net sees four in five movers by day and
+one in five at night. It is reported beside the marks.
 
 **Exam pictures.** 214 photos of Open Images V7, drawn at random (seed 20261224)
 from the same 44 kinds of scene as the training pictures, among those that had

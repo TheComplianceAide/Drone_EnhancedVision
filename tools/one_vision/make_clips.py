@@ -115,10 +115,21 @@ def paste(image, thing, x, y):
     part += a[cut] * (c[cut] - part)
 
 
-def one(job, weigh=False):
+def glow(linear, lamp, at):
+    """Add the light of a lamp to a picture in linear light."""
+    colour, r = lamp
+    n = int(4 * r + 2)
+    xi, yi = int(math.floor(at[0])), int(math.floor(at[1]))
+    xa, ya, xb, yb = max(0, xi - n), max(0, yi - n), min(W, xi + n + 1), min(H, yi + n + 1)
+    if xb > xa and yb > ya:
+        y, x = np.mgrid[ya:yb, xa:xb]
+        linear[ya:yb, xa:xb] += np.exp(-((x - at[0]) ** 2 + (y - at[1]) ** 2) / (2 * r * r)).astype(np.float32)[..., None] * colour
+
+
+def one(job, weigh=False, dark=False):
     """``job``: seed, picture files, and for scoring whether things move and the
     camera's path; then every frame is returned and no noise-free one.
-    ``weigh``: only how much every mover changes the picture."""
+    ``weigh``: only how much every mover changes the picture.  ``dark``: taken at night."""
     seed, files, *scoring = job
     moving, path_of = scoring or (True, camera)
     cv2.setNumThreads(1)
@@ -169,6 +180,19 @@ def one(job, weigh=False):
         tau = (1 / (1 / top + (1 / low - 1 / top) * Y / H))[..., None]
     light = 1.0 if rng.random() < 0.65 else math.exp(rng.uniform(math.log(0.03), math.log(0.6)))
     noise = rng.uniform(0, 1.5) if light == 1.0 else rng.uniform(1.0, 9.0)
+    lamps = []
+    if dark:
+        # A picture taken at night: few photons, the noise of the sensor before the
+        # curve, turned up by the camera; and lights, some of them on things that move.
+        light = math.exp(rng.uniform(math.log(0.012), math.log(0.2)))
+        photons, read = math.exp(rng.uniform(math.log(80), math.log(1500))), math.exp(rng.uniform(math.log(0.001), math.log(0.008)))
+        gain = math.exp(rng.uniform(0.0, math.log(3.0)))
+        shine = lambda: (math.exp(rng.uniform(math.log(0.02), math.log(3.0))) * rng.uniform(0.5, 1.0, 3).astype(np.float32), rng.uniform(0.5, 2.6))
+        for m in movers:
+            if rng.random() < 0.35:
+                m['lamp'] = shine()
+        if rng.random() < 0.6:
+            lamps = [(shine(), np.array([rng.uniform(-60, W + 60), rng.uniform(-60, H + 60)])) for _ in range(int(rng.integers(1, 9)))]
     meter = None
     seen, clean, truth = [], [], np.full((T, MOST, 5), np.nan, np.float32)
     strength = np.zeros((len(MOMENTS), MOST), np.float32)
@@ -198,7 +222,7 @@ def one(job, weigh=False):
         see = lambda q: (lambda h: h[:2] / h[2])(back @ np.array([q[0], q[1], 1.0]))
         for thing, at in still:
             paste(image, thing, *see(at))
-        bare, marks = image.copy() if i in MOMENTS else None, {}
+        bare, marks, lit = image.copy() if i in MOMENTS else None, {}, []
         for j, m in enumerate(movers):
             k = i - m['when']
             c, s = math.cos(m['bend'] * k), math.sin(m['bend'] * k)
@@ -211,22 +235,42 @@ def one(job, weigh=False):
             # Its own movement over the ground, seen in this frame.
             nx, ny = see(at + np.array([[c, -s], [s, c]]) @ m['v'])
             truth[i, j] = x, y, nx - x, ny - y, m['size']
+            if 'lamp' in m:
+                lit.append((m['lamp'], (x, y)))
+                truth[i, j, 4] = max(m['size'], 4 * m['lamp'][1])
+                if bare is not None:
+                    marks[j] |= np.hypot(X - x, Y - y) < 3 * m['lamp'][1]
         t = np.exp(-tau)
         linear = LUT[np.clip(image, 0, 255).astype(np.uint8)] * t + A.astype(np.float32) * (1 - t)
         if meter is None:
             meter = min(1.0, 0.45 * float(LUT[ground][..., 1].mean() + 0.1) / float(linear[..., 1].mean() * 0.45 + 0.02)) if tau.any() else 1.0
         linear = linear * (meter * light)
+        for lamp, at in lamps:
+            glow(linear, lamp, see(at))
+        base = linear.copy() if lit and marks else linear
+        for lamp, at in lit:
+            glow(linear, lamp, at)
+        if dark:
+            linear, base = linear * gain, base * gain
         shown = encode(np.minimum(linear, 1.0)) * 255
         if marks:
             plain = (LUT[np.clip(bare, 0, 255).astype(np.uint8)] * t + A.astype(np.float32) * (1 - t)) * (meter * light)
+            for lamp, at in lamps:
+                glow(plain, lamp, see(at))
+            plain = plain * (gain if dark else 1.0)
             step = (shown - encode(np.minimum(plain, 1.0)) * 255) @ np.array([0.098, 0.504, 0.257], np.float32)
             for j, on in marks.items():
                 strength[MOMENTS.index(i), j] = math.sqrt(float((step[on] ** 2).sum()))
         if weigh:
             continue
         clean.append(shown)
-        grain = rng.normal(0, noise, shown.shape).astype(np.float32)
-        seen.append(np.clip(shown + grain + 0.5, 0, 255).astype(np.uint8))
+        if dark:
+            few = linear * (photons / gain)
+            caught = (few + np.sqrt(few) * rng.normal(0, 1, few.shape) if few.min() > 25 else rng.poisson(few)) / photons
+            shot = encode(np.clip((caught + rng.normal(0, read, few.shape)) * gain, 0.0, 1.0)) * 255
+        else:
+            shot = shown + rng.normal(0, noise, shown.shape).astype(np.float32)
+        seen.append(np.clip(shot + 0.5, 0, 255).astype(np.uint8))
     if weigh:
         return strength
     rate = math.exp(rng.uniform(math.log(2.5), math.log(14))) * 1000 * W * H / (1920 * 1080)
@@ -251,6 +295,10 @@ def weigh(job):
     return one(job, True)
 
 
+def night(job):
+    return one(job, dark=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--pictures', required=True, help='text file, one picture per line')
@@ -258,6 +306,7 @@ def main():
     p.add_argument('--count', type=int, default=3000)
     p.add_argument('--first', type=int, default=0)
     p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--dark', action='store_true', help='pictures taken at night, for the second movement net')
     p.add_argument('--weigh', action='store_true', help='add strength.npy to clips made before, with the same --pictures, --count and --first')
     a = p.parse_args()
     files = Path(a.pictures).read_text().split()
@@ -273,7 +322,7 @@ def main():
     truth, mats = make('movers', (n, MOST, 5), np.float32), make('mats', (n, 3, 3), np.float64)
     speed, strength = make('speed', (), np.float32), make('strength', (len(MOMENTS), MOST), np.float32)
     with mp.get_context('spawn').Pool(a.jobs) as pool:
-        for i, r in enumerate(pool.imap(one, ((a.first + k, files) for k in range(a.count)), 4)):
+        for i, r in enumerate(pool.imap(night if a.dark else one, ((a.first + k, files) for k in range(a.count)), 4)):
             seen[i], true[i], truth[i], mats[i], speed[i], strength[i] = r
             if i % 200 == 0:
                 print(i, flush=True)

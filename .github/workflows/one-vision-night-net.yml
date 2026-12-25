@@ -1,0 +1,77 @@
+name: One Vision night net
+# A second set of numbers for the movement net, trained on pictures taken at
+# night; it goes on from the net in one_vision_weights.  GitHub's own machines,
+# public pictures and code only: no secrets, no write access, no deploy.  It
+# starts only when this file changes.  The net is printed at the end of the log
+# of the last job, as text.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-night-net.yml']
+permissions:
+  contents: read
+concurrency:
+  group: one-vision-night-net
+  cancel-in-progress: true
+env:
+  DRONE_VISION_NO_RELAUNCH: '1'
+  OMP_WAIT_POLICY: passive
+  T: tools/one_vision
+jobs:
+  sets:
+    strategy:
+      matrix:
+        include:
+          - {name: night-held, held: true, make: '--count 256 --first 5900000 --dark'}
+          - {name: day-held, held: true, make: '--count 128 --first 900000'}
+          - {name: night-0, make: '--count 2000 --first 5000000 --dark'}
+          - {name: night-1, make: '--count 2000 --first 5002000 --dark'}
+          - {name: night-2, make: '--count 2000 --first 5004000 --dark'}
+          - {name: night-3, make: '--count 2000 --first 5006000 --dark'}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
+      - run: python $T/fetch_pictures.py --out $RUNNER_TEMP/pics
+      - name: Make
+        run: |
+          OMP_NUM_THREADS=1 python $T/make_clips.py --pictures $RUNNER_TEMP/pics/pics_${{ matrix.held && 'held' || 'train' }}.txt ${{ matrix.make }} --out $RUNNER_TEMP/set --jobs 4
+          ls -la $RUNNER_TEMP/set
+      - uses: actions/upload-artifact@v4
+        with: {name: '${{ matrix.name }}', path: '${{ runner.temp }}/set', compression-level: 0, retention-days: 5}
+  train:
+    needs: sets
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q torch numpy opencv-python-headless scipy
+      - {uses: actions/download-artifact@v4, with: {pattern: '{night-?,night-held}', path: '${{ runner.temp }}/sets'}}
+      - name: Train
+        run: |
+          cd $RUNNER_TEMP; mkdir out
+          python "$GITHUB_WORKSPACE/$T/train_watch.py" --train sets/night-0,sets/night-1,sets/night-2,sets/night-3 --held sets/night-held --out out/net.pt \
+            --every 2000 --device mps --threads 3 --part 0.3 1 --hours 1.25 --start "$GITHUB_WORKSPACE/one_vision_weights/watch.pt" 2>&1 | tee out/train.log
+          test ${PIPESTATUS[0]} = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: net-night, path: '${{ runner.temp }}/out', retention-days: 30}
+  print:
+    needs: train
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
+      - {uses: actions/download-artifact@v4, with: {pattern: '{net-night,night-held,day-held}', path: '${{ runner.temp }}'}}
+      - name: Score, print
+        run: |
+          cd $RUNNER_TEMP
+          for h in night-held day-held; do for q in "$GITHUB_WORKSPACE/one_vision_weights/watch.pt" net-night/net.pt; do
+            echo "SCORE $h $(basename $q) $(python "$GITHUB_WORKSPACE/$T/train_watch.py" --train $h --held $h --out x --score --start $q --threads 4 2>&1 | tail -1)"
+          done; done
+          python "$GITHUB_WORKSPACE/$T/print_net.py" watch_night.pt net-night/net.pt
