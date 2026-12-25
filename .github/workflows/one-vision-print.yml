@@ -1,0 +1,25 @@
+name: One Vision print nets
+# Prints trained nets of an earlier training run as text in the log, for a
+# session that can read logs but not artifacts.  ``tools/one_vision/read_nets.py``
+# puts them together again.  No secrets, no write access, no deploy.  It starts
+# only when this file changes.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-print.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  RUN: '51708160185'
+  NETS: 'watch-2 watch-mean'
+jobs:
+  print:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.RUN }}', github-token: '${{ github.token }}', name: one-vision-nets, path: '${{ runner.temp }}/nets'}}
+      - run: for n in $NETS; do python tools/one_vision/print_net.py $n.pt $RUNNER_TEMP/nets/$n.pt; done
