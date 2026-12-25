@@ -76,10 +76,21 @@ Added on 25 December. Movers laid into still pictures under a drifting camera, 9
 | Stalling feed, commit `349814c` | 68.2 % | 19.7 % | 413 |
 | Stalling feed, now | 68.7 % | 23.0 % | 286 |
 
+**The check.** Run once, after the last change to the engine, on 32 other scenes (seeds 7300 to 7331) laid into the 214 photos of the final score, which no net was trained with:
+
+| 21 scenes with a followed mover, 42 movers | Right place | TARGET LOST in plain sight | On a wrong place |
+| --- | --- | --- | --- |
+| Normal feed, before, `349814c` and now | 94.0 % | 5.6 % | 117 frames |
+| Stalling feed, before | 82.9 % | 12.4 % | 253 |
+| Stalling feed, `349814c` | 88.2 % | 9.3 % | 173 |
+| Stalling feed, now (`7719f18`) | 88.2 % | 9.3 % | 169 |
+
+Now minus before on the stalling feed: +5.24 points, 95 % interval 1.50 to 9.82. Every row: `follow_stalls_check_20261225.json`.
+
 - **The first hold by look was a step back and was on the branch for almost four hours.** It held patches of ground: they fit where they were taken for as long as one looks. A patch that stands on the ground for longer than a feed stalls is now given up, and the search goes on from where the mover last went on.
 - After a stall a mover was looked for in the wrong place, because its speed of that moment was wrong. It is now taken from its places over the last second.
-- **These 32 scenes were used to find those faults, so they are no exam.** Now minus before: +0.48 points on the normal feed (95 % interval 0.00 to 1.24) and +1.91 on the stalling one (0.37 to 3.65), over 16 scenes with a followed mover.
-- A stall still costs a followed mover a lot: a quarter of the time it is in plain sight and lost.
+- **The 32 scenes of the first table were used to find those faults, so they are no exam.** Now minus before: +0.48 points on the normal feed (95 % interval 0.00 to 1.24) and +1.91 on the stalling one (0.37 to 3.65), over 16 scenes with a followed mover.
+- A stall still costs a followed mover something: it is lost in plain sight for 9 % of the time in the check and for 23 % in the scenes above.
 - Tried and dropped: telling repeated pictures from new ones by what the movers must have done, and giving the net only the new ones (followed 79 % instead of 84 % on 20 other stalling scenes); matching only the pixels of the mover (no difference).
 - Whether a real aircraft link stalls like that is not known. The rhythm is from a screen recording of a player.
 
