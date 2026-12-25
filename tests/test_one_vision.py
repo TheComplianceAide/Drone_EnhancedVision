@@ -579,6 +579,24 @@ class Engine(SmallExamples):
             off = np.abs(np.log2(np.array(shown[11:]) / shown[11]) * 2.2)
             self.assertLess(float(off.max()), 0.25, ramp)
 
+    def test_what_was_there_for_one_picture_leaves_no_ghost(self):
+        """Whatever the net wants: a thing the newest picture does not show is not mixed in, and grain still is."""
+        rng, h, w = np.random.default_rng(4), 192, 320
+        ground = cv2.GaussianBlur(rng.normal(0, 1, (h, w)), (0, 0), 6.0) * 60 + 120
+        ys = np.stack([ground + cv2.GaussianBlur(rng.normal(0, 1, (h, w)), (0, 0), 0.8) * 3 for _ in range(5)])[:, None].astype(np.float32)
+        ring = np.zeros((h, w), np.float32)
+        cv2.circle(ring, (160, 90), 40, 1.0, 2, cv2.LINE_AA)
+        flash = ys.copy()
+        flash[2, 0] += 60 * ring
+        cs, ops = torch.zeros(5, 2, h // 2, w // 2), Plain('cpu')
+        for share in (torch.zeros(1, 20, h // 4, w // 4), torch.from_numpy(rng.normal(0, 1.5, (1, 20, h // 4, w // 4))).float()):
+            made = lambda v, rule: ops.blend(torch.from_numpy(v), cs, rule(torch.from_numpy(v), share))[0][0, 0].numpy()
+            calm, net = made(ys, one_vision_engine.no_ghosts), made(ys, lambda v, k: k)
+            left = np.abs(made(flash, one_vision_engine.no_ghosts) - calm)[ring > 0.5]
+            self.assertGreater(np.abs(made(flash, lambda v, k: k) - net)[ring > 0.5].max(), 9.0)
+            self.assertLess(left.max(), 4.0)
+            self.assertLess((calm - ground).std(), 1.05 * (net - ground).std())
+
     def test_somebody_dim_who_walks_stays_in_the_night_picture(self):
         """The long memory averages a dim walker away; the last five frames still hold them."""
         rng, h, w = np.random.default_rng(3), 192, 320

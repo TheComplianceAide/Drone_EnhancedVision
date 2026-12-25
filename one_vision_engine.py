@@ -52,11 +52,21 @@ LONG = 32                       # frames in a pixel of the night look, at most; 
 # somebody dim who walks, not grain.  On 12 night scenes made for the check only,
 # of 20 dim walkers that one frame shows this lost 2, Fable View's strongest 13.
 TRUST, DOUBT, STEEP, USUAL, QUIET = -0.293, 0.323, 5.5, 5.0, 0.15
+GHOST = 1.0, 5.0                # an older picture may differ by so many levels, or so many times what is usual here
 
 
 def _calm(x):
     """Blurred at half size: wide enough for grain to go, not for a person."""
     return F.avg_pool2d(F.pad(F.avg_pool2d(x, 2), (1, 1, 1, 1), mode='replicate'), 3, 1)
+
+
+def no_ghosts(ys, share):
+    """The shares of the movement net, without what the newest picture denies.
+    Where an older picture differs from it by more than grain does, over more
+    than a pixel, something went or came: that picture has no say there."""
+    differ = _calm(ys - ys[:1]).abs()
+    unit = torch.clamp(GHOST[1] * differ[1:, :, ::4, ::4].median(), min=GHOST[0])
+    return share - F.pixel_unshuffle(3.0 * F.relu(differ / unit - 1.0), 2).reshape(share.shape)
 
 
 def kept_apart(few, many, usual):
@@ -473,7 +483,7 @@ class OneVision:
         chroma = torch.cat([colour[:1], colour[early:early + 1] - colour[:1], colour[late:late + 1] - colour[:1]], 1)
         cue, share = self._ask('watch', luma, chroma)
         if self.calm:
-            y, c, looks = self.fast.blend(ys, cs, share.float())
+            y, c, looks = self.fast.blend(ys, cs, no_ghosts(ys, share.float()))
         else:
             looks = torch.ones_like(c[:, :1])
         self.calmed = y, c

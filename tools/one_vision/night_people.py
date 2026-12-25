@@ -57,7 +57,7 @@ def usual(photons):
     """Mean code value of endless looks at every clean one: grain near black lifts the mean."""
     rng, level = np.random.default_rng(1), np.linspace(0, 80, 161)
     lin = np.repeat(((level / 255) ** 2.2)[:, None], 40000, 1)
-    return level, grab(rng, lin, photons).mean(1)
+    return np.append(level, 255.0), np.append(grab(rng, lin, photons).mean(1), 255.0)       # further up it does not
 
 
 def cut(rng, files, w=W + 200, h=H + 200):
@@ -108,10 +108,10 @@ def link(pictures, mbit=8.0):
     return out, float(step['P'])
 
 
-def scene(seed, files, kind, photons):
+def scene(seed, files, kind, photons, level=None):
     """Decoded pictures up to the one judged, the truth for that one with and without people, the people, what may be judged."""
     rng = np.random.default_rng(seed)
-    level = float(np.exp(rng.uniform(math.log(0.025), math.log(0.12))))
+    level = level or float(np.exp(rng.uniform(math.log(0.025), math.log(0.12))))
     ground, last = cut(rng, files), int(rng.integers(56, N))
     T, come = flight(rng, kind)
     dim = level ** (1 / 2.2)
@@ -267,7 +267,7 @@ def main():
     one_vision_run.Net._time = lambda self, run, example: (0.0, [])             # nothing is timed here
     files, rows = Path(a.pictures).read_text().split(), []
     for i in range(a.count):
-        kind, photons = KINDS[(a.first + i) % 4], PHOTONS[(i // 4) % 4]
+        kind, photons = KINDS[(a.first + i) % 4], PHOTONS[(a.first + i) // 4 % 4]
         pictures, truth, bare, people, judged, crossed, step = scene(a.first + i, files, kind, photons)
         got = shown(pictures)
         rows.append({'seed': a.first + i, 'kind': kind, 'photons': photons, 'qp': step,

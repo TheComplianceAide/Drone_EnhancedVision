@@ -34,7 +34,7 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 
 Press **Remember** over a place. When you are over it again, minutes or hours later, blue rings mark what looks different, and **Then** shows the place as it was. The old picture is laid under the new one through matching corners; what cannot be found again nearby is ringed, and the movement net is asked where that is not plain. Coming back beside the old spot, tall things lean the other way: they are greyed out, not ringed, and the window says which way to move.
 
-In 44 made-up returns, half of them looked at while it was built, 55 of 66 changes were ringed, with two false rings, and no other place was taken for the remembered one. Weak: things as small as a person (10 of 15), and returns after hours, when the light has changed (10 of 20). On a real recording, 19 seconds apart, it ringed the boat that had left the dock and the one that had come. It also rings anything drawn over the video, such as another program's frame or pointer. **Nothing ringed** never means that nothing changed. Not tried: a real return after hours, night, snow.
+In 44 made-up returns that nobody had seen while it was built, 57 of 67 changes were ringed, nothing else was, and no other place was taken for the remembered one. Weak: things as small as a person (12 of 16), a gate that was opened (6 of 9), and returns after hours, when the light has changed (12 of 20). On a real recording, 19 seconds apart, it ringed the boat that had left the dock and the one that had come. It also rings anything drawn over the video, such as another program's frame or pointer. **Nothing ringed** never means that nothing changed. Not tried: a real return after hours, night, snow.
 
 ## How the chip is used
 
@@ -56,7 +56,7 @@ Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install
 
 ## Why it cannot make things up
 
-The nets choose weights. The picture is then a weighted mean of pixels that were really decoded, followed by the haze arithmetic of Clear Air or a brightness curve. In the zoom a pixel may leave the range of its neighbours by at most 35 % of that range, which is what makes an edge crisp; even ground stays exactly even whatever the net answers. These limits are in the code around the nets, not in their training, and they are tested with random nets (`tests/test_one_vision.py`).
+The nets choose weights. The picture is then a weighted mean of pixels that were really decoded, followed by the haze arithmetic of Clear Air or a brightness curve. In the zoom a pixel may leave the range of its neighbours by at most 35 % of that range, which is what makes an edge crisp; even ground stays exactly even whatever the net answers. What an older picture shows and the newest one denies is left out, whatever the net asks for, so that nothing that has gone leaves a ghost. These limits are in the code around the nets, not in their training, and they are tested with random nets (`tests/test_one_vision.py`).
 
 Movement is judged on the decoded frames only. Nothing that is shown is fed back into it.
 
