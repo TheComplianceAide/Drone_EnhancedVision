@@ -285,6 +285,7 @@ class OneVision:
         self.repeated = False                           # the last picture given was the one before it again
         self.turns = False                              # the two large nets take turns, for a chip that is too slow for both in every picture
         self.where = self.held = None                   # its place now; a followed thing when last marked: stamp, vx, vy, size
+        self.way, self.pace = [], 0.0   # its places over the last second, on the present picture; how fast it went when last marked
         self.face = self.at = self.sure = self.moved = None     # what it looks like, when it was where ``where`` says, was last really seen, last moved
         self.target, self.width = None, WINDOW          # ('point', x, y) in the present frame, or ('track', id)
         self.reset()
@@ -328,6 +329,7 @@ class OneVision:
     def follow(self, number):
         self.target, self.where, self.held = ('track', int(number)), None, None
         self.face = self.at = self.sure = self.moved = None
+        self.way = []
 
     def release(self):
         self.target = self.where = None
@@ -342,9 +344,21 @@ class OneVision:
             self.held = (self.held[0], *(v * k for v in self.held[1:]))
         self.face = None
 
+    def _pace(self, t):
+        """How fast a followed thing goes over the ground, from its places over
+        the last second.  What it seems to do this moment is wrong while a feed
+        stalls and catches up, and then it is looked for in the wrong place."""
+        return self._along(t.x, t.y, 0.3) or (t.vx, t.vy)
+
+    def _along(self, x, y, least):
+        """One more place on its way; the speed over the last second, if ``least`` of it is known."""
+        self.way = [p for p in self.way if self.stamp - p[0] <= 1.0] + [[self.stamp, x, y]]
+        (then, u, v), now = self.way[0], self.stamp
+        return ((x - u) / (now - then), (y - v) / (now - then)) if now - then > least else None
+
     def _again(self, tracks, stamp):
-        """The followed thing under a new number: a track that began after it was
-        last seen, where it must be by now, as fast and as large.  With a second
+        """The followed thing under a new number: a track that began about when it was
+        last seen or later, where it must be by now, as fast and as large.  With a second
         one like it near, or before all around have been found again, none."""
         since, vx, vy, size = self.held
         gap, speed = stamp - (since if self.at is None else self.at), math.hypot(vx, vy)
@@ -352,8 +366,10 @@ class OneVision:
         if unseen > 2.5:
             return None
         reach = max(2.0 * size, 0.02 * self.size[1]) + 0.2 * speed * unseen
-        like = sorted((math.hypot(t.x - self.where[0] - vx * gap, t.y - self.where[1] - vy * gap), t.id, t) for t in tracks
-                      if not t.coasting and stamp - t.age > since - 1e-6 and 0.6 < t.size / size < 1.6
+        # Its speed on the way: half of what it had and half of what it has now.
+        off = lambda t: math.hypot(t.x - self.where[0] - 0.5 * (vx + t.vx) * gap, t.y - self.where[1] - 0.5 * (vy + t.vy) * gap)
+        like = sorted((off(t), t.id, t) for t in tracks
+                      if not t.coasting and stamp - t.age > since - 0.15 and 0.6 < t.size / size < 1.6
                       and math.hypot(t.vx - vx, t.vy - vy) < 0.3 * speed + 12.0)
         if not like or like[0][0] > reach or like[0][2].age < 0.4 or (like[1:] and like[1][0] < 2.0 * like[0][0] + size):
             return None
@@ -426,7 +442,13 @@ class OneVision:
         du = between(*like[v, u - 1:u + 2]) if 0 < u < like.shape[1] - 1 else 0.0
         dv = between(*like[v - 1:v + 2, u]) if 0 < v < like.shape[0] - 1 else 0.0
         now = float(x0 + u + half + du), float(y0 + v + half + dv)
-        if still > 1e-3 and math.hypot(now[0] - self.where[0], now[1] - self.where[1]) > 0.2 * speed * gap:
+        pace = self._along(*now, 0.8)
+        if pace is not None and math.hypot(*pace) < 0.3 * self.pace:
+            # It went, and this has stood on the ground for longer than a feed
+            # stalls: it is the ground's look.  Back to when it last went on.
+            self.face, self.at, self.sure = None, self.moved, self.moved
+            return False
+        if still > 1e-3 and math.hypot(now[0] - self.where[0], now[1] - self.where[1]) > 0.2 * self.pace * gap:
             vx, vy = (a + 0.3 * ((b - c) / still - a) for a, b, c in zip((vx, vy), now, self.where))
             self.moved = stamp
         self.where, self.at, self.sure, self.held = now, stamp, stamp, (since, vx, vy, size)
@@ -694,6 +716,12 @@ class OneVision:
         if self.target is None:
             return None
         lost, note, step, thing, places = False, '', np.zeros(2), None, ()
+        if motion is None:
+            self.way = []
+        elif self.way:                                  # its places so far, on this picture
+            way = np.array(self.way)
+            on = way[:, 1:] @ motion[:, :2].T + motion[:, 2]
+            self.way = np.column_stack([way[:, 0], on[:, :2] / on[:, 2:]]).tolist()
         if self.target[0] == 'track':
             t = next((t for t in tracks if t.id == self.target[1]), None)
             if t is None:
@@ -702,8 +730,11 @@ class OneVision:
             if t is not None and not t.coasting:
                 self.target, self.where, step = ('track', t.id), (t.x, t.y), np.array([t.vx, t.vy])
                 thing, places = t.size * full.shape[1] / frame.shape[1], t.trail
-                self.held, self.at = (self.stamp, t.vx, t.vy, t.size), self.stamp
-                self.sure = self.moved = self.stamp
+                self.held, self.at = (self.stamp, *self._pace(t), t.size), self.stamp
+                self.sure, self.pace = self.stamp, math.hypot(*self.held[1:3])
+                then = self.way[-2] if len(self.way) > 1 else None
+                if then is None or math.hypot(t.x - then[1], t.y - then[2]) > 0.2 * self.pace * (self.stamp - then[0]):
+                    self.moved = self.stamp             # a mark on a repeated picture is no move
                 self.face = self._face(frame, t.x, t.y, t.size)
             elif t is None and self.where is None:
                 self.target = None

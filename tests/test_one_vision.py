@@ -712,9 +712,43 @@ class Engine(SmallExamples):
                 f[y - 8:y + 9, x - 8:x + 9] = thing
             e.face = cv2.cvtColor(np.ascontiguousarray(thing), cv2.COLOR_BGR2GRAY)
             e.held, e.at, e.sure, e.moved, e.where = (1.0, 60.0, 0.0, 17.0), 1.5, 1.5, 1.5, (270.0, 200.0)
+            e.stamp = 2.0
             self.assertEqual(e._by_its_look(f, 2.0), len(places) == 1)
             if len(places) == 1:
                 self.assertLess(math.hypot(e.where[0] - 300, e.where[1] - 200), 0.6)
+
+    def test_a_stall_does_not_change_how_fast_a_followed_thing_is(self):
+        """While a feed stalls a mover seems to stand and then to leap.  It
+        was then looked for far from where the fresh mark on it was."""
+        e = self.engine(look='natural')
+        ground, now, out = picture(seed=5), [0], []
+        shown = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 19, 19, 19, 19, 22, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46]
+        def seen(*a):
+            i, x = now[0], 100.0 + 5.0 * shown[now[0]]
+            pace = 0.0 if 20 <= i < 24 else 300.0 if i == 24 else 150.0     # what it seems to do this moment, a second
+            return ([Seen(1, x, 200.0, 12.0, pace, 0.0, 9.0, False, 0.1 + i / 30.0)] if i <= 23 else []) + (
+                [Seen(2, x, 200.0, 12.0, 150.0, 0.0, 9.0, False, (i - 25) / 30.0)] if i > 25 else [])
+        with mock.patch.object(e.tracker, 'update', side_effect=seen):
+            e.follow(1)
+            for i in range(len(shown)):
+                now[0] = i
+                z = e.process(np.roll(ground, i % 2, 1), i / 30.0).zoom
+                out.append((z.lost, e.target))
+        self.assertEqual(out[-1], (False, ('track', 2)))
+
+    def test_the_look_of_the_ground_is_not_held_for_long(self):
+        """The patch of a slow mover can hold more ground than mover.  Then it
+        fits where it was taken, for as long as one looks."""
+        e = self.engine(look='natural')
+        ground, said = picture(seed=5), []
+        e.face = cv2.cvtColor(np.ascontiguousarray(ground[190:211, 290:311]), cv2.COLOR_BGR2GRAY)
+        e.held, e.at, e.sure, e.moved, e.where, e.pace = (1.0, 60.0, 0.0, 17.0), 1.0, 1.0, 1.0, (300.0, 200.0), 60.0
+        for i in range(1, 46):
+            e.stamp = 1.0 + i / 30.0
+            said.append(e._by_its_look(ground, e.stamp))
+        self.assertTrue(all(said[:14]))                 # as long as a feed may stall
+        self.assertFalse(any(said[27:]))
+        self.assertEqual((e.face, e.at, e.sure), (None, 1.0, 1.0))
 
     def test_a_look_that_still_fits_is_kept(self):
         """On a real recording one short mark put a poorer patch in the place

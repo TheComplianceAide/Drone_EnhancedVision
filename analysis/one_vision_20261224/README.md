@@ -59,9 +59,31 @@ More contrast is not proof of a truer picture. Looked at with every frame, three
 
 84 seconds of the app's own window on both recordings of the owner and two public clips, with a line of text above it. Given to the owner, not in this repository, because the recordings are private. SHA-256 `d17d7a9b6b7fec56d3e36e5da8cc16c4138f9182e54abbfe61fac9ec1eb62e68`. It shows these failures, the first one mended:
 
-- **The lock on a boat dropped in plain sight, found with this demo and mended after it.** Followed for 20 frames of 15 a second, lost for 27, followed for 5, then behind a tree. The first guess was the line another program had drawn there; without that line the same thing happened. The cause is the feed in the recording: it stalls, the same picture comes up to seven times in a row, nothing moves, and the movement net marks nothing. Now the thing is found again by its look while nothing marks it (`_by_its_look`). The first version of that held a click on the hull and lost a click on the roof, because the patch of the roof matched the roof's own edge a few pixels on; the patch now grows until nothing beside it looks the same, and one that still fits is not exchanged for a newer one. The click of the demo now holds in the app for 3.2 seconds, 48 frames, until the tree covers the boat; run frame by frame, a click on the hull holds for 53 frames and one on the roof for 50. One recording, one boat. The marks themselves and the exam are not touched by this.
+- **The lock on a boat dropped in plain sight, found with this demo and mended after it.** Followed for 20 frames of 15 a second, lost for 27, followed for 5, then behind a tree. The first guess was the line another program had drawn there; without that line the same thing happened. The cause is the feed in the recording: it stalls, the same picture comes up to seven times in a row, nothing moves, and the movement net marks nothing. Now the thing is found again by its look while nothing marks it (`_by_its_look`). The first version of that held a click on the hull and lost a click on the roof, because the patch of the roof matched the roof's own edge a few pixels on; the patch now grows until nothing beside it looks the same, and one that still fits is not exchanged for a newer one. The click of the demo now holds in the app for 3.2 seconds, 48 frames, until the tree covers the boat; run frame by frame, a click on the hull holds for 53 frames and one on the roof for 50. One recording, one boat; how it does on movers whose places are known is in the next section. The marks themselves and the exam are not touched by this.
 - Marks on the frame, the cross and the pointer of the other program, and on something small in the trees that cannot be told.
 - Several marks for each person close by.
+
+## Following on a feed that stalls
+
+Added on 25 December. Movers laid into still pictures under a drifting camera, 960 x 540, through the simulated link; their places are known. The pictures are 568 stills from the 17 public clips of the final score, clear, hazy and cleared: many pictures, but only 17 places. 90 of 140 frames count. The feed runs normally, or it repeats its picture and catches up in the rhythm of the boat recording. Every mover that gets a mark is followed. *Before* is the engine of commit `0d5e740`.
+
+| 32 scenes, seeds 7200 to 7231 | Right place | TARGET LOST in plain sight | Said to be held, but on a wrong place |
+| --- | --- | --- | --- |
+| Normal feed, before | 91.3 % | 8.5 % | 76 frames |
+| Normal feed, commit `349814c` | 89.8 % | 7.6 % | 143 |
+| Normal feed, now | 91.8 % | 7.4 % | 93 |
+| Stalling feed, before | 66.8 % | 25.3 % | 275 |
+| Stalling feed, commit `349814c` | 68.2 % | 19.7 % | 413 |
+| Stalling feed, now | 68.7 % | 23.0 % | 286 |
+
+- **The first hold by look was a step back and was on the branch for almost four hours.** It held patches of ground: they fit where they were taken for as long as one looks. A patch that stands on the ground for longer than a feed stalls is now given up, and the search goes on from where the mover last went on.
+- After a stall a mover was looked for in the wrong place, because its speed of that moment was wrong. It is now taken from its places over the last second.
+- **These 32 scenes were used to find those faults, so they are no exam.** Now minus before: +0.48 points on the normal feed (95 % interval 0.00 to 1.24) and +1.91 on the stalling one (0.37 to 3.65), over 16 scenes with a followed mover.
+- A stall still costs a followed mover a lot: a quarter of the time it is in plain sight and lost.
+- Tried and dropped: telling repeated pictures from new ones by what the movers must have done, and giving the net only the new ones (followed 79 % instead of 84 % on 20 other stalling scenes); matching only the pixels of the mover (no difference).
+- Whether a real aircraft link stalls like that is not known. The rhythm is from a screen recording of a player.
+
+Command: `python tools/one_vision/stalls.py --pictures <folder of public pictures> --seeds 7200-7231 --engine before=<old engine> --engine now=one_vision_engine.py --output-dir <new folder>`. Every row and the SHA-256 of both engines: `follow_stalls_20261225.json`.
 
 ## What was seen before the exam
 
