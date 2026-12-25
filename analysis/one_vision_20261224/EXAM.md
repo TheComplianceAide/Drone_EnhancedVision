@@ -79,3 +79,23 @@ before its exam. The haze score may well come out lower for it.
 
 Movement, zoom, darkness and the dim people do not use that net and are scored
 now, once, with the final movement net (`fa9e6d79`) and zoom net (`7fcd5062`).
+
+### Which haze measurement is taken, written 08:11 UTC, before the new nets were there
+
+The recording holds a test with a real answer. The camera zooms from a wide view
+in on a barn, about eleven times. The air in front of the barn is the same
+before and after. In the close view every method says 55 to 65 %. In the wide
+view, at the same place, Clear Air says 33 %, an early net 31 %, the net of the
+last training 9 %.
+
+A new net becomes the standard only if all three hold:
+
+1. at the barn in the wide view it says at least the 33 % of Clear Air;
+2. at least 1.0 dB better than Clear Air on the 384 new held-out pictures;
+3. no violet woods: in the cleared close view of the barn no more than two
+   points in a hundred more of the ground are violet than with Clear Air (blue
+   at least 12 levels over green, red not under green).
+
+If several do, the one with the best held-out score. If none does, Clear Air's
+own measurement is the standard in One Vision and the net can be chosen with
+`--air net`. The exam scores both on the 136 cases, whichever was taken.
