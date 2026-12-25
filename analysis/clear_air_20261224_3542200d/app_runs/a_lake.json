@@ -1,0 +1,50 @@
+{
+  "app": "Clear Air",
+  "source": "real/lake_clean.mkv",
+  "live": false,
+  "clock": "decoded source PTS",
+  "device": "cpu",
+  "frames_processed": 165,
+  "wall_seconds": 171.47,
+  "source_seconds": 10.933,
+  "frame_ms": {
+    "p50": 951.7,
+    "p95": 1444.0,
+    "max": 1839.6
+  },
+  "replay_frames_skipped": 0,
+  "capture_stats": {},
+  "processed_size": [
+    1440,
+    624
+  ],
+  "pictures_not_cleared": 0,
+  "last_failure": "",
+  "gpu_path": "metal",
+  "gpu_warning": null,
+  "saved": [],
+  "save_error": null,
+  "air_last": {
+    "airlight_bgr_linear": [
+      1.0463999509811401,
+      0.9707000255584717,
+      0.9077000021934509
+    ],
+    "exponent": 1.469,
+    "ground_ramp": [
+      2.301,
+      -0.227,
+      0.817
+    ],
+    "optical_depth_near_far": [
+      0.398,
+      0.608
+    ],
+    "sky_fraction": 0.0,
+    "notes": []
+  },
+  "source_closed": true,
+  "actions": 0,
+  "recorded_frames": 165,
+  "recording": "demo3/a_lake.mp4"
+}

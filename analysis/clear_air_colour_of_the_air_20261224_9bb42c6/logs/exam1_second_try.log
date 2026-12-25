@@ -1,0 +1,51 @@
+mean per row: untouched, before, now
+  wide near   20 cases  PSNR as shown 20.09 20.08 19.89 dB (-0.19)  colour error 11.99  8.76 10.20 (+1.45)  tone matched 23.03 24.37 24.52
+  wide middle 20 cases  PSNR as shown 16.31 19.32 19.11 dB (-0.21)  colour error 14.56 10.50 11.33 (+0.84)  tone matched 20.65 22.63 22.74
+  wide far    15 cases  PSNR as shown 13.35 15.76 16.03 dB (+0.27)  colour error 14.91 16.88 12.42 (-4.46)  tone matched 16.01 18.04 18.10
+  zoom near   20 cases  PSNR as shown 21.67 21.59 20.93 dB (-0.66)  colour error 11.68  8.13 11.11 (+2.97)  tone matched 26.90 26.42 26.58
+  zoom middle 15 cases  PSNR as shown 19.70 20.92 20.65 dB (-0.28)  colour error 14.16 10.99 11.67 (+0.68)  tone matched 25.59 25.18 25.38
+gate 1, rows where PSNR fell by more than 0.1 dB: 4
+gate 2, rows where the colour error rose by more than 0.2: 4
+gate 3, zoomed smoke, near, colour better than untouched: before 2 now 0 of 5
+gate 4, behind the untouched picture, of 90: PSNR before 33 now 34; colour before 32 now 35
+
+pitch      light  wide near 22.5 15.5 15.0 dB, colour 17.1 13.9 19.1 | middle 17.2 16.0 17.5 dB, colour 32.2 22.1 20.5
+pitch      light  zoom near 23.6 20.7 18.6 dB, colour 14.7 6.8 17.1
+pitch      heavy  wide near 19.7 17.6 17.3 dB, colour 23.8 9.8 14.9 | middle 18.3 16.9 16.1 dB, colour 29.9 9.7 15.4 | far 15.9 15.1 17.1 dB, colour 33.0 28.2 12.8
+pitch      heavy  zoom near 19.2 21.3 19.6 dB, colour 23.6 8.8 17.6 | middle 18.5 20.2 20.5 dB, colour 28.3 17.0 17.2
+pitch      dim    wide near 22.0 20.3 18.8 dB, colour 15.7 15.9 20.6 | middle 20.2 20.3 16.7 dB, colour 22.4 15.5 22.5 | far 17.1 17.6 21.3 dB, colour 34.4 34.9 12.7
+pitch      dim    zoom near 22.5 21.5 19.2 dB, colour 15.8 8.6 15.7 | middle 22.1 21.8 19.8 dB, colour 20.2 12.0 13.8
+pitch      smoke  wide near 24.1 17.4 15.8 dB, colour 13.1 13.3 20.2 | middle 20.6 18.3 16.3 dB, colour 18.5 12.8 17.9 | far 18.1 15.7 15.7 dB, colour 24.0 26.8 16.4
+pitch      smoke  zoom near 23.5 23.1 19.6 dB, colour 13.2 7.0 17.0 | middle 21.9 23.1 23.1 dB, colour 18.0 15.7 12.4
+earth      light  wide near 17.0 21.2 21.2 dB, colour 17.2 7.3 7.5 | middle 10.2 16.6 16.7 dB, colour 9.3 5.0 5.5
+earth      light  zoom near 18.1 22.8 21.6 dB, colour 18.3 11.2 17.0
+earth      heavy  wide near 15.3 20.5 20.7 dB, colour 25.7 13.8 13.4 | middle 13.7 20.2 20.0 dB, colour 24.3 15.3 14.9 | far 11.1 17.3 16.7 dB, colour 11.7 9.3 9.6
+earth      heavy  zoom near 16.4 19.6 20.1 dB, colour 27.0 22.4 18.9 | middle 14.3 18.6 18.4 dB, colour 25.7 21.0 18.4
+earth      dim    wide near 15.9 18.8 18.8 dB, colour 18.5 7.6 7.7 | middle 14.7 20.4 20.5 dB, colour 17.2 9.4 9.3 | far 11.2 18.0 17.8 dB, colour 7.2 5.4 5.4
+earth      dim    zoom near 17.7 22.2 22.0 dB, colour 20.1 12.4 16.6 | middle 15.9 21.3 20.2 dB, colour 19.1 11.7 15.5
+earth      smoke  wide near 16.8 20.5 20.5 dB, colour 13.4 7.6 7.1 | middle 14.5 19.2 19.4 dB, colour 12.7 10.5 8.8 | far 9.8 12.7 12.8 dB, colour 11.5 17.3 13.1
+earth      smoke  zoom near 17.2 21.8 20.8 dB, colour 14.8 10.5 16.5 | middle 17.4 21.1 19.3 dB, colour 16.8 14.4 21.6
+track      light  wide near 18.8 18.3 18.5 dB, colour 8.0 5.5 6.8 | middle 9.5 16.9 18.1 dB, colour 10.5 8.2 6.3
+track      light  zoom near 23.1 17.8 17.8 dB, colour 4.7 3.6 4.2
+track      heavy  wide near 17.4 15.1 14.9 dB, colour 6.1 4.3 7.9 | middle 17.2 16.1 16.3 dB, colour 11.3 5.2 7.7 | far 9.7 13.2 13.2 dB, colour 10.2 10.5 7.7
+track      heavy  zoom near 23.1 15.6 15.7 dB, colour 4.0 3.5 5.6 | middle 19.6 15.2 15.7 dB, colour 7.1 4.9 5.8
+track      dim    wide near 20.9 18.9 18.6 dB, colour 5.4 5.8 9.4 | middle 17.3 18.7 18.6 dB, colour 9.9 6.8 9.5 | far 10.2 18.5 17.1 dB, colour 8.0 6.7 6.8
+track      dim    zoom near 23.6 18.0 18.0 dB, colour 3.2 4.3 5.1 | middle 21.0 16.2 16.4 dB, colour 6.1 4.8 5.4
+track      smoke  wide near 19.5 18.1 18.3 dB, colour 6.4 8.4 5.5 | middle 15.5 17.8 18.4 dB, colour 10.5 12.9 9.1 | far 9.0 10.3 10.2 dB, colour 12.7 20.4 16.8
+track      smoke  zoom near 22.4 18.3 18.5 dB, colour 5.1 8.8 6.1 | middle 20.9 17.0 17.2 dB, colour 7.6 10.5 6.9
+palms      light  wide near 20.8 22.5 22.5 dB, colour 12.2 5.7 5.6 | middle 11.1 18.3 18.3 dB, colour 14.5 9.3 9.2
+palms      light  zoom near 23.5 25.5 25.9 dB, colour 10.6 4.7 5.4
+palms      heavy  wide near 19.7 20.4 20.4 dB, colour 16.8 5.6 6.5 | middle 18.2 21.3 21.4 dB, colour 18.8 5.0 5.0 | far 11.5 15.8 16.1 dB, colour 15.8 13.3 9.7
+palms      heavy  zoom near 19.0 23.9 24.3 dB, colour 16.9 6.0 4.2 | middle 18.9 23.8 25.6 dB, colour 18.2 9.4 4.6
+palms      dim    wide near 22.6 25.4 25.4 dB, colour 10.9 8.5 8.8 | middle 18.2 26.4 25.9 dB, colour 13.8 6.2 6.4 | far 12.0 19.4 19.0 dB, colour 12.8 9.4 6.4
+palms      dim    zoom near 22.0 25.7 25.9 dB, colour 10.8 4.9 5.2 | middle 22.9 25.5 26.0 dB, colour 13.2 5.0 5.7
+palms      smoke  wide near 23.6 22.6 22.8 dB, colour 7.2 7.1 7.3 | middle 16.2 22.1 21.8 dB, colour 8.8 5.5 6.0 | far 11.2 13.4 13.3 dB, colour 8.8 8.7 8.8
+palms      smoke  zoom near 23.4 23.1 23.0 dB, colour 7.0 11.0 11.7 | middle 19.2 23.7 24.3 dB, colour 10.6 9.1 8.7
+reef       light  wide near 22.4 20.6 20.7 dB, colour 4.3 7.6 7.7 | middle 17.9 20.3 20.3 dB, colour 4.1 10.7 10.9
+reef       light  zoom near 25.1 21.6 20.6 dB, colour 4.9 5.9 6.7
+reef       heavy  wide near 19.8 23.6 23.2 dB, colour 5.2 6.2 7.3 | middle 18.3 21.7 20.8 dB, colour 5.5 8.3 10.1 | far 17.7 17.7 17.5 dB, colour 6.6 17.7 17.7
+reef       heavy  zoom near 22.8 26.4 25.9 dB, colour 6.0 6.3 6.6 | middle 20.9 24.4 23.6 dB, colour 6.4 7.4 7.6
+reef       dim    wide near 21.9 22.9 22.8 dB, colour 4.3 8.0 8.9 | middle 19.7 20.2 20.2 dB, colour 5.0 11.1 12.6 | far 19.1 14.9 15.6 dB, colour 7.4 22.1 20.0
+reef       dim    zoom near 24.7 23.3 22.6 dB, colour 4.7 6.0 8.1 | middle 22.1 20.9 20.3 dB, colour 5.2 7.0 9.0
+reef       smoke  wide near 21.0 21.3 21.6 dB, colour 8.4 13.3 11.9 | middle 17.6 18.8 19.1 dB, colour 12.2 20.2 18.9 | far 16.6 16.8 16.9 dB, colour 19.5 22.6 22.5
+reef       smoke  zoom near 22.2 19.6 18.7 dB, colour 8.2 10.1 17.1 | middle 20.0 21.2 19.2 dB, colour 10.0 15.0 22.6

@@ -1,0 +1,45 @@
+
+forest.mkv / light / wide: veil error 0.019, airlight error 0.0428, exponent error 0.163
+  decoded      near: 21.84 dB 0.678 dE  8.0 c 0.36 r 0.91  middle: 18.14 dB 0.571 dE  5.2 c 0.34 r 0.93
+  clear_air    near: 28.33 dB 0.829 dE  4.0 c 1.03 r 0.94  middle: 24.18 dB 0.764 dE  5.2 c 0.74 r 0.93
+  oracle       near: 30.65 dB 0.828 dE  2.7 c 0.90 r 0.95  middle: 25.03 dB 0.760 dE  5.5 c 0.94 r 0.94
+
+mean over the wide cases
+  decoded      near: 21.84 dB 0.678 dE  8.0 c 0.36 r 0.91  middle: 18.14 dB 0.571 dE  5.2 c 0.34 r 0.93
+  clear_air    near: 28.33 dB 0.829 dE  4.0 c 1.03 r 0.94  middle: 24.18 dB 0.764 dE  5.2 c 0.74 r 0.93
+  oracle       near: 30.65 dB 0.828 dE  2.7 c 0.90 r 0.95  middle: 25.03 dB 0.760 dE  5.5 c 0.94 r 0.94
+
+hover lake_clean.mkv@6: 12.2 frames agree, shimmer decoded 0.534, steady 0.814, single 2.314
+  kept  0.96  3x3 px, (5, 5, 5) codes, 2.0 px a frame
+  kept  1.01  3x4 px, (-6, -6, -6) codes, 2.0 px a frame
+  kept  0.51  4x4 px, (4, 4, 4) codes, 1.5 px a frame
+  kept  0.68  6x6 px, (3, 3, 3) codes, 1.0 px a frame
+  kept  0.99  6x6 px, (5, 5, 5) codes, 1.5 px a frame
+  kept  0.93  8x8 px, (5, 5, 5) codes, 0.5 px a frame
+  kept  0.50  10x8 px, (2, 2, 2) codes, 1.0 px a frame
+  kept  1.01  8x5 px, (0, -9, 30) codes, 1.5 px a frame
+  kept  0.99  6x6 px, (0, -7, 25) codes, 2.0 px a frame
+
+hover skyline_clean.mkv@16: 12.4 frames agree, shimmer decoded 0.533, steady 0.869, single 2.529
+  kept  0.90  3x3 px, (5, 5, 5) codes, 2.0 px a frame
+  kept  0.97  3x4 px, (-6, -6, -6) codes, 2.0 px a frame
+  kept  0.73  4x4 px, (4, 4, 4) codes, 1.5 px a frame
+  kept  0.58  6x6 px, (3, 3, 3) codes, 1.0 px a frame
+  kept  1.02  6x6 px, (5, 5, 5) codes, 1.5 px a frame
+  kept  0.94  8x8 px, (5, 5, 5) codes, 0.5 px a frame
+  kept  0.48  10x8 px, (2, 2, 2) codes, 1.0 px a frame
+  kept  0.99  8x5 px, (0, -9, 30) codes, 1.5 px a frame
+  kept  1.02  6x6 px, (0, -7, 25) codes, 2.0 px a frame
+
+hover cove_clean.mkv@10: 9.9 frames agree, shimmer decoded 0.694, steady 0.838, single 2.002
+  kept  0.52  3x3 px, (5, 5, 5) codes, 2.0 px a frame
+  kept  0.82  3x4 px, (-6, -6, -6) codes, 2.0 px a frame
+  kept  0.38  4x4 px, (4, 4, 4) codes, 1.5 px a frame
+  kept  0.51  6x6 px, (3, 3, 3) codes, 1.0 px a frame
+  kept  0.88  6x6 px, (5, 5, 5) codes, 1.5 px a frame
+  kept  0.81  8x8 px, (5, 5, 5) codes, 0.5 px a frame
+  kept  0.75  10x8 px, (2, 2, 2) codes, 1.0 px a frame
+  kept  1.00  8x5 px, (0, -9, 30) codes, 1.5 px a frame
+  kept  1.00  6x6 px, (0, -7, 25) codes, 2.0 px a frame
+
+wrote final3/hover/scores.json

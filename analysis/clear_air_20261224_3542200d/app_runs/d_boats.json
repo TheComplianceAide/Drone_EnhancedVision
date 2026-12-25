@@ -1,0 +1,50 @@
+{
+  "app": "Clear Air",
+  "source": "real/skyline_clean.mkv",
+  "live": false,
+  "clock": "decoded source PTS",
+  "device": "cpu",
+  "frames_processed": 180,
+  "wall_seconds": 145.08,
+  "source_seconds": 11.933,
+  "frame_ms": {
+    "p50": 720.7,
+    "p95": 1137.3,
+    "max": 1432.2
+  },
+  "replay_frames_skipped": 0,
+  "capture_stats": {},
+  "processed_size": [
+    1440,
+    624
+  ],
+  "pictures_not_cleared": 0,
+  "last_failure": "",
+  "gpu_path": "metal",
+  "gpu_warning": null,
+  "saved": [],
+  "save_error": null,
+  "air_last": {
+    "airlight_bgr_linear": [
+      0.8497999906539917,
+      0.8066999912261963,
+      0.7773000001907349
+    ],
+    "exponent": 1.601,
+    "ground_ramp": [
+      2.579,
+      0.077,
+      0.0
+    ],
+    "optical_depth_near_far": [
+      0.342,
+      0.586
+    ],
+    "sky_fraction": 0.0,
+    "notes": []
+  },
+  "source_closed": true,
+  "actions": 0,
+  "recorded_frames": 180,
+  "recording": "demo3/d_boats.mp4"
+}

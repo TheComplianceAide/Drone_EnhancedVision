@@ -1,0 +1,9 @@
+skyline, frames 0-899 900 largest: 691: 15.4 (before 15.4, source 5.3), 692: 12.0 (before 12.0, source 5.2), 111: 9.4 (before 26.8, source 10.0), 729: 6.4 (before 6.6, source 4.1), 119: 6.4 (before 5.4, source 1.3), 120: 5.3 (before 4.1, source 1.1), 116: 5.0 (before 4.2, source 1.0), 121: 5.0 (before 3.4, source 1.2)
+   sum of steps beyond the source: new 148.0 before 158.0 mean level new 129.8 before 120.4 source 155.5
+lake, frames 690-1099 410 largest: 799: 9.9 (before 9.9, source 10.8), 751: 7.0 (before 12.7, source 8.6), 819: 7.0 (before 6.7, source 0.0), 820: 6.3 (before 6.4, source 5.4), 888: 6.0 (before 6.0, source 5.2), 818: 4.9 (before 4.8, source 5.7), 882: 4.3 (before 4.2, source 3.7), 795: 4.2 (before 4.2, source 3.8)
+   sum of steps beyond the source: new 62.0 before 79.0 mean level new 117.2 before 115.0 source 127.3
+cove, frames 700-1199 500 largest: 826: 6.7 (before 4.8, source 0.9), 822: 5.5 (before 2.6, source 3.1), 815: 4.3 (before 4.7, source 2.2), 819: 3.5 (before 3.6, source 0.8), 816: 3.4 (before 3.6, source 1.9), 823: 3.4 (before 0.3, source 2.1), 824: 3.4 (before 0.5, source 1.6), 817: 3.2 (before 3.3, source 0.8)
+   sum of steps beyond the source: new 50.0 before 44.0 mean level new 134.8 before 129.0 source 175.2
+skyline, frames 0-899: same input as the second receipt True , largest difference of the cleared picture from it 0.0 levels
+lake, frames 690-1099: same input as the second receipt True , largest difference of the cleared picture from it 0.07 levels
+cove, frames 700-1199: same input as the second receipt True , largest difference of the cleared picture from it 0.08 levels

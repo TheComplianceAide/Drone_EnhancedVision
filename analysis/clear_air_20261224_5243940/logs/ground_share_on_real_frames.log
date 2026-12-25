@@ -1,0 +1,6 @@
+real/skyline_clean.mkv 301 sky frames 81 share (m-v)/(A-v) there, quantiles 10/50/90 [0.17 0.18 0.27] A [0.49 0.53 0.56]
+   no sky 216 A old/new/wide/hi medians [np.float64(0.79), np.float64(0.79), np.float64(0.79), np.float64(0.78)] new/old quantiles [0.9  0.91 0.99 1.   1.02] level 0.456 mean 0.512
+real/lake_clean.mkv 651 sky frames 16 share (m-v)/(A-v) there, quantiles 10/50/90 [0.25 0.26 0.33] A [0.31 0.32 0.45]
+   no sky 629 A old/new/wide/hi medians [np.float64(0.72), np.float64(0.8), np.float64(0.82), np.float64(0.77)] new/old quantiles [1.   1.   1.04 1.12 1.15] level 0.133 mean 0.342
+real/cove_clean.mkv 619 sky frames 0 share (m-v)/(A-v) there, quantiles 10/50/90  A 
+   no sky 619 A old/new/wide/hi medians [np.float64(0.92), np.float64(0.92), np.float64(0.93), np.float64(0.91)] new/old quantiles [0.99 0.99 1.   1.01 1.01] level 0.369 mean 0.456

@@ -1,0 +1,2 @@
+cd WORK; mkdir -p dark; export OMP_WAIT_POLICY=passive DRONE_VISION_NO_RELAUNCH=1 OMP_NUM_THREADS=1
+for v in old new; do REPO/.venv/bin/python SCRATCH/$v/clear_air_validation.py --clear clips/coast.mkv --clear clips/lane_dark.mkv --clear clips/shore_dark.mkv --air light,heavy,dim,smoke --metered --methods decoded,clear_air --frames 40 --samples 3 --jobs 4 --device cpu --output-dir dark/$v > dark/$v.log 2>&1; done; echo finished > dark/done

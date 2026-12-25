@@ -1,0 +1,3 @@
+publisher killed at 20 s
+rtmp/live.sh: line 4: 13179 Killed                  ffmpeg -v error -re -i pub.flv -c copy -f flv rtmp://127.0.0.1:1935/live/mavic3
+publisher back at 28 s

@@ -1,0 +1,36 @@
+mean per row: untouched, before, now
+  wide near   12 cases  PSNR as shown 19.75 21.52 22.91 dB (+1.39)  colour error  7.50  6.38  5.62 (-0.76)  tone matched 22.29 24.42 24.32
+  wide middle 11 cases  PSNR as shown 16.83 18.04 19.03 dB (+1.00)  colour error  7.69  7.11  6.01 (-1.10)  tone matched 19.76 22.02 21.82
+  wide far     8 cases  PSNR as shown 12.70 12.59 13.13 dB (+0.54)  colour error  7.08  8.18  6.93 (-1.25)  tone matched 15.11 16.27 16.00
+  zoom near   12 cases  PSNR as shown 19.05 22.18 22.23 dB (+0.05)  colour error  8.38  7.79  5.85 (-1.95)  tone matched 24.85 26.08 26.15
+  zoom middle 10 cases  PSNR as shown 17.17 18.46 19.65 dB (+1.20)  colour error  8.44  8.70  5.83 (-2.87)  tone matched 21.87 23.00 23.02
+  zoom far     3 cases  PSNR as shown 15.13 11.19 14.08 dB (+2.89)  colour error  4.52  5.98  3.55 (-2.43)  tone matched 16.39 16.39 16.30
+gate 1, rows where PSNR fell by more than 0.1 dB: 0
+gate 2, rows where the colour error rose by more than 0.2: 0
+gate 3, zoomed smoke, near, colour better than untouched: before 2 now 2 of 3
+gate 4, behind the untouched picture, of 56: PSNR before 13 now 8; colour before 22 now 16
+
+coast      light  wide near 19.0 20.9 23.5 dB, colour 6.9 5.1 4.8
+coast      light  zoom near 19.2 21.9 23.2 dB, colour 8.6 7.4 6.3
+coast      heavy  wide near 15.4 19.4 20.4 dB, colour 8.9 5.9 6.2 | middle 15.0 17.9 18.8 dB, colour 7.8 7.0 7.5 | far 11.5 12.5 13.3 dB, colour 7.2 7.8 9.8
+coast      heavy  zoom near 15.0 18.5 20.4 dB, colour 10.0 7.0 6.3 | middle 14.8 17.8 19.4 dB, colour 10.7 8.6 7.5
+coast      dim    wide near 17.2 19.3 22.1 dB, colour 6.9 5.9 5.2 | middle 16.9 16.4 19.7 dB, colour 6.2 6.3 5.5
+coast      dim    zoom near 17.6 23.0 23.6 dB, colour 8.2 7.2 7.0 | middle 17.5 19.5 20.6 dB, colour 8.9 7.9 7.4
+coast      smoke  wide near 17.9 19.4 23.0 dB, colour 5.9 11.8 6.4 | middle 16.9 16.1 17.2 dB, colour 7.3 11.9 8.8 | far 9.6 7.6 7.9 dB, colour 10.6 14.3 13.9
+coast      smoke  zoom near 17.5 19.1 22.7 dB, colour 5.6 26.8 6.6 | middle 15.1 16.0 16.3 dB, colour 6.8 28.1 8.4
+lane_dark  light  wide near 18.2 21.3 23.9 dB, colour 12.0 4.4 5.7 | middle 12.7 14.4 16.3 dB, colour 9.6 6.1 6.0
+lane_dark  light  zoom near 19.4 22.8 24.6 dB, colour 13.3 6.5 6.7
+lane_dark  heavy  wide near 18.4 22.6 22.3 dB, colour 13.4 10.7 9.7 | middle 17.1 20.1 19.6 dB, colour 14.6 11.7 10.6 | far 13.6 14.5 14.0 dB, colour 6.8 5.3 5.2
+lane_dark  heavy  zoom near 17.9 21.2 21.2 dB, colour 18.3 11.7 11.9 | middle 16.9 18.5 19.4 dB, colour 16.5 9.8 10.1
+lane_dark  dim    wide near 19.6 20.8 24.6 dB, colour 11.8 4.7 6.4 | middle 16.6 18.6 21.0 dB, colour 11.7 5.7 6.3 | far 13.8 14.4 16.0 dB, colour 7.8 6.8 6.2
+lane_dark  dim    zoom near 20.2 22.7 24.1 dB, colour 14.4 7.2 7.3 | middle 16.7 22.8 24.4 dB, colour 12.6 5.7 5.5
+lane_dark  smoke  wide near 19.2 20.9 22.7 dB, colour 9.8 10.9 5.7 | middle 16.2 15.8 17.9 dB, colour 10.3 14.7 6.4 | far 12.7 10.8 12.1 dB, colour 8.9 20.1 8.8
+lane_dark  smoke  zoom near 19.4 21.8 22.4 dB, colour 11.0 5.9 4.9 | middle 16.3 18.0 18.6 dB, colour 15.2 10.1 7.2
+shore_dark light  wide near 21.2 22.2 21.7 dB, colour 1.8 4.1 4.0 | middle 13.8 15.0 15.1 dB, colour 4.0 2.4 2.3
+shore_dark light  zoom near 20.4 24.7 21.5 dB, colour 1.8 3.3 3.1 | middle 14.5 13.2 16.1 dB, colour 3.6 4.9 2.6
+shore_dark heavy  wide near 23.6 22.8 21.8 dB, colour 2.3 4.2 4.5 | middle 22.3 22.9 22.5 dB, colour 2.6 4.4 4.8 | far 13.5 12.6 13.5 dB, colour 2.7 1.3 1.7
+shore_dark heavy  zoom near 20.2 20.1 18.6 dB, colour 0.9 3.1 3.3 | middle 20.8 21.2 20.0 dB, colour 1.1 3.2 3.4 | far 15.1 12.2 14.0 dB, colour 2.0 1.0 1.0
+shore_dark dim    wide near 24.4 25.4 25.7 dB, colour 1.8 4.2 4.3 | middle 19.8 21.9 21.9 dB, colour 2.4 3.7 3.8 | far 13.5 14.4 14.3 dB, colour 3.1 2.3 2.3
+shore_dark dim    zoom near 21.2 27.0 24.2 dB, colour 1.0 3.0 3.2 | middle 20.2 20.6 22.0 dB, colour 1.6 2.8 2.9 | far 15.2 12.1 15.5 dB, colour 2.5 2.1 1.9
+shore_dark smoke  wide near 22.8 23.3 23.3 dB, colour 8.5 4.7 4.6 | middle 17.8 19.2 19.3 dB, colour 8.2 4.2 4.0 | far 13.4 13.9 13.9 dB, colour 9.7 7.6 7.6
+shore_dark smoke  zoom near 20.5 23.4 20.3 dB, colour 7.7 4.4 3.7 | middle 18.9 17.1 19.9 dB, colour 7.4 5.9 3.3 | far 15.1 9.3 12.7 dB, colour 9.1 14.9 7.8

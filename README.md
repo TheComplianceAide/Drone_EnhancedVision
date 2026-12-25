@@ -174,6 +174,12 @@ Note: None of the Python scripts publish RTMP. They are viewers/consumers. The d
 
 ## Script Catalog (Latest Behavior)
 
+- **`_ClearAir.py` — Astra Clear Air (experimental, one window).** Takes haze out of the live picture. It
+  measures the brightness and colour of the air and how much of it is in front of every point, from the
+  picture alone, and undoes it; detail the video link destroyed is left alone. Follows zoom, turns and the
+  camera's exposure without a control to set. **Space** shows the untouched picture, **C** compares.
+  Non-generative. GPU required from the launcher. How it works, limits and checks:
+  [CLEAR_AIR.md](CLEAR_AIR.md). Not flight-validated; the launcher default mission is unchanged.
 - **`_FableView.py` — Astra Fable View (experimental, one window).** Motion detection, a stabilised
   multi-frame zoom and automatic night handling share one camera-motion estimate and one screen. Click a
   numbered mover to follow it, click anywhere else to inspect that ground, press **F** to follow the

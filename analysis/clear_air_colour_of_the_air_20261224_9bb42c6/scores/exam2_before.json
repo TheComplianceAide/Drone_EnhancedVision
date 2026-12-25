@@ -1,0 +1,7733 @@
+{
+ "command": "clear_air_validation.py --clear clips/football.mkv --clear clips/road.mkv --clear clips/meadow.mkv --clear clips/dryfield.mkv --clear clips/lawn.mkv --air light,heavy,dim,smoke --metered --methods decoded,clear_air --frames 40 --samples 3 --jobs 4 --device cpu --output-dir exam2/base",
+ "machine": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+ "python": "3.11.18",
+ "opencv": "5.1.0",
+ "device": "cpu",
+ "atmospheres": {
+  "light": [
+   [
+    0.7,
+    0.66,
+    0.62
+   ],
+   1.1,
+   0.12,
+   1.1,
+   0.0,
+   0.6,
+   "flat"
+  ],
+  "heavy": [
+   [
+    0.62,
+    0.6,
+    0.57
+   ],
+   0.9,
+   0.45,
+   2.4,
+   0.0,
+   0.6,
+   "flat"
+  ],
+  "dim": [
+   [
+    0.31,
+    0.3,
+    0.29
+   ],
+   1.1,
+   0.35,
+   1.9,
+   0.0,
+   0.6,
+   "flat"
+  ],
+  "smoke": [
+   [
+    0.35,
+    0.45,
+    0.55
+   ],
+   0.5,
+   0.35,
+   1.7,
+   0.25,
+   0.6,
+   "hills"
+  ]
+ },
+ "code_sha256": {
+  "clear_air_atmosphere.py": "34e84594b156501d57b3b466adb5745f76bda3869702417a41e402d0b52dd5f3",
+  "clear_air_engine.py": "ff6f284048f3bbc59eeeeb1d87f9ed6aaa8d8b2e35db685d490ebca29b0c9874",
+  "clear_air_memory.py": "49de31e498243da26d98aac77fb0bdd702d07e70a24600d9e7a3bbc3ec1bbf0b",
+  "clear_air_ops.py": "44a2aebcb3f69ee6c6ab3994f82517317fcd98cdb96feb27d633bf5d9520a02c",
+  "clear_air_validation.py": "24beb8ca2fc04c18c41a725412360384013ba0dc32d93617f2fbfcd6e30825fa"
+ },
+ "means": {
+  "wide": {
+   "decoded": {
+    "near": {
+     "share": 0.4633,
+     "psnr": 22.9147,
+     "ssim": 0.8172,
+     "colour_error": 6.2868,
+     "psnr_as_shown": 17.8218,
+     "colour_error_as_shown": 13.1688,
+     "contrast": [
+      0.6876,
+      0.8577,
+      0.934,
+      0.9735
+     ],
+     "correlation": [
+      0.7648,
+      0.9143,
+      0.9518,
+      0.9679
+     ],
+     "flicker": 8.1245
+    },
+    "middle": {
+     "share": 0.3781,
+     "psnr": 20.1423,
+     "ssim": 0.7436,
+     "colour_error": 6.1187,
+     "psnr_as_shown": 14.7593,
+     "colour_error_as_shown": 13.2039,
+     "contrast": [
+      0.4999,
+      0.6439,
+      0.7194,
+      0.7546
+     ],
+     "correlation": [
+      0.7219,
+      0.8868,
+      0.9346,
+      0.9527
+     ],
+     "flicker": 11.2805
+    },
+    "far": {
+     "share": 0.1496,
+     "psnr": 14.9627,
+     "ssim": 0.6061,
+     "colour_error": 8.0242,
+     "psnr_as_shown": 12.3651,
+     "colour_error_as_shown": 13.0829,
+     "contrast": [
+      0.1825,
+      0.2739,
+      0.3322,
+      0.3626
+     ],
+     "correlation": [
+      0.5504,
+      0.7847,
+      0.8714,
+      0.9027
+     ],
+     "flicker": 15.3708
+    },
+    "edge": {
+     "share": 0.0627,
+     "psnr": 12.8883,
+     "ssim": 0.5374,
+     "colour_error": 8.0789,
+     "psnr_as_shown": 12.0522,
+     "colour_error_as_shown": 12.5794,
+     "contrast": [
+      0.0551,
+      0.0991,
+      0.1379,
+      0.1659
+     ],
+     "correlation": [
+      0.327,
+      0.5966,
+      0.7396,
+      0.8202
+     ],
+     "flicker": 16.1508
+    }
+   },
+   "clear_air": {
+    "near": {
+     "share": 0.4633,
+     "psnr": 24.4338,
+     "ssim": 0.8388,
+     "colour_error": 6.5297,
+     "psnr_as_shown": 23.0475,
+     "colour_error_as_shown": 7.621,
+     "contrast": [
+      0.8028,
+      0.9895,
+      1.0491,
+      1.0767
+     ],
+     "correlation": [
+      0.7666,
+      0.9229,
+      0.9616,
+      0.9779
+     ],
+     "flicker": 8.6561
+    },
+    "middle": {
+     "share": 0.3781,
+     "psnr": 21.618,
+     "ssim": 0.7855,
+     "colour_error": 6.4027,
+     "psnr_as_shown": 19.4378,
+     "colour_error_as_shown": 9.4907,
+     "contrast": [
+      0.6744,
+      0.8563,
+      0.9243,
+      0.9493
+     ],
+     "correlation": [
+      0.729,
+      0.8972,
+      0.9467,
+      0.9653
+     ],
+     "flicker": 10.3025
+    },
+    "far": {
+     "share": 0.1496,
+     "psnr": 16.2553,
+     "ssim": 0.6588,
+     "colour_error": 8.4227,
+     "psnr_as_shown": 14.5847,
+     "colour_error_as_shown": 14.6862,
+     "contrast": [
+      0.2743,
+      0.4174,
+      0.5004,
+      0.5431
+     ],
+     "correlation": [
+      0.5596,
+      0.7722,
+      0.8597,
+      0.8945
+     ],
+     "flicker": 13.6442
+    },
+    "edge": {
+     "share": 0.0627,
+     "psnr": 13.6228,
+     "ssim": 0.5595,
+     "colour_error": 8.2128,
+     "psnr_as_shown": 12.755,
+     "colour_error_as_shown": 12.5517,
+     "contrast": [
+      0.0671,
+      0.1361,
+      0.2058,
+      0.266
+     ],
+     "correlation": [
+      0.3457,
+      0.5716,
+      0.7112,
+      0.8064
+     ],
+     "flicker": 15.7466
+    }
+   },
+   "oracle": {
+    "near": {
+     "share": 0.4633,
+     "psnr": 29.3385,
+     "ssim": 0.8604,
+     "colour_error": 3.4718,
+     "psnr_as_shown": 22.3577,
+     "colour_error_as_shown": 3.6362,
+     "contrast": [
+      0.6563,
+      0.8275,
+      0.9057,
+      0.9508
+     ],
+     "correlation": [
+      0.7806,
+      0.9385,
+      0.9751,
+      0.9899
+     ]
+    },
+    "middle": {
+     "share": 0.3781,
+     "psnr": 26.96,
+     "ssim": 0.8061,
+     "colour_error": 4.1613,
+     "psnr_as_shown": 20.1618,
+     "colour_error_as_shown": 4.9073,
+     "contrast": [
+      0.6208,
+      0.8073,
+      0.909,
+      0.9669
+     ],
+     "correlation": [
+      0.7297,
+      0.9109,
+      0.9612,
+      0.9821
+     ]
+    },
+    "far": {
+     "share": 0.1496,
+     "psnr": 22.6311,
+     "ssim": 0.7094,
+     "colour_error": 7.5984,
+     "psnr_as_shown": 16.782,
+     "colour_error_as_shown": 9.734,
+     "contrast": [
+      0.4533,
+      0.6994,
+      0.8723,
+      0.9795
+     ],
+     "correlation": [
+      0.541,
+      0.8041,
+      0.9067,
+      0.9545
+     ]
+    },
+    "edge": {
+     "share": 0.0627,
+     "psnr": 17.9978,
+     "ssim": 0.5841,
+     "colour_error": 13.3,
+     "psnr_as_shown": 12.0572,
+     "colour_error_as_shown": 15.6983,
+     "contrast": [
+      0.2752,
+      0.5077,
+      0.7333,
+      0.9012
+     ],
+     "correlation": [
+      0.309,
+      0.5724,
+      0.7215,
+      0.8237
+     ]
+    }
+   }
+  },
+  "zoom": {
+   "decoded": {
+    "near": {
+     "share": 0.6282,
+     "psnr": 27.187,
+     "ssim": 0.8525,
+     "colour_error": 3.7112,
+     "psnr_as_shown": 18.726,
+     "colour_error_as_shown": 13.4997,
+     "contrast": [
+      0.6961,
+      0.8714,
+      0.9472,
+      0.9812
+     ],
+     "correlation": [
+      0.7758,
+      0.9306,
+      0.969,
+      0.9844
+     ],
+     "flicker": 7.0714
+    },
+    "middle": {
+     "share": 0.4288,
+     "psnr": 23.9462,
+     "ssim": 0.7773,
+     "colour_error": 4.7891,
+     "psnr_as_shown": 15.6709,
+     "colour_error_as_shown": 13.7313,
+     "contrast": [
+      0.5868,
+      0.7463,
+      0.8232,
+      0.8613
+     ],
+     "correlation": [
+      0.7603,
+      0.9212,
+      0.9623,
+      0.9788
+     ],
+     "flicker": 8.9803
+    }
+   },
+   "clear_air": {
+    "near": {
+     "share": 0.6282,
+     "psnr": 26.1835,
+     "ssim": 0.8389,
+     "colour_error": 4.7362,
+     "psnr_as_shown": 22.6517,
+     "colour_error_as_shown": 9.3437,
+     "contrast": [
+      0.8177,
+      0.9969,
+      1.0393,
+      1.0465
+     ],
+     "correlation": [
+      0.7644,
+      0.9225,
+      0.9624,
+      0.9777
+     ],
+     "flicker": 9.2531
+    },
+    "middle": {
+     "share": 0.4288,
+     "psnr": 24.0973,
+     "ssim": 0.7773,
+     "colour_error": 5.8496,
+     "psnr_as_shown": 21.5556,
+     "colour_error_as_shown": 10.2631,
+     "contrast": [
+      0.7461,
+      0.9182,
+      0.9741,
+      0.9915
+     ],
+     "correlation": [
+      0.7521,
+      0.9167,
+      0.96,
+      0.9764
+     ],
+     "flicker": 10.1791
+    }
+   },
+   "oracle": {
+    "near": {
+     "share": 0.6282,
+     "psnr": 31.189,
+     "ssim": 0.8695,
+     "colour_error": 2.9012,
+     "psnr_as_shown": 23.2585,
+     "colour_error_as_shown": 3.5972,
+     "contrast": [
+      0.6686,
+      0.8476,
+      0.9298,
+      0.9737
+     ],
+     "correlation": [
+      0.7733,
+      0.9362,
+      0.9759,
+      0.9915
+     ]
+    },
+    "middle": {
+     "share": 0.4288,
+     "psnr": 29.2036,
+     "ssim": 0.8258,
+     "colour_error": 3.5078,
+     "psnr_as_shown": 21.7396,
+     "colour_error_as_shown": 4.1615,
+     "contrast": [
+      0.6568,
+      0.8426,
+      0.9335,
+      0.9806
+     ],
+     "correlation": [
+      0.7593,
+      0.9326,
+      0.9738,
+      0.99
+     ]
+    }
+   }
+  }
+ },
+ "cases": [
+  {
+   "clip": "football.mkv",
+   "clip_sha256": "0e56376fefc12eae94b18c416d54afabedbc31cf0530b4859444f29d7519eb10",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/football_light.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.844,
+      "psnr": 23.85,
+      "ssim": 0.763,
+      "colour_error": 6.4933,
+      "psnr_as_shown": 20.8933,
+      "colour_error_as_shown": 13.54,
+      "contrast": [
+       0.6603,
+       0.874,
+       0.9293,
+       0.922
+      ],
+      "correlation": [
+       0.865,
+       0.9637,
+       0.9793,
+       0.978
+      ],
+      "flicker": 10.4647
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 14.4933,
+      "ssim": 0.5694,
+      "colour_error": 7.8733,
+      "psnr_as_shown": 12.0767,
+      "colour_error_as_shown": 13.9233,
+      "contrast": [
+       0.359,
+       0.5027,
+       0.5497,
+       0.5573
+      ],
+      "correlation": [
+       0.7917,
+       0.9217,
+       0.9483,
+       0.9593
+      ],
+      "flicker": 13.8993
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.844,
+      "psnr": 26.53,
+      "ssim": 0.8047,
+      "colour_error": 3.7967,
+      "psnr_as_shown": 23.0033,
+      "colour_error_as_shown": 5.3933,
+      "contrast": [
+       0.828,
+       1.0243,
+       1.037,
+       1.0313
+      ],
+      "correlation": [
+       0.8733,
+       0.9767,
+       0.9927,
+       0.995
+      ],
+      "flicker": 9.9713
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 20.4,
+      "ssim": 0.708,
+      "colour_error": 9.78,
+      "psnr_as_shown": 21.0467,
+      "colour_error_as_shown": 13.6833,
+      "contrast": [
+       0.624,
+       0.865,
+       0.9013,
+       0.9123
+      ],
+      "correlation": [
+       0.817,
+       0.946,
+       0.9773,
+       0.988
+      ],
+      "flicker": 11.829
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.844,
+      "psnr": 28.59,
+      "ssim": 0.8105,
+      "colour_error": 2.8433,
+      "psnr_as_shown": 22.6367,
+      "colour_error_as_shown": 3.4067,
+      "contrast": [
+       0.748,
+       0.9333,
+       0.9687,
+       0.9827
+      ],
+      "correlation": [
+       0.8803,
+       0.9803,
+       0.9953,
+       0.998
+      ]
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 24.6733,
+      "ssim": 0.7398,
+      "colour_error": 5.09,
+      "psnr_as_shown": 20.36,
+      "colour_error_as_shown": 5.8467,
+      "contrast": [
+       0.6573,
+       0.896,
+       0.952,
+       0.979
+      ],
+      "correlation": [
+       0.8053,
+       0.955,
+       0.986,
+       0.995
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2514.5,
+     "p90": 2683.7,
+     "max": 2794.3
+    }
+   },
+   "veil_rms": 0.0812,
+   "airlight_error": 0.1546,
+   "exponent_error": 0.136
+  },
+  {
+   "clip": "football.mkv",
+   "clip_sha256": "0e56376fefc12eae94b18c416d54afabedbc31cf0530b4859444f29d7519eb10",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/football_light_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.954,
+      "psnr": 27.8833,
+      "ssim": 0.7997,
+      "colour_error": 3.2133,
+      "psnr_as_shown": 21.73,
+      "colour_error_as_shown": 13.2833,
+      "contrast": [
+       0.692,
+       0.92,
+       0.9573,
+       0.9663
+      ],
+      "correlation": [
+       0.8587,
+       0.982,
+       0.996,
+       0.998
+      ],
+      "flicker": 10.3233
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.954,
+      "psnr": 28.1667,
+      "ssim": 0.7979,
+      "colour_error": 2.71,
+      "psnr_as_shown": 24.5333,
+      "colour_error_as_shown": 10.0267,
+      "contrast": [
+       0.7433,
+       0.9953,
+       1.0033,
+       0.9803
+      ],
+      "correlation": [
+       0.8523,
+       0.981,
+       0.9953,
+       0.997
+      ],
+      "flicker": 10.4137
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.954,
+      "psnr": 28.7967,
+      "ssim": 0.8039,
+      "colour_error": 2.4367,
+      "psnr_as_shown": 24.25,
+      "colour_error_as_shown": 3.0333,
+      "contrast": [
+       0.7113,
+       0.9413,
+       0.975,
+       0.9857
+      ],
+      "correlation": [
+       0.8553,
+       0.983,
+       0.997,
+       0.999
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 564.1,
+     "p90": 619.6,
+     "max": 969.3
+    }
+   },
+   "veil_rms": 0.2219,
+   "airlight_error": 0.5333,
+   "exponent_error": 0.193
+  },
+  {
+   "clip": "football.mkv",
+   "clip_sha256": "0e56376fefc12eae94b18c416d54afabedbc31cf0530b4859444f29d7519eb10",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/football_heavy.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.139,
+      "psnr": 22.78,
+      "ssim": 0.6515,
+      "colour_error": 5.3967,
+      "psnr_as_shown": 18.0467,
+      "colour_error_as_shown": 22.71,
+      "contrast": [
+       0.389,
+       0.6403,
+       0.7233,
+       0.726
+      ],
+      "correlation": [
+       0.7287,
+       0.9087,
+       0.9517,
+       0.9583
+      ],
+      "flicker": 13.0427
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 22.7133,
+      "ssim": 0.7042,
+      "colour_error": 8.6533,
+      "psnr_as_shown": 16.9933,
+      "colour_error_as_shown": 22.5767,
+      "contrast": [
+       0.5763,
+       0.7887,
+       0.8573,
+       0.8647
+      ],
+      "correlation": [
+       0.8367,
+       0.9503,
+       0.9687,
+       0.9687
+      ],
+      "flicker": 11.617
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 13.8967,
+      "ssim": 0.4755,
+      "colour_error": 9.9233,
+      "psnr_as_shown": 11.8033,
+      "colour_error_as_shown": 13.42,
+      "contrast": [
+       0.201,
+       0.26,
+       0.2763,
+       0.2773
+      ],
+      "correlation": [
+       0.742,
+       0.8853,
+       0.9297,
+       0.9497
+      ],
+      "flicker": 16.45
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 11.3467,
+      "ssim": 0.3244,
+      "colour_error": 6.7033,
+      "psnr_as_shown": 10.44,
+      "colour_error_as_shown": 13.1233,
+      "contrast": [
+       0.038,
+       0.078,
+       0.1177,
+       0.1687
+      ],
+      "correlation": [
+       0.385,
+       0.6613,
+       0.8107,
+       0.9117
+      ],
+      "flicker": 13.4357
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.139,
+      "psnr": 27.5,
+      "ssim": 0.7759,
+      "colour_error": 4.42,
+      "psnr_as_shown": 25.8667,
+      "colour_error_as_shown": 3.78,
+      "contrast": [
+       0.5637,
+       0.964,
+       1.0487,
+       1.065
+      ],
+      "correlation": [
+       0.766,
+       0.9607,
+       0.9917,
+       0.9953
+      ],
+      "flicker": 11.35
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 24.5633,
+      "ssim": 0.7606,
+      "colour_error": 5.39,
+      "psnr_as_shown": 23.24,
+      "colour_error_as_shown": 4.4867,
+      "contrast": [
+       0.7953,
+       1.0077,
+       1.05,
+       1.06
+      ],
+      "correlation": [
+       0.8693,
+       0.973,
+       0.99,
+       0.9923
+      ],
+      "flicker": 10.104
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 18.0567,
+      "ssim": 0.6081,
+      "colour_error": 8.1867,
+      "psnr_as_shown": 17.32,
+      "colour_error_as_shown": 13.8733,
+      "contrast": [
+       0.4343,
+       0.615,
+       0.674,
+       0.6863
+      ],
+      "correlation": [
+       0.7533,
+       0.8857,
+       0.9297,
+       0.951
+      ],
+      "flicker": 13.813
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 13.3333,
+      "ssim": 0.3592,
+      "colour_error": 6.19,
+      "psnr_as_shown": 12.5967,
+      "colour_error_as_shown": 14.33,
+      "contrast": [
+       0.075,
+       0.1697,
+       0.2853,
+       0.4467
+      ],
+      "correlation": [
+       0.3907,
+       0.6103,
+       0.7627,
+       0.8957
+      ],
+      "flicker": 12.9033
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.139,
+      "psnr": 27.1267,
+      "ssim": 0.7878,
+      "colour_error": 4.27,
+      "psnr_as_shown": 19.3367,
+      "colour_error_as_shown": 3.5333,
+      "contrast": [
+       0.561,
+       0.84,
+       0.901,
+       0.9187
+      ],
+      "correlation": [
+       0.7867,
+       0.9647,
+       0.9917,
+       0.9953
+      ]
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 26.9067,
+      "ssim": 0.7769,
+      "colour_error": 4.3733,
+      "psnr_as_shown": 17.6133,
+      "colour_error_as_shown": 4.2967,
+      "contrast": [
+       0.7413,
+       0.9117,
+       0.95,
+       0.966
+      ],
+      "correlation": [
+       0.878,
+       0.9777,
+       0.993,
+       0.9953
+      ]
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 22.63,
+      "ssim": 0.6722,
+      "colour_error": 7.77,
+      "psnr_as_shown": 15.1833,
+      "colour_error_as_shown": 8.8067,
+      "contrast": [
+       0.6043,
+       0.834,
+       0.9203,
+       0.9637
+      ],
+      "correlation": [
+       0.7517,
+       0.9133,
+       0.9627,
+       0.983
+      ]
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 20.4367,
+      "ssim": 0.4252,
+      "colour_error": 11.55,
+      "psnr_as_shown": 13.3767,
+      "colour_error_as_shown": 16.7667,
+      "contrast": [
+       0.229,
+       0.4883,
+       0.708,
+       0.8617
+      ],
+      "correlation": [
+       0.3547,
+       0.6383,
+       0.794,
+       0.9163
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2410.3,
+     "p90": 2686.0,
+     "max": 3009.9
+    }
+   },
+   "veil_rms": 0.0318,
+   "airlight_error": 0.0516,
+   "exponent_error": 0.275
+  },
+  {
+   "clip": "football.mkv",
+   "clip_sha256": "0e56376fefc12eae94b18c416d54afabedbc31cf0530b4859444f29d7519eb10",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/football_heavy_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.177,
+      "psnr": 24.8733,
+      "ssim": 0.7834,
+      "colour_error": 2.5267,
+      "psnr_as_shown": 17.9833,
+      "colour_error_as_shown": 22.8933,
+      "contrast": [
+       0.5577,
+       0.8227,
+       0.8827,
+       0.858
+      ],
+      "correlation": [
+       0.7827,
+       0.952,
+       0.9807,
+       0.9843
+      ],
+      "flicker": 11.4747
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 25.3167,
+      "ssim": 0.7472,
+      "colour_error": 6.12,
+      "psnr_as_shown": 16.7067,
+      "colour_error_as_shown": 22.5867,
+      "contrast": [
+       0.643,
+       0.8603,
+       0.91,
+       0.9237
+      ],
+      "correlation": [
+       0.8527,
+       0.9753,
+       0.9903,
+       0.9927
+      ],
+      "flicker": 11.1483
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.177,
+      "psnr": 27.33,
+      "ssim": 0.7771,
+      "colour_error": 3.4967,
+      "psnr_as_shown": 25.4233,
+      "colour_error_as_shown": 11.2067,
+      "contrast": [
+       0.5393,
+       0.927,
+       0.9807,
+       0.958
+      ],
+      "correlation": [
+       0.763,
+       0.9563,
+       0.9857,
+       0.9863
+      ],
+      "flicker": 11.639
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 26.6167,
+      "ssim": 0.7577,
+      "colour_error": 5.4867,
+      "psnr_as_shown": 23.1567,
+      "colour_error_as_shown": 16.8367,
+      "contrast": [
+       0.7363,
+       0.974,
+       0.9973,
+       0.989
+      ],
+      "correlation": [
+       0.8477,
+       0.9777,
+       0.994,
+       0.9957
+      ],
+      "flicker": 10.7463
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.177,
+      "psnr": 28.4067,
+      "ssim": 0.8013,
+      "colour_error": 2.9,
+      "psnr_as_shown": 19.4933,
+      "colour_error_as_shown": 3.5933,
+      "contrast": [
+       0.5993,
+       0.8793,
+       0.9457,
+       0.968
+      ],
+      "correlation": [
+       0.7813,
+       0.9593,
+       0.9897,
+       0.9953
+      ]
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 27.7,
+      "ssim": 0.7731,
+      "colour_error": 3.4333,
+      "psnr_as_shown": 18.3867,
+      "colour_error_as_shown": 4.0133,
+      "contrast": [
+       0.7217,
+       0.9317,
+       0.9677,
+       0.9847
+      ],
+      "correlation": [
+       0.8483,
+       0.9807,
+       0.996,
+       0.998
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 454.0,
+     "p90": 543.9,
+     "max": 611.4
+    }
+   },
+   "veil_rms": 0.1078,
+   "airlight_error": 0.2106,
+   "exponent_error": 0.271
+  },
+  {
+   "clip": "football.mkv",
+   "clip_sha256": "0e56376fefc12eae94b18c416d54afabedbc31cf0530b4859444f29d7519eb10",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/football_dim.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.376,
+      "psnr": 26.08,
+      "ssim": 0.8159,
+      "colour_error": 3.8233,
+      "psnr_as_shown": 19.81,
+      "colour_error_as_shown": 14.1567,
+      "contrast": [
+       0.816,
+       1.0603,
+       1.095,
+       1.1057
+      ],
+      "correlation": [
+       0.8507,
+       0.9803,
+       0.9943,
+       0.9963
+      ],
+      "flicker": 10.7717
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 24.6567,
+      "ssim": 0.7802,
+      "colour_error": 4.5267,
+      "psnr_as_shown": 18.82,
+      "colour_error_as_shown": 15.5667,
+      "contrast": [
+       0.6833,
+       0.855,
+       0.9043,
+       0.8827
+      ],
+      "correlation": [
+       0.879,
+       0.962,
+       0.9767,
+       0.9753
+      ],
+      "flicker": 9.8523
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 14.97,
+      "ssim": 0.5487,
+      "colour_error": 9.73,
+      "psnr_as_shown": 12.4233,
+      "colour_error_as_shown": 12.2367,
+      "contrast": [
+       0.3033,
+       0.4353,
+       0.471,
+       0.475
+      ],
+      "correlation": [
+       0.773,
+       0.923,
+       0.9597,
+       0.9723
+      ],
+      "flicker": 14.681
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.376,
+      "psnr": 25.8667,
+      "ssim": 0.8087,
+      "colour_error": 4.9333,
+      "psnr_as_shown": 25.37,
+      "colour_error_as_shown": 5.8733,
+      "contrast": [
+       0.7853,
+       1.0407,
+       1.054,
+       1.0493
+      ],
+      "correlation": [
+       0.8367,
+       0.977,
+       0.992,
+       0.994
+      ],
+      "flicker": 10.9017
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 25.04,
+      "ssim": 0.7873,
+      "colour_error": 4.08,
+      "psnr_as_shown": 22.9767,
+      "colour_error_as_shown": 6.83,
+      "contrast": [
+       0.8557,
+       1.035,
+       1.044,
+       1.012
+      ],
+      "correlation": [
+       0.8733,
+       0.965,
+       0.9813,
+       0.9847
+      ],
+      "flicker": 9.9473
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 19.49,
+      "ssim": 0.6387,
+      "colour_error": 9.4633,
+      "psnr_as_shown": 18.6533,
+      "colour_error_as_shown": 15.1833,
+      "contrast": [
+       0.4767,
+       0.7027,
+       0.7423,
+       0.743
+      ],
+      "correlation": [
+       0.779,
+       0.9257,
+       0.9657,
+       0.98
+      ],
+      "flicker": 12.9203
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.376,
+      "psnr": 28.71,
+      "ssim": 0.8079,
+      "colour_error": 3.16,
+      "psnr_as_shown": 28.2433,
+      "colour_error_as_shown": 3.11,
+      "contrast": [
+       0.6917,
+       0.9333,
+       0.9727,
+       0.984
+      ],
+      "correlation": [
+       0.8527,
+       0.9827,
+       0.9967,
+       0.999
+      ]
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 27.67,
+      "ssim": 0.798,
+      "colour_error": 3.4767,
+      "psnr_as_shown": 26.8133,
+      "colour_error_as_shown": 4.08,
+      "contrast": [
+       0.7767,
+       0.9327,
+       0.972,
+       0.9847
+      ],
+      "correlation": [
+       0.8897,
+       0.9747,
+       0.991,
+       0.996
+      ]
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 23.64,
+      "ssim": 0.6918,
+      "colour_error": 5.9867,
+      "psnr_as_shown": 21.0267,
+      "colour_error_as_shown": 9.3433,
+      "contrast": [
+       0.6123,
+       0.8763,
+       0.9517,
+       0.9887
+      ],
+      "correlation": [
+       0.7683,
+       0.939,
+       0.98,
+       0.9927
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2373.5,
+     "p90": 2687.3,
+     "max": 2999.8
+    }
+   },
+   "veil_rms": 0.0867,
+   "airlight_error": 0.4277,
+   "exponent_error": 0.219
+  },
+  {
+   "clip": "football.mkv",
+   "clip_sha256": "0e56376fefc12eae94b18c416d54afabedbc31cf0530b4859444f29d7519eb10",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/football_dim_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.646,
+      "psnr": 28.35,
+      "ssim": 0.8118,
+      "colour_error": 3.0667,
+      "psnr_as_shown": 20.33,
+      "colour_error_as_shown": 14.3933,
+      "contrast": [
+       0.7207,
+       0.953,
+       0.986,
+       0.992
+      ],
+      "correlation": [
+       0.8567,
+       0.9823,
+       0.9963,
+       0.998
+      ],
+      "flicker": 10.573
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 27.7067,
+      "ssim": 0.7785,
+      "colour_error": 4.2833,
+      "psnr_as_shown": 19.8567,
+      "colour_error_as_shown": 17.7467,
+      "contrast": [
+       0.6863,
+       0.8797,
+       0.9167,
+       0.9223
+      ],
+      "correlation": [
+       0.8647,
+       0.9807,
+       0.9947,
+       0.9967
+      ],
+      "flicker": 9.7753
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.646,
+      "psnr": 27.91,
+      "ssim": 0.7988,
+      "colour_error": 2.6067,
+      "psnr_as_shown": 25.0267,
+      "colour_error_as_shown": 9.9,
+      "contrast": [
+       0.725,
+       0.9933,
+       1.0047,
+       0.981
+      ],
+      "correlation": [
+       0.8487,
+       0.9813,
+       0.9957,
+       0.997
+      ],
+      "flicker": 10.7527
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 27.8167,
+      "ssim": 0.7764,
+      "colour_error": 3.3367,
+      "psnr_as_shown": 24.5633,
+      "colour_error_as_shown": 11.03,
+      "contrast": [
+       0.7873,
+       1.0013,
+       1.01,
+       0.9797
+      ],
+      "correlation": [
+       0.861,
+       0.9777,
+       0.993,
+       0.9947
+      ],
+      "flicker": 9.741
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.646,
+      "psnr": 28.6733,
+      "ssim": 0.8088,
+      "colour_error": 2.5633,
+      "psnr_as_shown": 27.7033,
+      "colour_error_as_shown": 2.9,
+      "contrast": [
+       0.7077,
+       0.945,
+       0.9803,
+       0.9897
+      ],
+      "correlation": [
+       0.8543,
+       0.983,
+       0.997,
+       0.999
+      ]
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 28.81,
+      "ssim": 0.787,
+      "colour_error": 2.6333,
+      "psnr_as_shown": 27.57,
+      "colour_error_as_shown": 3.1933,
+      "contrast": [
+       0.7453,
+       0.9437,
+       0.9777,
+       0.9843
+      ],
+      "correlation": [
+       0.863,
+       0.9817,
+       0.996,
+       0.9983
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 446.2,
+     "p90": 504.4,
+     "max": 533.1
+    }
+   },
+   "veil_rms": 0.0989,
+   "airlight_error": 0.1751,
+   "exponent_error": -0.051
+  },
+  {
+   "clip": "football.mkv",
+   "clip_sha256": "0e56376fefc12eae94b18c416d54afabedbc31cf0530b4859444f29d7519eb10",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/football_smoke.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.584,
+      "psnr": 24.9067,
+      "ssim": 0.7743,
+      "colour_error": 4.7,
+      "psnr_as_shown": 20.39,
+      "colour_error_as_shown": 12.7067,
+      "contrast": [
+       0.702,
+       0.9367,
+       0.987,
+       0.9927
+      ],
+      "correlation": [
+       0.8613,
+       0.9733,
+       0.9897,
+       0.991
+      ],
+      "flicker": 10.2193
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 21.6867,
+      "ssim": 0.7124,
+      "colour_error": 6.18,
+      "psnr_as_shown": 17.2067,
+      "colour_error_as_shown": 12.82,
+      "contrast": [
+       0.5383,
+       0.673,
+       0.704,
+       0.682
+      ],
+      "correlation": [
+       0.849,
+       0.9377,
+       0.9533,
+       0.9533
+      ],
+      "flicker": 12.6163
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 12.66,
+      "ssim": 0.4002,
+      "colour_error": 8.3633,
+      "psnr_as_shown": 11.06,
+      "colour_error_as_shown": 11.86,
+      "contrast": [
+       0.149,
+       0.236,
+       0.2667,
+       0.283
+      ],
+      "correlation": [
+       0.6173,
+       0.7983,
+       0.8557,
+       0.884
+      ],
+      "flicker": 14.607
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.584,
+      "psnr": 26.1667,
+      "ssim": 0.7884,
+      "colour_error": 4.3,
+      "psnr_as_shown": 23.53,
+      "colour_error_as_shown": 6.5967,
+      "contrast": [
+       0.8007,
+       1.0383,
+       1.065,
+       1.057
+      ],
+      "correlation": [
+       0.859,
+       0.9767,
+       0.993,
+       0.9957
+      ],
+      "flicker": 10.2403
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 23.2733,
+      "ssim": 0.7515,
+      "colour_error": 5.14,
+      "psnr_as_shown": 22.5367,
+      "colour_error_as_shown": 9.0167,
+      "contrast": [
+       0.7283,
+       0.911,
+       0.9267,
+       0.898
+      ],
+      "correlation": [
+       0.8543,
+       0.9503,
+       0.9703,
+       0.9723
+      ],
+      "flicker": 11.384
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 15.52,
+      "ssim": 0.464,
+      "colour_error": 9.08,
+      "psnr_as_shown": 14.8167,
+      "colour_error_as_shown": 16.2,
+      "contrast": [
+       0.243,
+       0.4207,
+       0.489,
+       0.531
+      ],
+      "correlation": [
+       0.62,
+       0.7983,
+       0.867,
+       0.9043
+      ],
+      "flicker": 13.5097
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.584,
+      "psnr": 28.2933,
+      "ssim": 0.7925,
+      "colour_error": 3.18,
+      "psnr_as_shown": 24.07,
+      "colour_error_as_shown": 2.9233,
+      "contrast": [
+       0.6987,
+       0.9113,
+       0.952,
+       0.9657
+      ],
+      "correlation": [
+       0.8673,
+       0.9803,
+       0.9957,
+       0.9977
+      ]
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 26.4433,
+      "ssim": 0.7766,
+      "colour_error": 3.8667,
+      "psnr_as_shown": 22.04,
+      "colour_error_as_shown": 4.37,
+      "contrast": [
+       0.7253,
+       0.903,
+       0.951,
+       0.9637
+      ],
+      "correlation": [
+       0.8727,
+       0.968,
+       0.988,
+       0.994
+      ]
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 22.4467,
+      "ssim": 0.5557,
+      "colour_error": 6.9233,
+      "psnr_as_shown": 16.8267,
+      "colour_error_as_shown": 11.9067,
+      "contrast": [
+       0.441,
+       0.7233,
+       0.8703,
+       0.956
+      ],
+      "correlation": [
+       0.608,
+       0.8423,
+       0.9323,
+       0.976
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2173.7,
+     "p90": 2635.1,
+     "max": 2801.7
+    }
+   },
+   "veil_rms": 0.0944,
+   "airlight_error": 0.1447,
+   "exponent_error": 0.225
+  },
+  {
+   "clip": "football.mkv",
+   "clip_sha256": "0e56376fefc12eae94b18c416d54afabedbc31cf0530b4859444f29d7519eb10",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/football_smoke_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.785,
+      "psnr": 27.13,
+      "ssim": 0.7718,
+      "colour_error": 3.1667,
+      "psnr_as_shown": 19.8333,
+      "colour_error_as_shown": 13.8367,
+      "contrast": [
+       0.6707,
+       0.928,
+       0.974,
+       0.979
+      ],
+      "correlation": [
+       0.841,
+       0.9777,
+       0.9937,
+       0.996
+      ],
+      "flicker": 10.71
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 23.0833,
+      "ssim": 0.6886,
+      "colour_error": 5.1633,
+      "psnr_as_shown": 17.61,
+      "colour_error_as_shown": 16.1767,
+      "contrast": [
+       0.532,
+       0.7413,
+       0.7913,
+       0.795
+      ],
+      "correlation": [
+       0.82,
+       0.965,
+       0.9863,
+       0.99
+      ],
+      "flicker": 14.112
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.785,
+      "psnr": 27.2433,
+      "ssim": 0.7642,
+      "colour_error": 3.05,
+      "psnr_as_shown": 23.9933,
+      "colour_error_as_shown": 8.8067,
+      "contrast": [
+       0.697,
+       0.9867,
+       1.0147,
+       0.9927
+      ],
+      "correlation": [
+       0.8347,
+       0.9773,
+       0.994,
+       0.996
+      ],
+      "flicker": 10.7273
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 25.2433,
+      "ssim": 0.7042,
+      "colour_error": 4.9567,
+      "psnr_as_shown": 23.5967,
+      "colour_error_as_shown": 12.6233,
+      "contrast": [
+       0.639,
+       0.8807,
+       0.9197,
+       0.9083
+      ],
+      "correlation": [
+       0.8223,
+       0.965,
+       0.9873,
+       0.9907
+      ],
+      "flicker": 12.5857
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.785,
+      "psnr": 28.3667,
+      "ssim": 0.7782,
+      "colour_error": 2.72,
+      "psnr_as_shown": 23.8533,
+      "colour_error_as_shown": 2.9667,
+      "contrast": [
+       0.6737,
+       0.9267,
+       0.9697,
+       0.9817
+      ],
+      "correlation": [
+       0.8383,
+       0.98,
+       0.9963,
+       0.9987
+      ]
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 26.9833,
+      "ssim": 0.7292,
+      "colour_error": 3.8333,
+      "psnr_as_shown": 22.46,
+      "colour_error_as_shown": 4.06,
+      "contrast": [
+       0.671,
+       0.9173,
+       0.9837,
+       1.004
+      ],
+      "correlation": [
+       0.8203,
+       0.9703,
+       0.9923,
+       0.997
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 513.8,
+     "p90": 682.3,
+     "max": 874.4
+    }
+   },
+   "veil_rms": 0.1492,
+   "airlight_error": 0.281,
+   "exponent_error": 0.102
+  },
+  {
+   "clip": "road.mkv",
+   "clip_sha256": "2a50864e3651105f80d4c1c7b7338de8e3743a0391f38e24c2b61ecfb9622802",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/road_light.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.844,
+      "psnr": 21.2633,
+      "ssim": 0.8216,
+      "colour_error": 6.4467,
+      "psnr_as_shown": 16.3233,
+      "colour_error_as_shown": 8.7733,
+      "contrast": [
+       0.499,
+       0.6647,
+       0.7893,
+       0.8913
+      ],
+      "correlation": [
+       0.7113,
+       0.8847,
+       0.931,
+       0.9563
+      ],
+      "flicker": 5.6727
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 14.84,
+      "ssim": 0.6801,
+      "colour_error": 5.14,
+      "psnr_as_shown": 12.2167,
+      "colour_error_as_shown": 5.91,
+      "contrast": [
+       0.364,
+       0.5263,
+       0.6303,
+       0.6653
+      ],
+      "correlation": [
+       0.6773,
+       0.8857,
+       0.9417,
+       0.9603
+      ],
+      "flicker": 9.5413
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.844,
+      "psnr": 24.4367,
+      "ssim": 0.8592,
+      "colour_error": 5.5467,
+      "psnr_as_shown": 23.4867,
+      "colour_error_as_shown": 5.2133,
+      "contrast": [
+       0.6427,
+       0.8407,
+       0.9507,
+       1.014
+      ],
+      "correlation": [
+       0.7287,
+       0.9037,
+       0.9483,
+       0.9727
+      ],
+      "flicker": 5.8987
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 19.6167,
+      "ssim": 0.7734,
+      "colour_error": 5.8067,
+      "psnr_as_shown": 18.2033,
+      "colour_error_as_shown": 5.06,
+      "contrast": [
+       0.5063,
+       0.71,
+       0.8217,
+       0.8513
+      ],
+      "correlation": [
+       0.689,
+       0.893,
+       0.9463,
+       0.9647
+      ],
+      "flicker": 9.2453
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.844,
+      "psnr": 29.2367,
+      "ssim": 0.8633,
+      "colour_error": 2.6733,
+      "psnr_as_shown": 21.5367,
+      "colour_error_as_shown": 2.8833,
+      "contrast": [
+       0.566,
+       0.7587,
+       0.887,
+       0.9657
+      ],
+      "correlation": [
+       0.7243,
+       0.907,
+       0.9533,
+       0.9803
+      ]
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 23.9433,
+      "ssim": 0.7502,
+      "colour_error": 4.7967,
+      "psnr_as_shown": 18.7333,
+      "colour_error_as_shown": 5.1467,
+      "contrast": [
+       0.5477,
+       0.7883,
+       0.9453,
+       1.0143
+      ],
+      "correlation": [
+       0.679,
+       0.899,
+       0.953,
+       0.9743
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2248.5,
+     "p90": 2730.5,
+     "max": 3155.9
+    }
+   },
+   "veil_rms": 0.0824,
+   "airlight_error": 0.5227,
+   "exponent_error": 0.227
+  },
+  {
+   "clip": "road.mkv",
+   "clip_sha256": "2a50864e3651105f80d4c1c7b7338de8e3743a0391f38e24c2b61ecfb9622802",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/road_light_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.954,
+      "psnr": 30.3067,
+      "ssim": 0.9234,
+      "colour_error": 2.6733,
+      "psnr_as_shown": 19.8467,
+      "colour_error_as_shown": 6.4167,
+      "contrast": [
+       0.5143,
+       0.719,
+       0.851,
+       0.9337
+      ],
+      "correlation": [
+       0.6747,
+       0.881,
+       0.941,
+       0.9733
+      ],
+      "flicker": 3.3023
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.954,
+      "psnr": 26.7467,
+      "ssim": 0.9143,
+      "colour_error": 4.1067,
+      "psnr_as_shown": 23.41,
+      "colour_error_as_shown": 4.8833,
+      "contrast": [
+       0.6583,
+       0.895,
+       1.017,
+       1.0717
+      ],
+      "correlation": [
+       0.6737,
+       0.8783,
+       0.9347,
+       0.963
+      ],
+      "flicker": 4.4083
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.954,
+      "psnr": 33.9733,
+      "ssim": 0.9286,
+      "colour_error": 1.81,
+      "psnr_as_shown": 25.2167,
+      "colour_error_as_shown": 1.9833,
+      "contrast": [
+       0.517,
+       0.7343,
+       0.8807,
+       0.9667
+      ],
+      "correlation": [
+       0.6723,
+       0.8857,
+       0.949,
+       0.9837
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 455.6,
+     "p90": 638.5,
+     "max": 679.3
+    }
+   },
+   "veil_rms": 0.0951,
+   "airlight_error": 0.4722,
+   "exponent_error": 0.152
+  },
+  {
+   "clip": "road.mkv",
+   "clip_sha256": "2a50864e3651105f80d4c1c7b7338de8e3743a0391f38e24c2b61ecfb9622802",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/road_heavy.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.139,
+      "psnr": 15.16,
+      "ssim": 0.8353,
+      "colour_error": 11.15,
+      "psnr_as_shown": 17.9233,
+      "colour_error_as_shown": 11.54,
+      "contrast": [
+       0.676,
+       0.886,
+       1.0787,
+       1.256
+      ],
+      "correlation": [
+       0.68,
+       0.847,
+       0.9077,
+       0.958
+      ],
+      "flicker": 2.7653
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 18.54,
+      "ssim": 0.7562,
+      "colour_error": 9.7467,
+      "psnr_as_shown": 12.4,
+      "colour_error_as_shown": 12.2567,
+      "contrast": [
+       0.3957,
+       0.541,
+       0.6647,
+       0.7843
+      ],
+      "correlation": [
+       0.6543,
+       0.8347,
+       0.8813,
+       0.91
+      ],
+      "flicker": 6.1607
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 13.38,
+      "ssim": 0.6012,
+      "colour_error": 6.9633,
+      "psnr_as_shown": 10.5233,
+      "colour_error_as_shown": 5.4367,
+      "contrast": [
+       0.2157,
+       0.3417,
+       0.4363,
+       0.481
+      ],
+      "correlation": [
+       0.5813,
+       0.8187,
+       0.8943,
+       0.9197
+      ],
+      "flicker": 10.425
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 11.6,
+      "ssim": 0.5319,
+      "colour_error": 7.11,
+      "psnr_as_shown": 10.7667,
+      "colour_error_as_shown": 4.81,
+      "contrast": [
+       0.0703,
+       0.1537,
+       0.231,
+       0.2537
+      ],
+      "correlation": [
+       0.4193,
+       0.741,
+       0.866,
+       0.9003
+      ],
+      "flicker": 12.4853
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.139,
+      "psnr": 18.0633,
+      "ssim": 0.8815,
+      "colour_error": 15.9567,
+      "psnr_as_shown": 19.4,
+      "colour_error_as_shown": 12.21,
+      "contrast": [
+       0.8607,
+       1.118,
+       1.3073,
+       1.4417
+      ],
+      "correlation": [
+       0.7167,
+       0.8643,
+       0.911,
+       0.9433
+      ],
+      "flicker": 6.1753
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 21.3467,
+      "ssim": 0.8127,
+      "colour_error": 10.0733,
+      "psnr_as_shown": 19.1867,
+      "colour_error_as_shown": 8.1033,
+      "contrast": [
+       0.5823,
+       0.796,
+       0.934,
+       1.0323
+      ],
+      "correlation": [
+       0.6957,
+       0.8747,
+       0.92,
+       0.9457
+      ],
+      "flicker": 6.1993
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 16.2467,
+      "ssim": 0.6955,
+      "colour_error": 7.4467,
+      "psnr_as_shown": 14.6467,
+      "colour_error_as_shown": 5.46,
+      "contrast": [
+       0.3237,
+       0.507,
+       0.6517,
+       0.725
+      ],
+      "correlation": [
+       0.6187,
+       0.8397,
+       0.9167,
+       0.945
+      ],
+      "flicker": 9.248
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 12.6833,
+      "ssim": 0.5945,
+      "colour_error": 6.28,
+      "psnr_as_shown": 12.1633,
+      "colour_error_as_shown": 5.4333,
+      "contrast": [
+       0.1013,
+       0.235,
+       0.386,
+       0.4483
+      ],
+      "correlation": [
+       0.445,
+       0.727,
+       0.8597,
+       0.901
+      ],
+      "flicker": 11.6597
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.139,
+      "psnr": 34.52,
+      "ssim": 0.9423,
+      "colour_error": 1.8167,
+      "psnr_as_shown": 16.2833,
+      "colour_error_as_shown": 2.17,
+      "contrast": [
+       0.547,
+       0.7207,
+       0.8547,
+       0.9543
+      ],
+      "correlation": [
+       0.7267,
+       0.895,
+       0.9473,
+       0.982
+      ]
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 26.73,
+      "ssim": 0.8207,
+      "colour_error": 3.6267,
+      "psnr_as_shown": 17.2233,
+      "colour_error_as_shown": 3.83,
+      "contrast": [
+       0.5107,
+       0.7087,
+       0.8543,
+       0.9453
+      ],
+      "correlation": [
+       0.686,
+       0.887,
+       0.9377,
+       0.9697
+      ]
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 21.5,
+      "ssim": 0.7046,
+      "colour_error": 7.0567,
+      "psnr_as_shown": 13.99,
+      "colour_error_as_shown": 7.9167,
+      "contrast": [
+       0.4543,
+       0.732,
+       0.949,
+       1.052
+      ],
+      "correlation": [
+       0.594,
+       0.851,
+       0.9283,
+       0.961
+      ]
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 17.58,
+      "ssim": 0.5986,
+      "colour_error": 13.27,
+      "psnr_as_shown": 11.9433,
+      "colour_error_as_shown": 13.7367,
+      "contrast": [
+       0.2717,
+       0.5973,
+       0.925,
+       1.0627
+      ],
+      "correlation": [
+       0.4067,
+       0.739,
+       0.876,
+       0.9263
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2311.4,
+     "p90": 2764.6,
+     "max": 3172.2
+    }
+   },
+   "veil_rms": 0.2031,
+   "airlight_error": 0.6534,
+   "exponent_error": 0.443
+  },
+  {
+   "clip": "road.mkv",
+   "clip_sha256": "2a50864e3651105f80d4c1c7b7338de8e3743a0391f38e24c2b61ecfb9622802",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/road_heavy_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.177,
+      "psnr": 23.2233,
+      "ssim": 0.9293,
+      "colour_error": 6.7667,
+      "psnr_as_shown": 21.5333,
+      "colour_error_as_shown": 8.3933,
+      "contrast": [
+       0.746,
+       0.952,
+       1.1057,
+       1.136
+      ],
+      "correlation": [
+       0.6933,
+       0.8807,
+       0.9507,
+       0.9807
+      ],
+      "flicker": 3.663
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 23.9867,
+      "ssim": 0.888,
+      "colour_error": 5.2333,
+      "psnr_as_shown": 14.3967,
+      "colour_error_as_shown": 10.31,
+      "contrast": [
+       0.49,
+       0.6903,
+       0.85,
+       0.949
+      ],
+      "correlation": [
+       0.646,
+       0.8663,
+       0.931,
+       0.966
+      ],
+      "flicker": 3.282
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.177,
+      "psnr": 20.4267,
+      "ssim": 0.9107,
+      "colour_error": 10.0467,
+      "psnr_as_shown": 17.0133,
+      "colour_error_as_shown": 7.38,
+      "contrast": [
+       1.0193,
+       1.242,
+       1.3343,
+       1.273
+      ],
+      "correlation": [
+       0.6537,
+       0.8343,
+       0.8987,
+       0.9267
+      ],
+      "flicker": 8.495
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 20.95,
+      "ssim": 0.875,
+      "colour_error": 7.4733,
+      "psnr_as_shown": 18.64,
+      "colour_error_as_shown": 6.9867,
+      "contrast": [
+       0.7267,
+       0.9707,
+       1.1127,
+       1.1683
+      ],
+      "correlation": [
+       0.648,
+       0.8577,
+       0.9073,
+       0.9283
+      ],
+      "flicker": 4.7683
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.177,
+      "psnr": 37.8,
+      "ssim": 0.9523,
+      "colour_error": 1.52,
+      "psnr_as_shown": 19.38,
+      "colour_error_as_shown": 1.9433,
+      "contrast": [
+       0.58,
+       0.7737,
+       0.9323,
+       0.998
+      ],
+      "correlation": [
+       0.7053,
+       0.8897,
+       0.9603,
+       0.991
+      ]
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 32.26,
+      "ssim": 0.9119,
+      "colour_error": 2.6467,
+      "psnr_as_shown": 19.4167,
+      "colour_error_as_shown": 3.4,
+      "contrast": [
+       0.5153,
+       0.737,
+       0.8893,
+       0.9703
+      ],
+      "correlation": [
+       0.6423,
+       0.8767,
+       0.9397,
+       0.9763
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 598.9,
+     "p90": 668.8,
+     "max": 695.8
+    }
+   },
+   "veil_rms": 0.0968,
+   "airlight_error": 0.5868,
+   "exponent_error": 0.514
+  },
+  {
+   "clip": "road.mkv",
+   "clip_sha256": "2a50864e3651105f80d4c1c7b7338de8e3743a0391f38e24c2b61ecfb9622802",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/road_dim.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.376,
+      "psnr": 23.45,
+      "ssim": 0.897,
+      "colour_error": 6.6867,
+      "psnr_as_shown": 19.9533,
+      "colour_error_as_shown": 8.1067,
+      "contrast": [
+       0.6397,
+       0.852,
+       1.001,
+       1.1057
+      ],
+      "correlation": [
+       0.7043,
+       0.8737,
+       0.9283,
+       0.9647
+      ],
+      "flicker": 3.2093
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 22.72,
+      "ssim": 0.7727,
+      "colour_error": 4.58,
+      "psnr_as_shown": 13.44,
+      "colour_error_as_shown": 8.5133,
+      "contrast": [
+       0.4733,
+       0.6383,
+       0.7497,
+       0.8293
+      ],
+      "correlation": [
+       0.7103,
+       0.888,
+       0.9367,
+       0.961
+      ],
+      "flicker": 7.133
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 15.89,
+      "ssim": 0.6732,
+      "colour_error": 4.4567,
+      "psnr_as_shown": 12.2433,
+      "colour_error_as_shown": 5.35,
+      "contrast": [
+       0.2497,
+       0.3877,
+       0.477,
+       0.5127
+      ],
+      "correlation": [
+       0.6337,
+       0.865,
+       0.9337,
+       0.958
+      ],
+      "flicker": 10.7713
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.376,
+      "psnr": 25.6467,
+      "ssim": 0.9254,
+      "colour_error": 6.46,
+      "psnr_as_shown": 25.31,
+      "colour_error_as_shown": 9.4467,
+      "contrast": [
+       0.6303,
+       0.8467,
+       0.991,
+       1.0783
+      ],
+      "correlation": [
+       0.7137,
+       0.8753,
+       0.9253,
+       0.9587
+      ],
+      "flicker": 3.5917
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 22.0367,
+      "ssim": 0.7969,
+      "colour_error": 6.2833,
+      "psnr_as_shown": 21.2467,
+      "colour_error_as_shown": 5.0,
+      "contrast": [
+       0.564,
+       0.7593,
+       0.8627,
+       0.9153
+      ],
+      "correlation": [
+       0.723,
+       0.9007,
+       0.9463,
+       0.969
+      ],
+      "flicker": 7.2183
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 15.4367,
+      "ssim": 0.7337,
+      "colour_error": 6.0667,
+      "psnr_as_shown": 14.7667,
+      "colour_error_as_shown": 7.6167,
+      "contrast": [
+       0.348,
+       0.534,
+       0.6447,
+       0.686
+      ],
+      "correlation": [
+       0.649,
+       0.8737,
+       0.9403,
+       0.9617
+      ],
+      "flicker": 9.9257
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.376,
+      "psnr": 33.2733,
+      "ssim": 0.9275,
+      "colour_error": 2.0433,
+      "psnr_as_shown": 29.83,
+      "colour_error_as_shown": 2.1933,
+      "contrast": [
+       0.512,
+       0.6947,
+       0.8367,
+       0.9447
+      ],
+      "correlation": [
+       0.7097,
+       0.8843,
+       0.9417,
+       0.9807
+      ]
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 26.6633,
+      "ssim": 0.799,
+      "colour_error": 4.1333,
+      "psnr_as_shown": 23.8767,
+      "colour_error_as_shown": 5.3167,
+      "contrast": [
+       0.55,
+       0.7493,
+       0.888,
+       0.97
+      ],
+      "correlation": [
+       0.716,
+       0.904,
+       0.951,
+       0.9773
+      ]
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 22.48,
+      "ssim": 0.7263,
+      "colour_error": 7.37,
+      "psnr_as_shown": 19.8167,
+      "colour_error_as_shown": 9.0867,
+      "contrast": [
+       0.481,
+       0.7473,
+       0.9327,
+       1.021
+      ],
+      "correlation": [
+       0.6373,
+       0.878,
+       0.9437,
+       0.9687
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2528.8,
+     "p90": 2738.4,
+     "max": 3124.9
+    }
+   },
+   "veil_rms": 0.3073,
+   "airlight_error": 1.915,
+   "exponent_error": 0.167
+  },
+  {
+   "clip": "road.mkv",
+   "clip_sha256": "2a50864e3651105f80d4c1c7b7338de8e3743a0391f38e24c2b61ecfb9622802",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/road_dim_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.646,
+      "psnr": 31.9567,
+      "ssim": 0.9509,
+      "colour_error": 2.3933,
+      "psnr_as_shown": 23.5967,
+      "colour_error_as_shown": 4.8067,
+      "contrast": [
+       0.524,
+       0.7243,
+       0.8503,
+       0.9157
+      ],
+      "correlation": [
+       0.6503,
+       0.8617,
+       0.9363,
+       0.971
+      ],
+      "flicker": 2.462
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 28.1833,
+      "ssim": 0.8667,
+      "colour_error": 3.6333,
+      "psnr_as_shown": 14.71,
+      "colour_error_as_shown": 8.72,
+      "contrast": [
+       0.4943,
+       0.687,
+       0.8217,
+       0.9157
+      ],
+      "correlation": [
+       0.6957,
+       0.8903,
+       0.9437,
+       0.9757
+      ],
+      "flicker": 4.3697
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.646,
+      "psnr": 28.3567,
+      "ssim": 0.9425,
+      "colour_error": 3.8933,
+      "psnr_as_shown": 22.3067,
+      "colour_error_as_shown": 3.1,
+      "contrast": [
+       0.7623,
+       0.9817,
+       1.0773,
+       1.1073
+      ],
+      "correlation": [
+       0.6583,
+       0.856,
+       0.9283,
+       0.9587
+      ],
+      "flicker": 4.2897
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 24.18,
+      "ssim": 0.8494,
+      "colour_error": 5.62,
+      "psnr_as_shown": 23.52,
+      "colour_error_as_shown": 8.13,
+      "contrast": [
+       0.6757,
+       0.909,
+       1.0233,
+       1.0593
+      ],
+      "correlation": [
+       0.697,
+       0.8907,
+       0.938,
+       0.9647
+      ],
+      "flicker": 5.4403
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.646,
+      "psnr": 36.8567,
+      "ssim": 0.954,
+      "colour_error": 1.3767,
+      "psnr_as_shown": 35.83,
+      "colour_error_as_shown": 1.8433,
+      "contrast": [
+       0.512,
+       0.743,
+       0.9027,
+       0.9743
+      ],
+      "correlation": [
+       0.659,
+       0.8777,
+       0.956,
+       0.9887
+      ]
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 30.7733,
+      "ssim": 0.8755,
+      "colour_error": 2.9167,
+      "psnr_as_shown": 28.2167,
+      "colour_error_as_shown": 4.14,
+      "contrast": [
+       0.528,
+       0.7393,
+       0.881,
+       0.968
+      ],
+      "correlation": [
+       0.6857,
+       0.891,
+       0.9443,
+       0.978
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 441.6,
+     "p90": 581.2,
+     "max": 635.5
+    }
+   },
+   "veil_rms": 0.1379,
+   "airlight_error": 1.5816,
+   "exponent_error": 0.146
+  },
+  {
+   "clip": "road.mkv",
+   "clip_sha256": "2a50864e3651105f80d4c1c7b7338de8e3743a0391f38e24c2b61ecfb9622802",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/road_smoke.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.584,
+      "psnr": 21.76,
+      "ssim": 0.8387,
+      "colour_error": 4.7367,
+      "psnr_as_shown": 17.1933,
+      "colour_error_as_shown": 5.7833,
+      "contrast": [
+       0.5397,
+       0.6953,
+       0.8007,
+       0.897
+      ],
+      "correlation": [
+       0.7177,
+       0.8787,
+       0.916,
+       0.9393
+      ],
+      "flicker": 5.3677
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 19.6933,
+      "ssim": 0.7491,
+      "colour_error": 3.84,
+      "psnr_as_shown": 12.94,
+      "colour_error_as_shown": 7.5467,
+      "contrast": [
+       0.479,
+       0.6497,
+       0.78,
+       0.8583
+      ],
+      "correlation": [
+       0.6977,
+       0.8693,
+       0.9187,
+       0.9417
+      ],
+      "flicker": 5.969
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 12.7967,
+      "ssim": 0.4948,
+      "colour_error": 9.04,
+      "psnr_as_shown": 10.8567,
+      "colour_error_as_shown": 12.7433,
+      "contrast": [
+       0.123,
+       0.2193,
+       0.3007,
+       0.3347
+      ],
+      "correlation": [
+       0.5053,
+       0.762,
+       0.854,
+       0.8653
+      ],
+      "flicker": 13.9883
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.584,
+      "psnr": 24.0667,
+      "ssim": 0.8595,
+      "colour_error": 4.0533,
+      "psnr_as_shown": 22.7933,
+      "colour_error_as_shown": 9.31,
+      "contrast": [
+       0.6057,
+       0.7817,
+       0.8967,
+       0.99
+      ],
+      "correlation": [
+       0.7413,
+       0.9003,
+       0.9363,
+       0.959
+      ],
+      "flicker": 5.256
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 21.8333,
+      "ssim": 0.7882,
+      "colour_error": 4.83,
+      "psnr_as_shown": 18.3667,
+      "colour_error_as_shown": 15.1633,
+      "contrast": [
+       0.5293,
+       0.7117,
+       0.8443,
+       0.9167
+      ],
+      "correlation": [
+       0.7123,
+       0.878,
+       0.9257,
+       0.947
+      ],
+      "flicker": 6.0073
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 13.7867,
+      "ssim": 0.5364,
+      "colour_error": 12.1167,
+      "psnr_as_shown": 12.66,
+      "colour_error_as_shown": 22.5533,
+      "contrast": [
+       0.1327,
+       0.237,
+       0.3313,
+       0.3747
+      ],
+      "correlation": [
+       0.51,
+       0.7557,
+       0.8467,
+       0.8517
+      ],
+      "flicker": 13.932
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.584,
+      "psnr": 29.3933,
+      "ssim": 0.8752,
+      "colour_error": 2.5133,
+      "psnr_as_shown": 22.55,
+      "colour_error_as_shown": 2.52,
+      "contrast": [
+       0.5583,
+       0.731,
+       0.841,
+       0.92
+      ],
+      "correlation": [
+       0.7473,
+       0.9147,
+       0.953,
+       0.9777
+      ]
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 27.7733,
+      "ssim": 0.8162,
+      "colour_error": 3.4033,
+      "psnr_as_shown": 20.7167,
+      "colour_error_as_shown": 3.9267,
+      "contrast": [
+       0.5633,
+       0.7593,
+       0.8933,
+       0.9683
+      ],
+      "correlation": [
+       0.7073,
+       0.8947,
+       0.9453,
+       0.9737
+      ]
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 19.5233,
+      "ssim": 0.5723,
+      "colour_error": 10.11,
+      "psnr_as_shown": 15.84,
+      "colour_error_as_shown": 11.73,
+      "contrast": [
+       0.336,
+       0.6133,
+       0.874,
+       1.0213
+      ],
+      "correlation": [
+       0.4977,
+       0.7847,
+       0.8957,
+       0.945
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2125.5,
+     "p90": 2611.0,
+     "max": 2846.9
+    }
+   },
+   "veil_rms": 0.2686,
+   "airlight_error": 1.2734,
+   "exponent_error": 0.554
+  },
+  {
+   "clip": "road.mkv",
+   "clip_sha256": "2a50864e3651105f80d4c1c7b7338de8e3743a0391f38e24c2b61ecfb9622802",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/road_smoke_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.785,
+      "psnr": 28.2367,
+      "ssim": 0.9145,
+      "colour_error": 2.24,
+      "psnr_as_shown": 19.0267,
+      "colour_error_as_shown": 3.7633,
+      "contrast": [
+       0.474,
+       0.685,
+       0.846,
+       0.9477
+      ],
+      "correlation": [
+       0.6517,
+       0.866,
+       0.931,
+       0.9707
+      ],
+      "flicker": 2.955
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 22.1633,
+      "ssim": 0.8451,
+      "colour_error": 3.1467,
+      "psnr_as_shown": 15.39,
+      "colour_error_as_shown": 5.3433,
+      "contrast": [
+       0.3743,
+       0.5507,
+       0.695,
+       0.7827
+      ],
+      "correlation": [
+       0.6377,
+       0.8507,
+       0.93,
+       0.97
+      ],
+      "flicker": 3.9047
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.785,
+      "psnr": 25.2,
+      "ssim": 0.9096,
+      "colour_error": 2.82,
+      "psnr_as_shown": 23.08,
+      "colour_error_as_shown": 5.7667,
+      "contrast": [
+       0.576,
+       0.8077,
+       0.9537,
+       1.0377
+      ],
+      "correlation": [
+       0.6623,
+       0.867,
+       0.9223,
+       0.952
+      ],
+      "flicker": 4.1583
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 23.41,
+      "ssim": 0.8578,
+      "colour_error": 3.2033,
+      "psnr_as_shown": 22.1933,
+      "colour_error_as_shown": 6.5467,
+      "contrast": [
+       0.4647,
+       0.664,
+       0.81,
+       0.891
+      ],
+      "correlation": [
+       0.6543,
+       0.8587,
+       0.935,
+       0.9717
+      ],
+      "flicker": 4.1823
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.785,
+      "psnr": 34.1233,
+      "ssim": 0.9283,
+      "colour_error": 1.7533,
+      "psnr_as_shown": 26.3767,
+      "colour_error_as_shown": 2.0433,
+      "contrast": [
+       0.478,
+       0.6987,
+       0.858,
+       0.9563
+      ],
+      "correlation": [
+       0.6493,
+       0.872,
+       0.937,
+       0.978
+      ]
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 31.1467,
+      "ssim": 0.8889,
+      "colour_error": 2.47,
+      "psnr_as_shown": 24.76,
+      "colour_error_as_shown": 3.0433,
+      "contrast": [
+       0.4747,
+       0.6973,
+       0.8647,
+       0.9693
+      ],
+      "correlation": [
+       0.6317,
+       0.8643,
+       0.943,
+       0.9823
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 496.8,
+     "p90": 643.3,
+     "max": 689.1
+    }
+   },
+   "veil_rms": 0.1072,
+   "airlight_error": 0.7464,
+   "exponent_error": 0.397
+  },
+  {
+   "clip": "meadow.mkv",
+   "clip_sha256": "bbc3bb76246734a41f7e4dcbfceb18d884e16b7b4225edcbb1c403478b73a82c",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "wide",
+   "sky_share": 0.076,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/meadow_light.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.671,
+      "psnr": 20.94,
+      "ssim": 0.7051,
+      "colour_error": 7.0233,
+      "psnr_as_shown": 18.97,
+      "colour_error_as_shown": 15.5567,
+      "contrast": [
+       0.3833,
+       0.5873,
+       0.721,
+       0.7973
+      ],
+      "correlation": [
+       0.5673,
+       0.8167,
+       0.913,
+       0.95
+      ],
+      "flicker": 13.2887
+     },
+     "middle": {
+      "share": 0.306,
+      "psnr": 15.2933,
+      "ssim": 0.6627,
+      "colour_error": 6.14,
+      "psnr_as_shown": 11.8733,
+      "colour_error_as_shown": 20.47,
+      "contrast": [
+       0.0807,
+       0.2173,
+       0.3583,
+       0.454
+      ],
+      "correlation": [
+       0.2747,
+       0.5807,
+       0.7663,
+       0.8647
+      ],
+      "flicker": 13.0893
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.671,
+      "psnr": 21.2567,
+      "ssim": 0.7299,
+      "colour_error": 7.04,
+      "psnr_as_shown": 22.62,
+      "colour_error_as_shown": 10.8933,
+      "contrast": [
+       0.472,
+       0.71,
+       0.86,
+       0.9437
+      ],
+      "correlation": [
+       0.5763,
+       0.8313,
+       0.9297,
+       0.966
+      ],
+      "flicker": 12.814
+     },
+     "middle": {
+      "share": 0.306,
+      "psnr": 15.8,
+      "ssim": 0.6743,
+      "colour_error": 5.9033,
+      "psnr_as_shown": 12.0933,
+      "colour_error_as_shown": 25.1133,
+      "contrast": [
+       0.099,
+       0.26,
+       0.4257,
+       0.5407
+      ],
+      "correlation": [
+       0.2837,
+       0.5793,
+       0.7607,
+       0.8583
+      ],
+      "flicker": 12.658
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.671,
+      "psnr": 25.3033,
+      "ssim": 0.7362,
+      "colour_error": 4.3733,
+      "psnr_as_shown": 22.0533,
+      "colour_error_as_shown": 4.5333,
+      "contrast": [
+       0.4023,
+       0.6357,
+       0.8043,
+       0.911
+      ],
+      "correlation": [
+       0.5777,
+       0.8413,
+       0.9413,
+       0.9773
+      ]
+     },
+     "middle": {
+      "share": 0.306,
+      "psnr": 24.16,
+      "ssim": 0.7095,
+      "colour_error": 6.6067,
+      "psnr_as_shown": 19.5967,
+      "colour_error_as_shown": 7.24,
+      "contrast": [
+       0.1243,
+       0.35,
+       0.6143,
+       0.84
+      ],
+      "correlation": [
+       0.2483,
+       0.5603,
+       0.758,
+       0.8793
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2213.9,
+     "p90": 2672.9,
+     "max": 3567.1
+    }
+   },
+   "veil_rms": 0.1799,
+   "airlight_error": 0.371,
+   "exponent_error": 0.156
+  },
+  {
+   "clip": "meadow.mkv",
+   "clip_sha256": "bbc3bb76246734a41f7e4dcbfceb18d884e16b7b4225edcbb1c403478b73a82c",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/meadow_light_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.954,
+      "psnr": 25.4867,
+      "ssim": 0.7458,
+      "colour_error": 3.9867,
+      "psnr_as_shown": 19.17,
+      "colour_error_as_shown": 16.2533,
+      "contrast": [
+       0.4333,
+       0.6377,
+       0.7797,
+       0.8693
+      ],
+      "correlation": [
+       0.6113,
+       0.8527,
+       0.9437,
+       0.9783
+      ],
+      "flicker": 11.8987
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.954,
+      "psnr": 25.4233,
+      "ssim": 0.757,
+      "colour_error": 4.4333,
+      "psnr_as_shown": 22.8733,
+      "colour_error_as_shown": 7.1167,
+      "contrast": [
+       0.4587,
+       0.6903,
+       0.8653,
+       0.9843
+      ],
+      "correlation": [
+       0.6113,
+       0.8533,
+       0.9453,
+       0.979
+      ],
+      "flicker": 11.9303
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.954,
+      "psnr": 25.7633,
+      "ssim": 0.751,
+      "colour_error": 4.5867,
+      "psnr_as_shown": 17.0133,
+      "colour_error_as_shown": 5.34,
+      "contrast": [
+       0.448,
+       0.668,
+       0.8263,
+       0.9307
+      ],
+      "correlation": [
+       0.608,
+       0.855,
+       0.9467,
+       0.981
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 494.7,
+     "p90": 604.1,
+     "max": 649.4
+    }
+   },
+   "veil_rms": 0.0704,
+   "airlight_error": 0.3206,
+   "exponent_error": 0.153
+  },
+  {
+   "clip": "meadow.mkv",
+   "clip_sha256": "bbc3bb76246734a41f7e4dcbfceb18d884e16b7b4225edcbb1c403478b73a82c",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "wide",
+   "sky_share": 0.076,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/meadow_heavy.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.109,
+      "psnr": 23.5533,
+      "ssim": 0.8339,
+      "colour_error": 4.0133,
+      "psnr_as_shown": 14.18,
+      "colour_error_as_shown": 19.14,
+      "contrast": [
+       0.509,
+       0.6067,
+       0.6523,
+       0.664
+      ],
+      "correlation": [
+       0.7037,
+       0.8713,
+       0.9247,
+       0.9453
+      ],
+      "flicker": 8.1167
+     },
+     "middle": {
+      "share": 0.492,
+      "psnr": 20.26,
+      "ssim": 0.6966,
+      "colour_error": 6.34,
+      "psnr_as_shown": 15.3633,
+      "colour_error_as_shown": 23.8767,
+      "contrast": [
+       0.3883,
+       0.528,
+       0.6163,
+       0.6643
+      ],
+      "correlation": [
+       0.6517,
+       0.8537,
+       0.927,
+       0.9573
+      ],
+      "flicker": 13.7077
+     },
+     "far": {
+      "share": 0.157,
+      "psnr": 16.8467,
+      "ssim": 0.5157,
+      "colour_error": 5.85,
+      "psnr_as_shown": 14.3733,
+      "colour_error_as_shown": 24.9233,
+      "contrast": [
+       0.0927,
+       0.1813,
+       0.267,
+       0.3247
+      ],
+      "correlation": [
+       0.366,
+       0.671,
+       0.8287,
+       0.9023
+      ],
+      "flicker": 18.1667
+     },
+     "edge": {
+      "share": 0.219,
+      "psnr": 13.22,
+      "ssim": 0.6584,
+      "colour_error": 6.77,
+      "psnr_as_shown": 11.6,
+      "colour_error_as_shown": 20.0267,
+      "contrast": [
+       0.0137,
+       0.0417,
+       0.0767,
+       0.111
+      ],
+      "correlation": [
+       0.0997,
+       0.347,
+       0.5567,
+       0.726
+      ],
+      "flicker": 13.4917
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.109,
+      "psnr": 23.9233,
+      "ssim": 0.8548,
+      "colour_error": 7.94,
+      "psnr_as_shown": 22.2733,
+      "colour_error_as_shown": 8.2333,
+      "contrast": [
+       0.78,
+       0.8987,
+       0.926,
+       0.9223
+      ],
+      "correlation": [
+       0.7243,
+       0.892,
+       0.9467,
+       0.969
+      ],
+      "flicker": 7.1547
+     },
+     "middle": {
+      "share": 0.492,
+      "psnr": 20.01,
+      "ssim": 0.7406,
+      "colour_error": 7.5567,
+      "psnr_as_shown": 19.4433,
+      "colour_error_as_shown": 10.6567,
+      "contrast": [
+       0.6207,
+       0.808,
+       0.8943,
+       0.9233
+      ],
+      "correlation": [
+       0.6643,
+       0.8653,
+       0.941,
+       0.9703
+      ],
+      "flicker": 12.4353
+     },
+     "far": {
+      "share": 0.157,
+      "psnr": 16.6567,
+      "ssim": 0.4933,
+      "colour_error": 5.19,
+      "psnr_as_shown": 15.0033,
+      "colour_error_as_shown": 22.7,
+      "contrast": [
+       0.0827,
+       0.1617,
+       0.2447,
+       0.309
+      ],
+      "correlation": [
+       0.361,
+       0.6133,
+       0.765,
+       0.8497
+      ],
+      "flicker": 18.663
+     },
+     "edge": {
+      "share": 0.219,
+      "psnr": 13.32,
+      "ssim": 0.6568,
+      "colour_error": 7.0,
+      "psnr_as_shown": 12.1033,
+      "colour_error_as_shown": 18.4133,
+      "contrast": [
+       0.0063,
+       0.0247,
+       0.054,
+       0.0887
+      ],
+      "correlation": [
+       0.0887,
+       0.303,
+       0.5013,
+       0.685
+      ],
+      "flicker": 13.6607
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.109,
+      "psnr": 23.0967,
+      "ssim": 0.8487,
+      "colour_error": 8.1867,
+      "psnr_as_shown": 20.3,
+      "colour_error_as_shown": 4.58,
+      "contrast": [
+       0.582,
+       0.72,
+       0.805,
+       0.861
+      ],
+      "correlation": [
+       0.7127,
+       0.9033,
+       0.958,
+       0.978
+      ]
+     },
+     "middle": {
+      "share": 0.492,
+      "psnr": 24.0667,
+      "ssim": 0.7541,
+      "colour_error": 6.0667,
+      "psnr_as_shown": 17.1033,
+      "colour_error_as_shown": 5.8667,
+      "contrast": [
+       0.5043,
+       0.702,
+       0.8387,
+       0.922
+      ],
+      "correlation": [
+       0.664,
+       0.883,
+       0.9557,
+       0.982
+      ]
+     },
+     "far": {
+      "share": 0.157,
+      "psnr": 21.9633,
+      "ssim": 0.5903,
+      "colour_error": 8.8167,
+      "psnr_as_shown": 14.0167,
+      "colour_error_as_shown": 8.5933,
+      "contrast": [
+       0.2217,
+       0.4607,
+       0.7133,
+       0.8953
+      ],
+      "correlation": [
+       0.346,
+       0.6737,
+       0.846,
+       0.929
+      ]
+     },
+     "edge": {
+      "share": 0.219,
+      "psnr": 18.9433,
+      "ssim": 0.6752,
+      "colour_error": 13.8233,
+      "psnr_as_shown": 12.44,
+      "colour_error_as_shown": 15.2733,
+      "contrast": [
+       0.085,
+       0.2737,
+       0.523,
+       0.7677
+      ],
+      "correlation": [
+       0.085,
+       0.3083,
+       0.5087,
+       0.6867
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2051.6,
+     "p90": 2654.1,
+     "max": 3557.3
+    }
+   },
+   "veil_rms": 0.2719,
+   "airlight_error": 0.1165,
+   "exponent_error": 0.202
+  },
+  {
+   "clip": "meadow.mkv",
+   "clip_sha256": "bbc3bb76246734a41f7e4dcbfceb18d884e16b7b4225edcbb1c403478b73a82c",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/meadow_heavy_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.118,
+      "psnr": 26.2167,
+      "ssim": 0.8386,
+      "colour_error": 3.6033,
+      "psnr_as_shown": 19.7033,
+      "colour_error_as_shown": 21.1833,
+      "contrast": [
+       0.554,
+       0.6947,
+       0.769,
+       0.8107
+      ],
+      "correlation": [
+       0.6863,
+       0.875,
+       0.9337,
+       0.962
+      ],
+      "flicker": 6.838
+     },
+     "middle": {
+      "share": 0.836,
+      "psnr": 24.0933,
+      "ssim": 0.7246,
+      "colour_error": 4.8167,
+      "psnr_as_shown": 15.07,
+      "colour_error_as_shown": 24.49,
+      "contrast": [
+       0.4193,
+       0.603,
+       0.7207,
+       0.7903
+      ],
+      "correlation": [
+       0.6353,
+       0.865,
+       0.9433,
+       0.9743
+      ],
+      "flicker": 11.584
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.118,
+      "psnr": 27.55,
+      "ssim": 0.8472,
+      "colour_error": 5.26,
+      "psnr_as_shown": 24.0,
+      "colour_error_as_shown": 16.1833,
+      "contrast": [
+       0.541,
+       0.721,
+       0.845,
+       0.9513
+      ],
+      "correlation": [
+       0.706,
+       0.8747,
+       0.934,
+       0.9633
+      ],
+      "flicker": 7.013
+     },
+     "middle": {
+      "share": 0.836,
+      "psnr": 24.6367,
+      "ssim": 0.7474,
+      "colour_error": 5.1667,
+      "psnr_as_shown": 20.25,
+      "colour_error_as_shown": 13.9867,
+      "contrast": [
+       0.461,
+       0.6953,
+       0.8783,
+       1.0067
+      ],
+      "correlation": [
+       0.6497,
+       0.868,
+       0.9473,
+       0.9783
+      ],
+      "flicker": 10.8197
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.118,
+      "psnr": 26.93,
+      "ssim": 0.832,
+      "colour_error": 7.8167,
+      "psnr_as_shown": 15.69,
+      "colour_error_as_shown": 7.1667,
+      "contrast": [
+       0.5417,
+       0.712,
+       0.8257,
+       0.9143
+      ],
+      "correlation": [
+       0.6557,
+       0.8767,
+       0.9433,
+       0.9713
+      ]
+     },
+     "middle": {
+      "share": 0.836,
+      "psnr": 24.8567,
+      "ssim": 0.7442,
+      "colour_error": 6.49,
+      "psnr_as_shown": 12.2733,
+      "colour_error_as_shown": 6.5133,
+      "contrast": [
+       0.4717,
+       0.6983,
+       0.8563,
+       0.959
+      ],
+      "correlation": [
+       0.6277,
+       0.8747,
+       0.9543,
+       0.9827
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 439.7,
+     "p90": 488.8,
+     "max": 600.8
+    }
+   },
+   "veil_rms": 0.067,
+   "airlight_error": 0.3006,
+   "exponent_error": 0.372
+  },
+  {
+   "clip": "meadow.mkv",
+   "clip_sha256": "bbc3bb76246734a41f7e4dcbfceb18d884e16b7b4225edcbb1c403478b73a82c",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "wide",
+   "sky_share": 0.076,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/meadow_dim.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.298,
+      "psnr": 25.1233,
+      "ssim": 0.8186,
+      "colour_error": 6.1867,
+      "psnr_as_shown": 15.5133,
+      "colour_error_as_shown": 14.6267,
+      "contrast": [
+       0.6583,
+       0.8587,
+       0.9917,
+       1.0717
+      ],
+      "correlation": [
+       0.6633,
+       0.876,
+       0.946,
+       0.973
+      ],
+      "flicker": 10.1207
+     },
+     "middle": {
+      "share": 0.381,
+      "psnr": 22.99,
+      "ssim": 0.6661,
+      "colour_error": 6.6133,
+      "psnr_as_shown": 17.2667,
+      "colour_error_as_shown": 17.7867,
+      "contrast": [
+       0.3807,
+       0.6307,
+       0.8257,
+       0.9387
+      ],
+      "correlation": [
+       0.543,
+       0.8083,
+       0.9207,
+       0.9627
+      ],
+      "flicker": 14.468
+     },
+     "far": {
+      "share": 0.297,
+      "psnr": 16.6933,
+      "ssim": 0.6712,
+      "colour_error": 5.2433,
+      "psnr_as_shown": 13.2433,
+      "colour_error_as_shown": 18.3233,
+      "contrast": [
+       0.05,
+       0.1533,
+       0.2717,
+       0.347
+      ],
+      "correlation": [
+       0.218,
+       0.5217,
+       0.7233,
+       0.8383
+      ],
+      "flicker": 13.6383
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.298,
+      "psnr": 24.27,
+      "ssim": 0.8132,
+      "colour_error": 8.2633,
+      "psnr_as_shown": 20.7133,
+      "colour_error_as_shown": 7.3567,
+      "contrast": [
+       0.6727,
+       0.9067,
+       1.062,
+       1.166
+      ],
+      "correlation": [
+       0.6507,
+       0.874,
+       0.9477,
+       0.9737
+      ],
+      "flicker": 11.1653
+     },
+     "middle": {
+      "share": 0.381,
+      "psnr": 22.1067,
+      "ssim": 0.6784,
+      "colour_error": 7.44,
+      "psnr_as_shown": 21.34,
+      "colour_error_as_shown": 7.9833,
+      "contrast": [
+       0.434,
+       0.7343,
+       0.9677,
+       1.105
+      ],
+      "correlation": [
+       0.5387,
+       0.812,
+       0.9273,
+       0.9693
+      ],
+      "flicker": 15.2723
+     },
+     "far": {
+      "share": 0.297,
+      "psnr": 17.27,
+      "ssim": 0.6932,
+      "colour_error": 8.2633,
+      "psnr_as_shown": 15.2733,
+      "colour_error_as_shown": 16.4167,
+      "contrast": [
+       0.07,
+       0.209,
+       0.3733,
+       0.4847
+      ],
+      "correlation": [
+       0.2373,
+       0.5167,
+       0.71,
+       0.8203
+      ],
+      "flicker": 12.9007
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.298,
+      "psnr": 25.7833,
+      "ssim": 0.8151,
+      "colour_error": 5.94,
+      "psnr_as_shown": 25.4267,
+      "colour_error_as_shown": 6.4933,
+      "contrast": [
+       0.5263,
+       0.703,
+       0.822,
+       0.8993
+      ],
+      "correlation": [
+       0.6653,
+       0.8813,
+       0.9527,
+       0.9793
+      ]
+     },
+     "middle": {
+      "share": 0.381,
+      "psnr": 24.2633,
+      "ssim": 0.6709,
+      "colour_error": 4.7333,
+      "psnr_as_shown": 22.2833,
+      "colour_error_as_shown": 6.6167,
+      "contrast": [
+       0.3557,
+       0.6,
+       0.7963,
+       0.919
+      ],
+      "correlation": [
+       0.5437,
+       0.818,
+       0.9327,
+       0.9747
+      ]
+     },
+     "far": {
+      "share": 0.297,
+      "psnr": 22.4933,
+      "ssim": 0.694,
+      "colour_error": 8.9633,
+      "psnr_as_shown": 19.7467,
+      "colour_error_as_shown": 13.5433,
+      "contrast": [
+       0.0943,
+       0.3037,
+       0.574,
+       0.809
+      ],
+      "correlation": [
+       0.1887,
+       0.4887,
+       0.6987,
+       0.8363
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2207.4,
+     "p90": 2622.7,
+     "max": 2726.7
+    }
+   },
+   "veil_rms": 0.2556,
+   "airlight_error": 0.4439,
+   "exponent_error": 0.216
+  },
+  {
+   "clip": "meadow.mkv",
+   "clip_sha256": "bbc3bb76246734a41f7e4dcbfceb18d884e16b7b4225edcbb1c403478b73a82c",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/meadow_dim_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.493,
+      "psnr": 27.84,
+      "ssim": 0.8426,
+      "colour_error": 4.0667,
+      "psnr_as_shown": 20.3533,
+      "colour_error_as_shown": 17.1567,
+      "contrast": [
+       0.6577,
+       0.8123,
+       0.9063,
+       0.9703
+      ],
+      "correlation": [
+       0.7313,
+       0.9083,
+       0.961,
+       0.9823
+      ],
+      "flicker": 8.2167
+     },
+     "middle": {
+      "share": 0.461,
+      "psnr": 25.73,
+      "ssim": 0.7682,
+      "colour_error": 4.03,
+      "psnr_as_shown": 16.43,
+      "colour_error_as_shown": 18.4433,
+      "contrast": [
+       0.4933,
+       0.691,
+       0.8213,
+       0.8963
+      ],
+      "correlation": [
+       0.67,
+       0.8847,
+       0.9587,
+       0.9847
+      ],
+      "flicker": 11.069
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.493,
+      "psnr": 26.7167,
+      "ssim": 0.845,
+      "colour_error": 4.8833,
+      "psnr_as_shown": 24.3767,
+      "colour_error_as_shown": 8.6367,
+      "contrast": [
+       0.6417,
+       0.812,
+       0.9313,
+       1.0213
+      ],
+      "correlation": [
+       0.73,
+       0.909,
+       0.9627,
+       0.984
+      ],
+      "flicker": 8.1533
+     },
+     "middle": {
+      "share": 0.461,
+      "psnr": 24.57,
+      "ssim": 0.7809,
+      "colour_error": 4.3533,
+      "psnr_as_shown": 20.9367,
+      "colour_error_as_shown": 6.85,
+      "contrast": [
+       0.5427,
+       0.775,
+       0.9433,
+       1.0453
+      ],
+      "correlation": [
+       0.67,
+       0.8853,
+       0.96,
+       0.9853
+      ],
+      "flicker": 10.83
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.493,
+      "psnr": 27.7567,
+      "ssim": 0.8408,
+      "colour_error": 4.9133,
+      "psnr_as_shown": 19.54,
+      "colour_error_as_shown": 4.83,
+      "contrast": [
+       0.616,
+       0.7733,
+       0.8733,
+       0.9447
+      ],
+      "correlation": [
+       0.7253,
+       0.91,
+       0.9643,
+       0.985
+      ]
+     },
+     "middle": {
+      "share": 0.461,
+      "psnr": 25.7733,
+      "ssim": 0.7768,
+      "colour_error": 4.8133,
+      "psnr_as_shown": 17.1667,
+      "colour_error_as_shown": 5.1,
+      "contrast": [
+       0.5173,
+       0.731,
+       0.8763,
+       0.9607
+      ],
+      "correlation": [
+       0.667,
+       0.887,
+       0.9617,
+       0.9873
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 476.5,
+     "p90": 606.2,
+     "max": 659.3
+    }
+   },
+   "veil_rms": 0.1185,
+   "airlight_error": 0.8127,
+   "exponent_error": 0.166
+  },
+  {
+   "clip": "meadow.mkv",
+   "clip_sha256": "bbc3bb76246734a41f7e4dcbfceb18d884e16b7b4225edcbb1c403478b73a82c",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "wide",
+   "sky_share": 0.076,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/meadow_smoke.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.439,
+      "psnr": 22.31,
+      "ssim": 0.7999,
+      "colour_error": 5.3167,
+      "psnr_as_shown": 17.5833,
+      "colour_error_as_shown": 9.3267,
+      "contrast": [
+       0.6503,
+       0.8193,
+       0.914,
+       0.9737
+      ],
+      "correlation": [
+       0.7003,
+       0.8803,
+       0.936,
+       0.9587
+      ],
+      "flicker": 10.5197
+     },
+     "middle": {
+      "share": 0.266,
+      "psnr": 22.0033,
+      "ssim": 0.7144,
+      "colour_error": 5.2867,
+      "psnr_as_shown": 17.0167,
+      "colour_error_as_shown": 10.7167,
+      "contrast": [
+       0.413,
+       0.613,
+       0.7527,
+       0.8197
+      ],
+      "correlation": [
+       0.5963,
+       0.8227,
+       0.9113,
+       0.9423
+      ],
+      "flicker": 12.6053
+     },
+     "far": {
+      "share": 0.198,
+      "psnr": 14.57,
+      "ssim": 0.6455,
+      "colour_error": 5.4033,
+      "psnr_as_shown": 12.17,
+      "colour_error_as_shown": 10.2433,
+      "contrast": [
+       0.0363,
+       0.107,
+       0.195,
+       0.2643
+      ],
+      "correlation": [
+       0.2067,
+       0.4873,
+       0.6833,
+       0.791
+      ],
+      "flicker": 14.0247
+     },
+     "edge": {
+      "share": 0.069,
+      "psnr": 15.6267,
+      "ssim": 0.5924,
+      "colour_error": 6.32,
+      "psnr_as_shown": 14.02,
+      "colour_error_as_shown": 11.03,
+      "contrast": [
+       0.0047,
+       0.019,
+       0.0487,
+       0.0827
+      ],
+      "correlation": [
+       0.062,
+       0.2083,
+       0.374,
+       0.5263
+      ],
+      "flicker": 16.73
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.439,
+      "psnr": 23.2967,
+      "ssim": 0.8117,
+      "colour_error": 6.6033,
+      "psnr_as_shown": 22.7033,
+      "colour_error_as_shown": 5.5467,
+      "contrast": [
+       0.7397,
+       0.9503,
+       1.0657,
+       1.137
+      ],
+      "correlation": [
+       0.709,
+       0.895,
+       0.9533,
+       0.975
+      ],
+      "flicker": 11.1363
+     },
+     "middle": {
+      "share": 0.266,
+      "psnr": 22.28,
+      "ssim": 0.736,
+      "colour_error": 5.6767,
+      "psnr_as_shown": 20.85,
+      "colour_error_as_shown": 6.44,
+      "contrast": [
+       0.5063,
+       0.76,
+       0.9323,
+       1.0263
+      ],
+      "correlation": [
+       0.6077,
+       0.8353,
+       0.927,
+       0.958
+      ],
+      "flicker": 12.6663
+     },
+     "far": {
+      "share": 0.198,
+      "psnr": 15.5533,
+      "ssim": 0.6612,
+      "colour_error": 5.9433,
+      "psnr_as_shown": 13.3933,
+      "colour_error_as_shown": 9.5567,
+      "contrast": [
+       0.0377,
+       0.1173,
+       0.2247,
+       0.3177
+      ],
+      "correlation": [
+       0.2177,
+       0.4643,
+       0.6513,
+       0.7617
+      ],
+      "flicker": 13.8093
+     },
+     "edge": {
+      "share": 0.069,
+      "psnr": 15.66,
+      "ssim": 0.5952,
+      "colour_error": 7.1133,
+      "psnr_as_shown": 14.26,
+      "colour_error_as_shown": 10.7467,
+      "contrast": [
+       0.0027,
+       0.0137,
+       0.0407,
+       0.0787
+      ],
+      "correlation": [
+       0.0613,
+       0.182,
+       0.3367,
+       0.4907
+      ],
+      "flicker": 16.946
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.439,
+      "psnr": 25.39,
+      "ssim": 0.812,
+      "colour_error": 4.5333,
+      "psnr_as_shown": 24.4867,
+      "colour_error_as_shown": 4.5033,
+      "contrast": [
+       0.5673,
+       0.7393,
+       0.847,
+       0.9177
+      ],
+      "correlation": [
+       0.711,
+       0.9027,
+       0.961,
+       0.9827
+      ]
+     },
+     "middle": {
+      "share": 0.266,
+      "psnr": 25.4067,
+      "ssim": 0.7376,
+      "colour_error": 4.0533,
+      "psnr_as_shown": 22.9467,
+      "colour_error_as_shown": 4.5,
+      "contrast": [
+       0.4217,
+       0.645,
+       0.812,
+       0.916
+      ],
+      "correlation": [
+       0.6017,
+       0.8467,
+       0.942,
+       0.976
+      ]
+     },
+     "far": {
+      "share": 0.198,
+      "psnr": 22.8667,
+      "ssim": 0.7082,
+      "colour_error": 8.4733,
+      "psnr_as_shown": 17.4133,
+      "colour_error_as_shown": 11.35,
+      "contrast": [
+       0.1003,
+       0.3027,
+       0.568,
+       0.7957
+      ],
+      "correlation": [
+       0.184,
+       0.4723,
+       0.691,
+       0.8427
+      ]
+     },
+     "edge": {
+      "share": 0.069,
+      "psnr": 15.52,
+      "ssim": 0.5368,
+      "colour_error": 16.32,
+      "psnr_as_shown": 12.0,
+      "colour_error_as_shown": 20.5633,
+      "contrast": [
+       0.0273,
+       0.1123,
+       0.2997,
+       0.5677
+      ],
+      "correlation": [
+       0.045,
+       0.17,
+       0.325,
+       0.499
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2075.2,
+     "p90": 2588.4,
+     "max": 2745.5
+    }
+   },
+   "veil_rms": 0.2356,
+   "airlight_error": 0.1223,
+   "exponent_error": 0.235
+  },
+  {
+   "clip": "meadow.mkv",
+   "clip_sha256": "bbc3bb76246734a41f7e4dcbfceb18d884e16b7b4225edcbb1c403478b73a82c",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/meadow_smoke_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.809,
+      "psnr": 25.29,
+      "ssim": 0.7927,
+      "colour_error": 4.5,
+      "psnr_as_shown": 17.72,
+      "colour_error_as_shown": 12.55,
+      "contrast": [
+       0.6033,
+       0.7977,
+       0.9267,
+       1.0103
+      ],
+      "correlation": [
+       0.6993,
+       0.8957,
+       0.958,
+       0.981
+      ],
+      "flicker": 10.4887
+     },
+     "middle": {
+      "share": 0.146,
+      "psnr": 22.55,
+      "ssim": 0.7453,
+      "colour_error": 4.94,
+      "psnr_as_shown": 17.04,
+      "colour_error_as_shown": 13.02,
+      "contrast": [
+       0.4343,
+       0.6183,
+       0.7423,
+       0.8083
+      ],
+      "correlation": [
+       0.635,
+       0.8637,
+       0.9423,
+       0.9707
+      ],
+      "flicker": 11.2847
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.809,
+      "psnr": 25.91,
+      "ssim": 0.7954,
+      "colour_error": 4.63,
+      "psnr_as_shown": 22.6467,
+      "colour_error_as_shown": 5.5533,
+      "contrast": [
+       0.5797,
+       0.7753,
+       0.9137,
+       1.0077
+      ],
+      "correlation": [
+       0.7007,
+       0.896,
+       0.9587,
+       0.9827
+      ],
+      "flicker": 10.452
+     },
+     "middle": {
+      "share": 0.146,
+      "psnr": 24.5867,
+      "ssim": 0.7631,
+      "colour_error": 5.66,
+      "psnr_as_shown": 22.52,
+      "colour_error_as_shown": 6.0033,
+      "contrast": [
+       0.4553,
+       0.6523,
+       0.798,
+       0.8823
+      ],
+      "correlation": [
+       0.6377,
+       0.8617,
+       0.942,
+       0.9717
+      ],
+      "flicker": 11.1917
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.809,
+      "psnr": 27.1833,
+      "ssim": 0.7913,
+      "colour_error": 3.9433,
+      "psnr_as_shown": 15.7933,
+      "colour_error_as_shown": 5.33,
+      "contrast": [
+       0.5607,
+       0.745,
+       0.8673,
+       0.947
+      ],
+      "correlation": [
+       0.6973,
+       0.8983,
+       0.9623,
+       0.9857
+      ]
+     },
+     "middle": {
+      "share": 0.146,
+      "psnr": 26.38,
+      "ssim": 0.7638,
+      "colour_error": 4.6433,
+      "psnr_as_shown": 15.7367,
+      "colour_error_as_shown": 5.2967,
+      "contrast": [
+       0.481,
+       0.6923,
+       0.8443,
+       0.9347
+      ],
+      "correlation": [
+       0.6293,
+       0.866,
+       0.9467,
+       0.9767
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 486.2,
+     "p90": 628.4,
+     "max": 654.6
+    }
+   },
+   "veil_rms": 0.0909,
+   "airlight_error": 0.4121,
+   "exponent_error": 0.452
+  },
+  {
+   "clip": "dryfield.mkv",
+   "clip_sha256": "222173265dc9f1f51845dcfea4c9ae747c953f61555e1e9e1cc4fecf85603519",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1280x720 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/dryfield_light.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.837,
+      "psnr": 23.5133,
+      "ssim": 0.8656,
+      "colour_error": 5.8367,
+      "psnr_as_shown": 18.6633,
+      "colour_error_as_shown": 7.9967,
+      "contrast": [
+       0.722,
+       0.9023,
+       0.9557,
+       0.9693
+      ],
+      "correlation": [
+       0.7757,
+       0.946,
+       0.975,
+       0.9813
+      ],
+      "flicker": 14.832
+     },
+     "middle": {
+      "share": 0.129,
+      "psnr": 17.2067,
+      "ssim": 0.7599,
+      "colour_error": 6.52,
+      "psnr_as_shown": 15.08,
+      "colour_error_as_shown": 10.32,
+      "contrast": [
+       0.2963,
+       0.45,
+       0.5117,
+       0.5477
+      ],
+      "correlation": [
+       0.5993,
+       0.8793,
+       0.9437,
+       0.957
+      ],
+      "flicker": 24.901
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.837,
+      "psnr": 24.34,
+      "ssim": 0.848,
+      "colour_error": 5.48,
+      "psnr_as_shown": 21.2167,
+      "colour_error_as_shown": 5.1067,
+      "contrast": [
+       1.017,
+       1.1583,
+       1.1217,
+       1.0803
+      ],
+      "correlation": [
+       0.74,
+       0.9413,
+       0.976,
+       0.9833
+      ],
+      "flicker": 15.4273
+     },
+     "middle": {
+      "share": 0.129,
+      "psnr": 21.22,
+      "ssim": 0.841,
+      "colour_error": 5.9867,
+      "psnr_as_shown": 17.3567,
+      "colour_error_as_shown": 8.7733,
+      "contrast": [
+       0.6337,
+       0.9083,
+       0.9663,
+       0.967
+      ],
+      "correlation": [
+       0.6067,
+       0.8857,
+       0.9553,
+       0.9703
+      ],
+      "flicker": 17.8497
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.837,
+      "psnr": 33.0067,
+      "ssim": 0.9079,
+      "colour_error": 2.4867,
+      "psnr_as_shown": 21.5067,
+      "colour_error_as_shown": 2.79,
+      "contrast": [
+       0.7033,
+       0.8907,
+       0.9567,
+       0.987
+      ],
+      "correlation": [
+       0.7743,
+       0.9613,
+       0.9917,
+       0.9977
+      ]
+     },
+     "middle": {
+      "share": 0.129,
+      "psnr": 28.7667,
+      "ssim": 0.8622,
+      "colour_error": 4.0933,
+      "psnr_as_shown": 19.9167,
+      "colour_error_as_shown": 4.6267,
+      "contrast": [
+       0.501,
+       0.7843,
+       0.9183,
+       0.9893
+      ],
+      "correlation": [
+       0.5737,
+       0.897,
+       0.9717,
+       0.991
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 730.4,
+     "p90": 977.8,
+     "max": 1035.8
+    }
+   },
+   "veil_rms": 0.0542,
+   "airlight_error": 0.4801,
+   "exponent_error": 0.204
+  },
+  {
+   "clip": "dryfield.mkv",
+   "clip_sha256": "222173265dc9f1f51845dcfea4c9ae747c953f61555e1e9e1cc4fecf85603519",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1280x720 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/dryfield_light_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.932,
+      "psnr": 27.8,
+      "ssim": 0.8703,
+      "colour_error": 3.39,
+      "psnr_as_shown": 17.56,
+      "colour_error_as_shown": 7.09,
+      "contrast": [
+       0.7607,
+       0.9203,
+       0.968,
+       0.987
+      ],
+      "correlation": [
+       0.803,
+       0.9647,
+       0.9887,
+       0.9933
+      ],
+      "flicker": 9.4453
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.932,
+      "psnr": 23.6167,
+      "ssim": 0.7982,
+      "colour_error": 6.0767,
+      "psnr_as_shown": 21.2733,
+      "colour_error_as_shown": 5.4333,
+      "contrast": [
+       1.2393,
+       1.3177,
+       1.2023,
+       1.1103
+      ],
+      "correlation": [
+       0.748,
+       0.9337,
+       0.967,
+       0.9777
+      ],
+      "flicker": 19.5943
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.932,
+      "psnr": 34.0,
+      "ssim": 0.9193,
+      "colour_error": 2.15,
+      "psnr_as_shown": 28.2333,
+      "colour_error_as_shown": 2.4933,
+      "contrast": [
+       0.7567,
+       0.915,
+       0.965,
+       0.9887
+      ],
+      "correlation": [
+       0.804,
+       0.969,
+       0.993,
+       0.998
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 220.9,
+     "p90": 277.4,
+     "max": 417.5
+    }
+   },
+   "veil_rms": 0.0737,
+   "airlight_error": 0.4379,
+   "exponent_error": 0.232
+  },
+  {
+   "clip": "dryfield.mkv",
+   "clip_sha256": "222173265dc9f1f51845dcfea4c9ae747c953f61555e1e9e1cc4fecf85603519",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1280x720 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/dryfield_heavy.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.134,
+      "psnr": 19.65,
+      "ssim": 0.8776,
+      "colour_error": 13.1933,
+      "psnr_as_shown": 14.4533,
+      "colour_error_as_shown": 12.9167,
+      "contrast": [
+       0.847,
+       1.0273,
+       1.068,
+       1.0503
+      ],
+      "correlation": [
+       0.7237,
+       0.9203,
+       0.955,
+       0.962
+      ],
+      "flicker": 13.6037
+     },
+     "middle": {
+      "share": 0.616,
+      "psnr": 20.07,
+      "ssim": 0.8159,
+      "colour_error": 7.3033,
+      "psnr_as_shown": 14.8733,
+      "colour_error_as_shown": 11.6367,
+      "contrast": [
+       0.6827,
+       0.8213,
+       0.8547,
+       0.857
+      ],
+      "correlation": [
+       0.748,
+       0.923,
+       0.9517,
+       0.9583
+      ],
+      "flicker": 24.0543
+     },
+     "far": {
+      "share": 0.196,
+      "psnr": 15.8833,
+      "ssim": 0.6674,
+      "colour_error": 6.7167,
+      "psnr_as_shown": 13.3267,
+      "colour_error_as_shown": 10.5333,
+      "contrast": [
+       0.1907,
+       0.2937,
+       0.335,
+       0.3573
+      ],
+      "correlation": [
+       0.4527,
+       0.798,
+       0.8933,
+       0.925
+      ],
+      "flicker": 33.2097
+     },
+     "edge": {
+      "share": 0.019,
+      "psnr": 14.7633,
+      "ssim": 0.583,
+      "colour_error": 6.9067,
+      "psnr_as_shown": 13.65,
+      "colour_error_as_shown": 10.1067,
+      "contrast": [
+       0.0763,
+       0.1327,
+       0.1587,
+       0.1783
+      ],
+      "correlation": [
+       0.303,
+       0.7007,
+       0.8633,
+       0.881
+      ],
+      "flicker": 39.339
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.134,
+      "psnr": 22.7533,
+      "ssim": 0.8661,
+      "colour_error": 11.0233,
+      "psnr_as_shown": 21.19,
+      "colour_error_as_shown": 9.8267,
+      "contrast": [
+       1.0157,
+       1.1393,
+       1.1217,
+       1.0967
+      ],
+      "correlation": [
+       0.6857,
+       0.894,
+       0.9427,
+       0.962
+      ],
+      "flicker": 15.8
+     },
+     "middle": {
+      "share": 0.616,
+      "psnr": 21.6867,
+      "ssim": 0.8104,
+      "colour_error": 7.4033,
+      "psnr_as_shown": 20.5333,
+      "colour_error_as_shown": 7.5,
+      "contrast": [
+       0.9997,
+       1.1297,
+       1.0987,
+       1.065
+      ],
+      "correlation": [
+       0.701,
+       0.9057,
+       0.9463,
+       0.9617
+      ],
+      "flicker": 22.2837
+     },
+     "far": {
+      "share": 0.196,
+      "psnr": 17.65,
+      "ssim": 0.721,
+      "colour_error": 7.78,
+      "psnr_as_shown": 15.5033,
+      "colour_error_as_shown": 10.2667,
+      "contrast": [
+       0.3043,
+       0.481,
+       0.558,
+       0.595
+      ],
+      "correlation": [
+       0.482,
+       0.757,
+       0.855,
+       0.9003
+      ],
+      "flicker": 29.187
+     },
+     "edge": {
+      "share": 0.019,
+      "psnr": 16.96,
+      "ssim": 0.6476,
+      "colour_error": 8.0433,
+      "psnr_as_shown": 15.23,
+      "colour_error_as_shown": 9.9467,
+      "contrast": [
+       0.1283,
+       0.231,
+       0.283,
+       0.3323
+      ],
+      "correlation": [
+       0.3753,
+       0.7113,
+       0.848,
+       0.8937
+      ],
+      "flicker": 38.026
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.134,
+      "psnr": 29.5867,
+      "ssim": 0.9135,
+      "colour_error": 4.46,
+      "psnr_as_shown": 16.76,
+      "colour_error_as_shown": 4.16,
+      "contrast": [
+       0.7117,
+       0.8763,
+       0.937,
+       0.9653
+      ],
+      "correlation": [
+       0.7223,
+       0.9463,
+       0.9843,
+       0.9937
+      ]
+     },
+     "middle": {
+      "share": 0.616,
+      "psnr": 28.6833,
+      "ssim": 0.8555,
+      "colour_error": 4.34,
+      "psnr_as_shown": 17.0533,
+      "colour_error_as_shown": 4.44,
+      "contrast": [
+       0.7227,
+       0.8927,
+       0.9487,
+       0.9723
+      ],
+      "correlation": [
+       0.7307,
+       0.9527,
+       0.9877,
+       0.9943
+      ]
+     },
+     "far": {
+      "share": 0.196,
+      "psnr": 23.3867,
+      "ssim": 0.7386,
+      "colour_error": 7.5567,
+      "psnr_as_shown": 14.3567,
+      "colour_error_as_shown": 9.7467,
+      "contrast": [
+       0.47,
+       0.7753,
+       0.93,
+       1.0037
+      ],
+      "correlation": [
+       0.385,
+       0.792,
+       0.9287,
+       0.9667
+      ]
+     },
+     "edge": {
+      "share": 0.019,
+      "psnr": 17.93,
+      "ssim": 0.5848,
+      "colour_error": 12.5133,
+      "psnr_as_shown": 11.64,
+      "colour_error_as_shown": 14.9567,
+      "contrast": [
+       0.3777,
+       0.703,
+       0.9113,
+       1.0267
+      ],
+      "correlation": [
+       0.2583,
+       0.655,
+       0.857,
+       0.9293
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 775.1,
+     "p90": 1045.8,
+     "max": 1224.5
+    }
+   },
+   "veil_rms": 0.1455,
+   "airlight_error": 0.4944,
+   "exponent_error": 0.437
+  },
+  {
+   "clip": "dryfield.mkv",
+   "clip_sha256": "222173265dc9f1f51845dcfea4c9ae747c953f61555e1e9e1cc4fecf85603519",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1280x720 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/dryfield_heavy_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.168,
+      "psnr": 24.1367,
+      "ssim": 0.8248,
+      "colour_error": 5.8333,
+      "psnr_as_shown": 12.37,
+      "colour_error_as_shown": 11.62,
+      "contrast": [
+       0.843,
+       1.0327,
+       1.0813,
+       1.0743
+      ],
+      "correlation": [
+       0.7563,
+       0.9363,
+       0.972,
+       0.9837
+      ],
+      "flicker": 13.3883
+     },
+     "middle": {
+      "share": 0.764,
+      "psnr": 22.83,
+      "ssim": 0.8265,
+      "colour_error": 5.1267,
+      "psnr_as_shown": 12.4767,
+      "colour_error_as_shown": 11.23,
+      "contrast": [
+       0.772,
+       0.923,
+       0.9547,
+       0.9443
+      ],
+      "correlation": [
+       0.78,
+       0.951,
+       0.9753,
+       0.977
+      ],
+      "flicker": 15.6203
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.168,
+      "psnr": 21.57,
+      "ssim": 0.8231,
+      "colour_error": 10.52,
+      "psnr_as_shown": 19.9667,
+      "colour_error_as_shown": 12.1467,
+      "contrast": [
+       1.2213,
+       1.3403,
+       1.2527,
+       1.165
+      ],
+      "correlation": [
+       0.7313,
+       0.9123,
+       0.9573,
+       0.9737
+      ],
+      "flicker": 17.8793
+     },
+     "middle": {
+      "share": 0.764,
+      "psnr": 20.82,
+      "ssim": 0.7705,
+      "colour_error": 9.62,
+      "psnr_as_shown": 19.6533,
+      "colour_error_as_shown": 10.0567,
+      "contrast": [
+       1.251,
+       1.331,
+       1.2137,
+       1.0937
+      ],
+      "correlation": [
+       0.734,
+       0.927,
+       0.9607,
+       0.9657
+      ],
+      "flicker": 23.427
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.168,
+      "psnr": 33.19,
+      "ssim": 0.9132,
+      "colour_error": 3.0867,
+      "psnr_as_shown": 23.0633,
+      "colour_error_as_shown": 3.9133,
+      "contrast": [
+       0.7593,
+       0.9237,
+       0.9833,
+       1.012
+      ],
+      "correlation": [
+       0.7267,
+       0.943,
+       0.9813,
+       0.9927
+      ]
+     },
+     "middle": {
+      "share": 0.764,
+      "psnr": 30.8533,
+      "ssim": 0.8603,
+      "colour_error": 3.2767,
+      "psnr_as_shown": 22.6033,
+      "colour_error_as_shown": 3.9733,
+      "contrast": [
+       0.757,
+       0.9203,
+       0.97,
+       0.9907
+      ],
+      "correlation": [
+       0.761,
+       0.96,
+       0.9893,
+       0.9957
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 221.7,
+     "p90": 279.6,
+     "max": 313.2
+    }
+   },
+   "veil_rms": 0.1267,
+   "airlight_error": 0.6564,
+   "exponent_error": 0.435
+  },
+  {
+   "clip": "dryfield.mkv",
+   "clip_sha256": "222173265dc9f1f51845dcfea4c9ae747c953f61555e1e9e1cc4fecf85603519",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1280x720 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/dryfield_dim.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.37,
+      "psnr": 26.02,
+      "ssim": 0.8954,
+      "colour_error": 6.1567,
+      "psnr_as_shown": 18.95,
+      "colour_error_as_shown": 7.56,
+      "contrast": [
+       0.854,
+       1.048,
+       1.1017,
+       1.116
+      ],
+      "correlation": [
+       0.784,
+       0.9567,
+       0.9853,
+       0.9907
+      ],
+      "flicker": 10.4207
+     },
+     "middle": {
+      "share": 0.477,
+      "psnr": 24.3033,
+      "ssim": 0.8238,
+      "colour_error": 4.3067,
+      "psnr_as_shown": 16.97,
+      "colour_error_as_shown": 7.8067,
+      "contrast": [
+       0.6483,
+       0.8213,
+       0.8693,
+       0.884
+      ],
+      "correlation": [
+       0.7607,
+       0.941,
+       0.972,
+       0.9793
+      ],
+      "flicker": 17.4043
+     },
+     "far": {
+      "share": 0.118,
+      "psnr": 18.5533,
+      "ssim": 0.7274,
+      "colour_error": 6.32,
+      "psnr_as_shown": 15.1733,
+      "colour_error_as_shown": 8.9033,
+      "contrast": [
+       0.2047,
+       0.3297,
+       0.389,
+       0.4283
+      ],
+      "correlation": [
+       0.518,
+       0.8527,
+       0.9387,
+       0.9623
+      ],
+      "flicker": 29.4207
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.37,
+      "psnr": 24.59,
+      "ssim": 0.8819,
+      "colour_error": 5.9733,
+      "psnr_as_shown": 24.27,
+      "colour_error_as_shown": 7.5,
+      "contrast": [
+       0.996,
+       1.0853,
+       1.0373,
+       1.006
+      ],
+      "correlation": [
+       0.7267,
+       0.9217,
+       0.9613,
+       0.9737
+      ],
+      "flicker": 13.953
+     },
+     "middle": {
+      "share": 0.477,
+      "psnr": 23.3833,
+      "ssim": 0.8265,
+      "colour_error": 6.0467,
+      "psnr_as_shown": 19.1367,
+      "colour_error_as_shown": 5.61,
+      "contrast": [
+       0.873,
+       1.027,
+       1.0133,
+       0.992
+      ],
+      "correlation": [
+       0.714,
+       0.929,
+       0.9677,
+       0.9773
+      ],
+      "flicker": 15.057
+     },
+     "far": {
+      "share": 0.118,
+      "psnr": 18.0767,
+      "ssim": 0.8018,
+      "colour_error": 6.6067,
+      "psnr_as_shown": 15.0167,
+      "colour_error_as_shown": 5.91,
+      "contrast": [
+       0.3883,
+       0.61,
+       0.6947,
+       0.7343
+      ],
+      "correlation": [
+       0.5373,
+       0.8533,
+       0.946,
+       0.9727
+      ],
+      "flicker": 18.953
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.37,
+      "psnr": 33.5367,
+      "ssim": 0.9388,
+      "colour_error": 2.7733,
+      "psnr_as_shown": 30.1867,
+      "colour_error_as_shown": 2.5133,
+      "contrast": [
+       0.735,
+       0.9017,
+       0.954,
+       0.9777
+      ],
+      "correlation": [
+       0.7827,
+       0.9637,
+       0.992,
+       0.998
+      ]
+     },
+     "middle": {
+      "share": 0.477,
+      "psnr": 30.7667,
+      "ssim": 0.8697,
+      "colour_error": 3.2967,
+      "psnr_as_shown": 27.1667,
+      "colour_error_as_shown": 4.43,
+      "contrast": [
+       0.6807,
+       0.8777,
+       0.9497,
+       0.9843
+      ],
+      "correlation": [
+       0.751,
+       0.9553,
+       0.989,
+       0.9967
+      ]
+     },
+     "far": {
+      "share": 0.118,
+      "psnr": 25.7233,
+      "ssim": 0.8208,
+      "colour_error": 6.1133,
+      "psnr_as_shown": 22.17,
+      "colour_error_as_shown": 8.7933,
+      "contrast": [
+       0.4493,
+       0.7517,
+       0.9153,
+       1.0113
+      ],
+      "correlation": [
+       0.4813,
+       0.8567,
+       0.958,
+       0.986
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 834.2,
+     "p90": 1051.5,
+     "max": 1089.7
+    }
+   },
+   "veil_rms": 0.2498,
+   "airlight_error": 1.5547,
+   "exponent_error": 0.12
+  },
+  {
+   "clip": "dryfield.mkv",
+   "clip_sha256": "222173265dc9f1f51845dcfea4c9ae747c953f61555e1e9e1cc4fecf85603519",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1280x720 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/dryfield_dim_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.634,
+      "psnr": 29.92,
+      "ssim": 0.9245,
+      "colour_error": 3.2233,
+      "psnr_as_shown": 16.53,
+      "colour_error_as_shown": 7.76,
+      "contrast": [
+       0.79,
+       0.9583,
+       1.0087,
+       1.0327
+      ],
+      "correlation": [
+       0.7897,
+       0.9573,
+       0.985,
+       0.9917
+      ],
+      "flicker": 8.2497
+     },
+     "middle": {
+      "share": 0.298,
+      "psnr": 25.0567,
+      "ssim": 0.7448,
+      "colour_error": 3.8633,
+      "psnr_as_shown": 14.9633,
+      "colour_error_as_shown": 6.2933,
+      "contrast": [
+       0.73,
+       0.8773,
+       0.9093,
+       0.913
+      ],
+      "correlation": [
+       0.814,
+       0.968,
+       0.9897,
+       0.993
+      ],
+      "flicker": 13.8007
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.634,
+      "psnr": 24.6767,
+      "ssim": 0.8491,
+      "colour_error": 6.0367,
+      "psnr_as_shown": 22.4933,
+      "colour_error_as_shown": 5.7,
+      "contrast": [
+       1.262,
+       1.328,
+       1.215,
+       1.1233
+      ],
+      "correlation": [
+       0.751,
+       0.9333,
+       0.9667,
+       0.9767
+      ],
+      "flicker": 19.749
+     },
+     "middle": {
+      "share": 0.298,
+      "psnr": 22.0833,
+      "ssim": 0.6917,
+      "colour_error": 6.3267,
+      "psnr_as_shown": 19.08,
+      "colour_error_as_shown": 5.41,
+      "contrast": [
+       1.2217,
+       1.3093,
+       1.1767,
+       1.0697
+      ],
+      "correlation": [
+       0.7537,
+       0.9373,
+       0.9677,
+       0.9787
+      ],
+      "flicker": 22.424
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.634,
+      "psnr": 34.4367,
+      "ssim": 0.9382,
+      "colour_error": 2.2567,
+      "psnr_as_shown": 31.2267,
+      "colour_error_as_shown": 3.0467,
+      "contrast": [
+       0.7627,
+       0.9167,
+       0.9643,
+       0.988
+      ],
+      "correlation": [
+       0.7877,
+       0.9613,
+       0.99,
+       0.997
+      ]
+     },
+     "middle": {
+      "share": 0.298,
+      "psnr": 32.2933,
+      "ssim": 0.8726,
+      "colour_error": 2.4367,
+      "psnr_as_shown": 30.1933,
+      "colour_error_as_shown": 3.49,
+      "contrast": [
+       0.769,
+       0.927,
+       0.9737,
+       0.994
+      ],
+      "correlation": [
+       0.812,
+       0.97,
+       0.993,
+       0.9977
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 207.8,
+     "p90": 233.3,
+     "max": 442.7
+    }
+   },
+   "veil_rms": 0.1401,
+   "airlight_error": 1.2722,
+   "exponent_error": 0.418
+  },
+  {
+   "clip": "dryfield.mkv",
+   "clip_sha256": "222173265dc9f1f51845dcfea4c9ae747c953f61555e1e9e1cc4fecf85603519",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1280x720 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/dryfield_smoke.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.58,
+      "psnr": 24.66,
+      "ssim": 0.8804,
+      "colour_error": 3.65,
+      "psnr_as_shown": 18.1267,
+      "colour_error_as_shown": 5.4433,
+      "contrast": [
+       0.8373,
+       1.0183,
+       1.0687,
+       1.076
+      ],
+      "correlation": [
+       0.7927,
+       0.9573,
+       0.9827,
+       0.986
+      ],
+      "flicker": 13.454
+     },
+     "middle": {
+      "share": 0.299,
+      "psnr": 21.2833,
+      "ssim": 0.7846,
+      "colour_error": 3.63,
+      "psnr_as_shown": 16.0167,
+      "colour_error_as_shown": 5.6867,
+      "contrast": [
+       0.5353,
+       0.6973,
+       0.7473,
+       0.7537
+      ],
+      "correlation": [
+       0.7103,
+       0.911,
+       0.951,
+       0.956
+      ],
+      "flicker": 21.86
+     },
+     "far": {
+      "share": 0.078,
+      "psnr": 15.6567,
+      "ssim": 0.6368,
+      "colour_error": 6.0667,
+      "psnr_as_shown": 13.9333,
+      "colour_error_as_shown": 7.6233,
+      "contrast": [
+       0.109,
+       0.1943,
+       0.2443,
+       0.268
+      ],
+      "correlation": [
+       0.3433,
+       0.668,
+       0.7783,
+       0.7587
+      ],
+      "flicker": 36.269
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.58,
+      "psnr": 23.3067,
+      "ssim": 0.861,
+      "colour_error": 5.6,
+      "psnr_as_shown": 20.9933,
+      "colour_error_as_shown": 11.98,
+      "contrast": [
+       1.0783,
+       1.1853,
+       1.137,
+       1.0863
+      ],
+      "correlation": [
+       0.766,
+       0.9473,
+       0.9767,
+       0.9823
+      ],
+      "flicker": 16.2183
+     },
+     "middle": {
+      "share": 0.299,
+      "psnr": 20.3633,
+      "ssim": 0.8001,
+      "colour_error": 4.92,
+      "psnr_as_shown": 18.4767,
+      "colour_error_as_shown": 14.6233,
+      "contrast": [
+       0.7513,
+       0.911,
+       0.9107,
+       0.8827
+      ],
+      "correlation": [
+       0.6933,
+       0.9093,
+       0.9537,
+       0.9597
+      ],
+      "flicker": 19.0713
+     },
+     "far": {
+      "share": 0.078,
+      "psnr": 15.5267,
+      "ssim": 0.672,
+      "colour_error": 8.4067,
+      "psnr_as_shown": 13.8367,
+      "colour_error_as_shown": 19.3833,
+      "contrast": [
+       0.1653,
+       0.2913,
+       0.3597,
+       0.3877
+      ],
+      "correlation": [
+       0.3433,
+       0.6367,
+       0.7543,
+       0.7573
+      ],
+      "flicker": 33.1377
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.58,
+      "psnr": 32.5967,
+      "ssim": 0.9068,
+      "colour_error": 2.3433,
+      "psnr_as_shown": 22.57,
+      "colour_error_as_shown": 2.6433,
+      "contrast": [
+       0.7313,
+       0.8973,
+       0.9507,
+       0.9757
+      ],
+      "correlation": [
+       0.791,
+       0.9657,
+       0.992,
+       0.9973
+      ]
+     },
+     "middle": {
+      "share": 0.299,
+      "psnr": 30.3867,
+      "ssim": 0.8518,
+      "colour_error": 2.97,
+      "psnr_as_shown": 21.76,
+      "colour_error_as_shown": 3.91,
+      "contrast": [
+       0.636,
+       0.851,
+       0.9423,
+       0.9877
+      ],
+      "correlation": [
+       0.6797,
+       0.9327,
+       0.9817,
+       0.9927
+      ]
+     },
+     "far": {
+      "share": 0.078,
+      "psnr": 22.8367,
+      "ssim": 0.7247,
+      "colour_error": 7.62,
+      "psnr_as_shown": 17.17,
+      "colour_error_as_shown": 9.4967,
+      "contrast": [
+       0.3393,
+       0.649,
+       0.8567,
+       0.9853
+      ],
+      "correlation": [
+       0.2973,
+       0.7157,
+       0.902,
+       0.964
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 800.3,
+     "p90": 1150.0,
+     "max": 1286.0
+    }
+   },
+   "veil_rms": 0.221,
+   "airlight_error": 0.9774,
+   "exponent_error": 0.498
+  },
+  {
+   "clip": "dryfield.mkv",
+   "clip_sha256": "222173265dc9f1f51845dcfea4c9ae747c953f61555e1e9e1cc4fecf85603519",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1280x720 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/dryfield_smoke_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.77,
+      "psnr": 26.72,
+      "ssim": 0.8729,
+      "colour_error": 2.95,
+      "psnr_as_shown": 15.49,
+      "colour_error_as_shown": 7.2467,
+      "contrast": [
+       0.8717,
+       1.0123,
+       1.0503,
+       1.0507
+      ],
+      "correlation": [
+       0.832,
+       0.9653,
+       0.985,
+       0.986
+      ],
+      "flicker": 10.7233
+     },
+     "middle": {
+      "share": 0.162,
+      "psnr": 20.6333,
+      "ssim": 0.7073,
+      "colour_error": 3.2367,
+      "psnr_as_shown": 13.3767,
+      "colour_error_as_shown": 7.42,
+      "contrast": [
+       0.67,
+       0.804,
+       0.8363,
+       0.8357
+      ],
+      "correlation": [
+       0.7867,
+       0.952,
+       0.9793,
+       0.9817
+      ],
+      "flicker": 20.773
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.77,
+      "psnr": 22.58,
+      "ssim": 0.8092,
+      "colour_error": 5.3933,
+      "psnr_as_shown": 20.06,
+      "colour_error_as_shown": 9.35,
+      "contrast": [
+       1.407,
+       1.4167,
+       1.272,
+       1.1547
+      ],
+      "correlation": [
+       0.7873,
+       0.941,
+       0.9683,
+       0.9723
+      ],
+      "flicker": 19.866
+     },
+     "middle": {
+      "share": 0.162,
+      "psnr": 20.78,
+      "ssim": 0.6918,
+      "colour_error": 4.9967,
+      "psnr_as_shown": 18.31,
+      "colour_error_as_shown": 9.7733,
+      "contrast": [
+       1.086,
+       1.138,
+       1.0553,
+       1.013
+      ],
+      "correlation": [
+       0.7433,
+       0.923,
+       0.9643,
+       0.9747
+      ],
+      "flicker": 23.258
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.77,
+      "psnr": 34.2567,
+      "ssim": 0.9151,
+      "colour_error": 2.03,
+      "psnr_as_shown": 29.09,
+      "colour_error_as_shown": 2.76,
+      "contrast": [
+       0.7943,
+       0.9273,
+       0.9683,
+       0.986
+      ],
+      "correlation": [
+       0.8297,
+       0.9723,
+       0.9927,
+       0.997
+      ]
+     },
+     "middle": {
+      "share": 0.162,
+      "psnr": 32.6367,
+      "ssim": 0.8279,
+      "colour_error": 2.1867,
+      "psnr_as_shown": 27.94,
+      "colour_error_as_shown": 3.17,
+      "contrast": [
+       0.7677,
+       0.925,
+       0.976,
+       0.9987
+      ],
+      "correlation": [
+       0.775,
+       0.9563,
+       0.9873,
+       0.995
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 212.5,
+     "p90": 267.3,
+     "max": 558.3
+    }
+   },
+   "veil_rms": 0.1151,
+   "airlight_error": 0.6817,
+   "exponent_error": 0.53
+  },
+  {
+   "clip": "lawn.mkv",
+   "clip_sha256": "91a5f9f647550725ca546d977e1d85ba55f2820080e7341de19b9724c1413fe4",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/lawn_light.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.844,
+      "psnr": 22.9833,
+      "ssim": 0.8307,
+      "colour_error": 6.07,
+      "psnr_as_shown": 17.2633,
+      "colour_error_as_shown": 13.91,
+      "contrast": [
+       0.8193,
+       0.8707,
+       0.8897,
+       0.8983
+      ],
+      "correlation": [
+       0.8827,
+       0.9453,
+       0.9577,
+       0.9653
+      ],
+      "flicker": 1.672
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 16.1333,
+      "ssim": 0.7833,
+      "colour_error": 8.0633,
+      "psnr_as_shown": 13.52,
+      "colour_error_as_shown": 12.1867,
+      "contrast": [
+       0.445,
+       0.51,
+       0.5467,
+       0.5643
+      ],
+      "correlation": [
+       0.847,
+       0.9483,
+       0.9697,
+       0.9757
+      ],
+      "flicker": 1.5463
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.844,
+      "psnr": 27.21,
+      "ssim": 0.8899,
+      "colour_error": 4.1233,
+      "psnr_as_shown": 26.19,
+      "colour_error_as_shown": 3.9,
+      "contrast": [
+       0.9147,
+       1.012,
+       1.0473,
+       1.0647
+      ],
+      "correlation": [
+       0.912,
+       0.979,
+       0.99,
+       0.9953
+      ],
+      "flicker": 1.7237
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 21.2433,
+      "ssim": 0.8835,
+      "colour_error": 6.8,
+      "psnr_as_shown": 18.8033,
+      "colour_error_as_shown": 6.12,
+      "contrast": [
+       0.7233,
+       0.8297,
+       0.896,
+       0.9307
+      ],
+      "correlation": [
+       0.881,
+       0.969,
+       0.984,
+       0.9877
+      ],
+      "flicker": 1.7683
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.844,
+      "psnr": 30.6667,
+      "ssim": 0.8995,
+      "colour_error": 2.46,
+      "psnr_as_shown": 18.64,
+      "colour_error_as_shown": 3.62,
+      "contrast": [
+       0.8673,
+       0.955,
+       0.9857,
+       0.9947
+      ],
+      "correlation": [
+       0.9137,
+       0.983,
+       0.993,
+       0.9973
+      ]
+     },
+     "middle": {
+      "share": 0.133,
+      "psnr": 26.5733,
+      "ssim": 0.8847,
+      "colour_error": 4.22,
+      "psnr_as_shown": 16.1533,
+      "colour_error_as_shown": 6.09,
+      "contrast": [
+       0.8197,
+       0.9457,
+       1.0047,
+       1.027
+      ],
+      "correlation": [
+       0.8677,
+       0.975,
+       0.9903,
+       0.996
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2087.0,
+     "p90": 2550.3,
+     "max": 3009.7
+    }
+   },
+   "veil_rms": 0.0826,
+   "airlight_error": 0.6046,
+   "exponent_error": 0.259
+  },
+  {
+   "clip": "lawn.mkv",
+   "clip_sha256": "91a5f9f647550725ca546d977e1d85ba55f2820080e7341de19b9724c1413fe4",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "light",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/lawn_light_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.954,
+      "psnr": 28.1533,
+      "ssim": 0.8772,
+      "colour_error": 3.53,
+      "psnr_as_shown": 19.2667,
+      "colour_error_as_shown": 16.1833,
+      "contrast": [
+       0.8297,
+       0.8977,
+       0.9327,
+       0.9657
+      ],
+      "correlation": [
+       0.91,
+       0.974,
+       0.986,
+       0.9917
+      ],
+      "flicker": 1.626
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.954,
+      "psnr": 28.7767,
+      "ssim": 0.8859,
+      "colour_error": 3.51,
+      "psnr_as_shown": 22.8267,
+      "colour_error_as_shown": 13.3867,
+      "contrast": [
+       0.8983,
+       0.9953,
+       1.0257,
+       1.029
+      ],
+      "correlation": [
+       0.9077,
+       0.9747,
+       0.9867,
+       0.993
+      ],
+      "flicker": 1.6533
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.954,
+      "psnr": 31.4033,
+      "ssim": 0.8969,
+      "colour_error": 2.3033,
+      "psnr_as_shown": 21.85,
+      "colour_error_as_shown": 2.9733,
+      "contrast": [
+       0.8573,
+       0.9483,
+       0.9833,
+       0.9947
+      ],
+      "correlation": [
+       0.9147,
+       0.9817,
+       0.9937,
+       0.9983
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 458.4,
+     "p90": 546.3,
+     "max": 730.0
+    }
+   },
+   "veil_rms": 0.0501,
+   "airlight_error": 0.3564,
+   "exponent_error": 0.242
+  },
+  {
+   "clip": "lawn.mkv",
+   "clip_sha256": "91a5f9f647550725ca546d977e1d85ba55f2820080e7341de19b9724c1413fe4",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/lawn_heavy.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.139,
+      "psnr": 21.1767,
+      "ssim": 0.7415,
+      "colour_error": 6.4333,
+      "psnr_as_shown": 16.3933,
+      "colour_error_as_shown": 25.3933,
+      "contrast": [
+       0.6757,
+       0.775,
+       0.8187,
+       0.8293
+      ],
+      "correlation": [
+       0.811,
+       0.8963,
+       0.922,
+       0.9447
+      ],
+      "flicker": 1.3863
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 20.0467,
+      "ssim": 0.7702,
+      "colour_error": 6.8867,
+      "psnr_as_shown": 13.4267,
+      "colour_error_as_shown": 20.2367,
+      "contrast": [
+       0.7487,
+       0.7897,
+       0.8027,
+       0.8073
+      ],
+      "correlation": [
+       0.8417,
+       0.916,
+       0.9297,
+       0.94
+      ],
+      "flicker": 1.887
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 14.3733,
+      "ssim": 0.7203,
+      "colour_error": 9.3067,
+      "psnr_as_shown": 10.8067,
+      "colour_error_as_shown": 16.2467,
+      "contrast": [
+       0.29,
+       0.335,
+       0.3467,
+       0.3477
+      ],
+      "correlation": [
+       0.742,
+       0.886,
+       0.9227,
+       0.942
+      ],
+      "flicker": 1.7977
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 10.7733,
+      "ssim": 0.5343,
+      "colour_error": 14.6633,
+      "psnr_as_shown": 11.8367,
+      "colour_error_as_shown": 16.38,
+      "contrast": [
+       0.1277,
+       0.1693,
+       0.1947,
+       0.201
+      ],
+      "correlation": [
+       0.693,
+       0.921,
+       0.967,
+       0.9757
+      ],
+      "flicker": 1.423
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.139,
+      "psnr": 27.7367,
+      "ssim": 0.7961,
+      "colour_error": 7.9333,
+      "psnr_as_shown": 23.9767,
+      "colour_error_as_shown": 8.9367,
+      "contrast": [
+       0.717,
+       0.919,
+       0.9967,
+       0.9967
+      ],
+      "correlation": [
+       0.8287,
+       0.9283,
+       0.9633,
+       0.985
+      ],
+      "flicker": 1.0707
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 22.4667,
+      "ssim": 0.8033,
+      "colour_error": 6.7533,
+      "psnr_as_shown": 20.0067,
+      "colour_error_as_shown": 7.2667,
+      "contrast": [
+       0.8383,
+       0.978,
+       1.002,
+       0.99
+      ],
+      "correlation": [
+       0.8637,
+       0.9417,
+       0.9603,
+       0.971
+      ],
+      "flicker": 1.4887
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 15.8567,
+      "ssim": 0.7592,
+      "colour_error": 9.6433,
+      "psnr_as_shown": 13.59,
+      "colour_error_as_shown": 15.12,
+      "contrast": [
+       0.3413,
+       0.4343,
+       0.4543,
+       0.4467
+      ],
+      "correlation": [
+       0.7157,
+       0.8323,
+       0.8693,
+       0.8827
+      ],
+      "flicker": 1.4633
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 9.78,
+      "ssim": 0.5036,
+      "colour_error": 14.65,
+      "psnr_as_shown": 10.1767,
+      "colour_error_as_shown": 16.44,
+      "contrast": [
+       0.089,
+       0.1427,
+       0.1857,
+       0.2013
+      ],
+      "correlation": [
+       0.7133,
+       0.896,
+       0.9587,
+       0.972
+      ],
+      "flicker": 1.2837
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.139,
+      "psnr": 27.46,
+      "ssim": 0.8443,
+      "colour_error": 4.2833,
+      "psnr_as_shown": 17.86,
+      "colour_error_as_shown": 7.6233,
+      "contrast": [
+       0.7447,
+       0.8573,
+       0.912,
+       0.9357
+      ],
+      "correlation": [
+       0.8567,
+       0.959,
+       0.979,
+       0.9913
+      ]
+     },
+     "middle": {
+      "share": 0.618,
+      "psnr": 27.3033,
+      "ssim": 0.8566,
+      "colour_error": 4.09,
+      "psnr_as_shown": 14.3533,
+      "colour_error_as_shown": 6.1,
+      "contrast": [
+       0.8477,
+       0.9413,
+       0.9743,
+       0.9823
+      ],
+      "correlation": [
+       0.8847,
+       0.9727,
+       0.9857,
+       0.992
+      ]
+     },
+     "far": {
+      "share": 0.197,
+      "psnr": 22.9567,
+      "ssim": 0.8435,
+      "colour_error": 6.2867,
+      "psnr_as_shown": 11.4067,
+      "colour_error_as_shown": 8.4367,
+      "contrast": [
+       0.7447,
+       0.9043,
+       1.003,
+       1.0683
+      ],
+      "correlation": [
+       0.7877,
+       0.9493,
+       0.9747,
+       0.986
+      ]
+     },
+     "edge": {
+      "share": 0.023,
+      "psnr": 17.5767,
+      "ssim": 0.6837,
+      "colour_error": 12.3233,
+      "psnr_as_shown": 10.9433,
+      "colour_error_as_shown": 12.8933,
+      "contrast": [
+       0.6607,
+       0.8713,
+       1.033,
+       1.1207
+      ],
+      "correlation": [
+       0.7043,
+       0.924,
+       0.9683,
+       0.9847
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2173.8,
+     "p90": 2611.3,
+     "max": 3582.7
+    }
+   },
+   "veil_rms": 0.2384,
+   "airlight_error": 0.3281,
+   "exponent_error": 0.174
+  },
+  {
+   "clip": "lawn.mkv",
+   "clip_sha256": "91a5f9f647550725ca546d977e1d85ba55f2820080e7341de19b9724c1413fe4",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "heavy",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/lawn_heavy_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.177,
+      "psnr": 24.1567,
+      "ssim": 0.8184,
+      "colour_error": 5.0033,
+      "psnr_as_shown": 15.6167,
+      "colour_error_as_shown": 28.0233,
+      "contrast": [
+       0.883,
+       0.9817,
+       1.02,
+       1.05
+      ],
+      "correlation": [
+       0.874,
+       0.9513,
+       0.9683,
+       0.9813
+      ],
+      "flicker": 1.727
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 23.5067,
+      "ssim": 0.8136,
+      "colour_error": 6.12,
+      "psnr_as_shown": 15.0833,
+      "colour_error_as_shown": 24.2967,
+      "contrast": [
+       0.7983,
+       0.848,
+       0.8693,
+       0.8793
+      ],
+      "correlation": [
+       0.8723,
+       0.9427,
+       0.959,
+       0.9707
+      ],
+      "flicker": 1.5323
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.177,
+      "psnr": 28.1433,
+      "ssim": 0.8088,
+      "colour_error": 4.3033,
+      "psnr_as_shown": 21.1733,
+      "colour_error_as_shown": 20.6933,
+      "contrast": [
+       0.713,
+       0.8313,
+       0.902,
+       0.958
+      ],
+      "correlation": [
+       0.8663,
+       0.9523,
+       0.9757,
+       0.9897
+      ],
+      "flicker": 1.098
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 25.94,
+      "ssim": 0.8129,
+      "colour_error": 6.81,
+      "psnr_as_shown": 21.63,
+      "colour_error_as_shown": 16.5667,
+      "contrast": [
+       0.7573,
+       0.8713,
+       0.9307,
+       0.962
+      ],
+      "correlation": [
+       0.8723,
+       0.9487,
+       0.9707,
+       0.983
+      ],
+      "flicker": 1.0533
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.177,
+      "psnr": 29.31,
+      "ssim": 0.8556,
+      "colour_error": 3.4167,
+      "psnr_as_shown": 17.7733,
+      "colour_error_as_shown": 7.2167,
+      "contrast": [
+       0.8043,
+       0.9027,
+       0.944,
+       0.9713
+      ],
+      "correlation": [
+       0.881,
+       0.9683,
+       0.9837,
+       0.995
+      ]
+     },
+     "middle": {
+      "share": 0.778,
+      "psnr": 28.6667,
+      "ssim": 0.8622,
+      "colour_error": 3.7433,
+      "psnr_as_shown": 16.1567,
+      "colour_error_as_shown": 5.8433,
+      "contrast": [
+       0.842,
+       0.941,
+       0.98,
+       0.989
+      ],
+      "correlation": [
+       0.8877,
+       0.9723,
+       0.988,
+       0.995
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 556.1,
+     "p90": 610.8,
+     "max": 619.6
+    }
+   },
+   "veil_rms": 0.0579,
+   "airlight_error": 0.1559,
+   "exponent_error": 0.623
+  },
+  {
+   "clip": "lawn.mkv",
+   "clip_sha256": "91a5f9f647550725ca546d977e1d85ba55f2820080e7341de19b9724c1413fe4",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/lawn_dim.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.376,
+      "psnr": 25.2233,
+      "ssim": 0.8649,
+      "colour_error": 6.35,
+      "psnr_as_shown": 18.33,
+      "colour_error_as_shown": 21.2667,
+      "contrast": [
+       0.9907,
+       1.0853,
+       1.1307,
+       1.158
+      ],
+      "correlation": [
+       0.8963,
+       0.967,
+       0.9827,
+       0.991
+      ],
+      "flicker": 1.8153
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 22.4,
+      "ssim": 0.8351,
+      "colour_error": 4.8767,
+      "psnr_as_shown": 14.18,
+      "colour_error_as_shown": 10.7767,
+      "contrast": [
+       0.799,
+       0.8543,
+       0.875,
+       0.8877
+      ],
+      "correlation": [
+       0.8917,
+       0.9547,
+       0.966,
+       0.972
+      ],
+      "flicker": 1.726
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 16.0067,
+      "ssim": 0.7585,
+      "colour_error": 10.22,
+      "psnr_as_shown": 12.2167,
+      "colour_error_as_shown": 16.0467,
+      "contrast": [
+       0.338,
+       0.3967,
+       0.429,
+       0.4453
+      ],
+      "correlation": [
+       0.8277,
+       0.944,
+       0.9673,
+       0.975
+      ],
+      "flicker": 1.5293
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.376,
+      "psnr": 22.4533,
+      "ssim": 0.8684,
+      "colour_error": 5.1233,
+      "psnr_as_shown": 26.7433,
+      "colour_error_as_shown": 3.4633,
+      "contrast": [
+       0.82,
+       0.9413,
+       1.0277,
+       1.1043
+      ],
+      "correlation": [
+       0.8817,
+       0.953,
+       0.9717,
+       0.9873
+      ],
+      "flicker": 1.405
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 22.6233,
+      "ssim": 0.875,
+      "colour_error": 6.49,
+      "psnr_as_shown": 19.7333,
+      "colour_error_as_shown": 6.84,
+      "contrast": [
+       0.8477,
+       0.9353,
+       0.972,
+       0.9903
+      ],
+      "correlation": [
+       0.901,
+       0.9727,
+       0.9837,
+       0.9883
+      ],
+      "flicker": 1.764
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 15.4233,
+      "ssim": 0.8262,
+      "colour_error": 9.15,
+      "psnr_as_shown": 12.51,
+      "colour_error_as_shown": 14.6633,
+      "contrast": [
+       0.569,
+       0.6783,
+       0.7523,
+       0.791
+      ],
+      "correlation": [
+       0.8537,
+       0.958,
+       0.979,
+       0.986
+      ],
+      "flicker": 1.676
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.376,
+      "psnr": 30.69,
+      "ssim": 0.8932,
+      "colour_error": 2.64,
+      "psnr_as_shown": 23.3433,
+      "colour_error_as_shown": 2.93,
+      "contrast": [
+       0.8337,
+       0.9257,
+       0.965,
+       0.9793
+      ],
+      "correlation": [
+       0.903,
+       0.9747,
+       0.9907,
+       0.9973
+      ]
+     },
+     "middle": {
+      "share": 0.479,
+      "psnr": 28.8433,
+      "ssim": 0.8908,
+      "colour_error": 3.24,
+      "psnr_as_shown": 20.9267,
+      "colour_error_as_shown": 3.6967,
+      "contrast": [
+       0.8703,
+       0.9573,
+       0.989,
+       0.9997
+      ],
+      "correlation": [
+       0.9087,
+       0.982,
+       0.992,
+       0.996
+      ]
+     },
+     "far": {
+      "share": 0.122,
+      "psnr": 24.0467,
+      "ssim": 0.8542,
+      "colour_error": 5.92,
+      "psnr_as_shown": 18.0967,
+      "colour_error_as_shown": 7.17,
+      "contrast": [
+       0.779,
+       0.9333,
+       1.0163,
+       1.0547
+      ],
+      "correlation": [
+       0.8367,
+       0.9653,
+       0.9853,
+       0.994
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 2052.5,
+     "p90": 2487.5,
+     "max": 3065.5
+    }
+   },
+   "veil_rms": 0.2783,
+   "airlight_error": 1.4132,
+   "exponent_error": 0.181
+  },
+  {
+   "clip": "lawn.mkv",
+   "clip_sha256": "91a5f9f647550725ca546d977e1d85ba55f2820080e7341de19b9724c1413fe4",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "dim",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/lawn_dim_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.646,
+      "psnr": 29.9867,
+      "ssim": 0.8908,
+      "colour_error": 3.4767,
+      "psnr_as_shown": 18.4067,
+      "colour_error_as_shown": 22.1,
+      "contrast": [
+       0.873,
+       0.9637,
+       1.0043,
+       1.0337
+      ],
+      "correlation": [
+       0.9057,
+       0.9753,
+       0.9893,
+       0.996
+      ],
+      "flicker": 1.6837
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 25.29,
+      "ssim": 0.8292,
+      "colour_error": 4.2367,
+      "psnr_as_shown": 17.13,
+      "colour_error_as_shown": 9.6867,
+      "contrast": [
+       0.773,
+       0.8357,
+       0.8533,
+       0.8543
+      ],
+      "correlation": [
+       0.9107,
+       0.97,
+       0.98,
+       0.9853
+      ],
+      "flicker": 1.3537
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.646,
+      "psnr": 29.2333,
+      "ssim": 0.8835,
+      "colour_error": 3.33,
+      "psnr_as_shown": 21.6367,
+      "colour_error_as_shown": 14.8467,
+      "contrast": [
+       0.84,
+       0.9437,
+       0.9977,
+       1.0317
+      ],
+      "correlation": [
+       0.8973,
+       0.968,
+       0.9843,
+       0.993
+      ],
+      "flicker": 1.4723
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 25.2267,
+      "ssim": 0.8524,
+      "colour_error": 5.88,
+      "psnr_as_shown": 23.26,
+      "colour_error_as_shown": 13.7933,
+      "contrast": [
+       0.869,
+       0.9533,
+       0.977,
+       0.968
+      ],
+      "correlation": [
+       0.9103,
+       0.9727,
+       0.984,
+       0.9893
+      ],
+      "flicker": 1.3333
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.646,
+      "psnr": 31.36,
+      "ssim": 0.8941,
+      "colour_error": 2.2367,
+      "psnr_as_shown": 23.55,
+      "colour_error_as_shown": 3.0667,
+      "contrast": [
+       0.839,
+       0.9343,
+       0.9763,
+       0.9917
+      ],
+      "correlation": [
+       0.9063,
+       0.977,
+       0.9923,
+       0.9983
+      ]
+     },
+     "middle": {
+      "share": 0.308,
+      "psnr": 29.5433,
+      "ssim": 0.8882,
+      "colour_error": 3.7467,
+      "psnr_as_shown": 23.02,
+      "colour_error_as_shown": 3.3267,
+      "contrast": [
+       0.8803,
+       0.964,
+       0.9917,
+       0.998
+      ],
+      "correlation": [
+       0.9183,
+       0.9837,
+       0.993,
+       0.997
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 585.8,
+     "p90": 628.4,
+     "max": 676.2
+    }
+   },
+   "veil_rms": 0.1408,
+   "airlight_error": 0.847,
+   "exponent_error": 0.27
+  },
+  {
+   "clip": "lawn.mkv",
+   "clip_sha256": "91a5f9f647550725ca546d977e1d85ba55f2820080e7341de19b9724c1413fe4",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "wide",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/lawn_smoke.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.584,
+      "psnr": 23.89,
+      "ssim": 0.8328,
+      "colour_error": 6.0733,
+      "psnr_as_shown": 17.4767,
+      "colour_error_as_shown": 12.9233,
+      "contrast": [
+       0.8843,
+       0.945,
+       0.9643,
+       0.9697
+      ],
+      "correlation": [
+       0.8763,
+       0.9427,
+       0.958,
+       0.9687
+      ],
+      "flicker": 1.7467
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 21.5133,
+      "ssim": 0.8357,
+      "colour_error": 5.8667,
+      "psnr_as_shown": 13.5067,
+      "colour_error_as_shown": 13.4633,
+      "contrast": [
+       0.7107,
+       0.7697,
+       0.7873,
+       0.789
+      ],
+      "correlation": [
+       0.878,
+       0.947,
+       0.957,
+       0.9583
+      ],
+      "flicker": 1.5723
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 12.2633,
+      "ssim": 0.5556,
+      "colour_error": 16.76,
+      "psnr_as_shown": 11.3233,
+      "colour_error_as_shown": 22.3533,
+      "contrast": [
+       0.1847,
+       0.2377,
+       0.277,
+       0.2933
+      ],
+      "correlation": [
+       0.729,
+       0.89,
+       0.9087,
+       0.8967
+      ],
+      "flicker": 1.5833
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.584,
+      "psnr": 25.2633,
+      "ssim": 0.8521,
+      "colour_error": 6.0233,
+      "psnr_as_shown": 19.3,
+      "colour_error_as_shown": 11.8533,
+      "contrast": [
+       1.115,
+       1.23,
+       1.229,
+       1.204
+      ],
+      "correlation": [
+       0.8953,
+       0.9663,
+       0.9823,
+       0.991
+      ],
+      "flicker": 1.8693
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 21.0667,
+      "ssim": 0.8616,
+      "colour_error": 5.6933,
+      "psnr_as_shown": 14.18,
+      "colour_error_as_shown": 15.5433,
+      "contrast": [
+       0.9763,
+       1.0493,
+       1.0227,
+       0.9753
+      ],
+      "correlation": [
+       0.8907,
+       0.9593,
+       0.97,
+       0.97
+      ],
+      "flicker": 1.8007
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 13.28,
+      "ssim": 0.5773,
+      "colour_error": 12.9967,
+      "psnr_as_shown": 11.78,
+      "colour_error_as_shown": 25.39,
+      "contrast": [
+       0.1973,
+       0.2613,
+       0.3117,
+       0.3337
+      ],
+      "correlation": [
+       0.7167,
+       0.8723,
+       0.8993,
+       0.893
+      ],
+      "flicker": 1.524
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.584,
+      "psnr": 30.51,
+      "ssim": 0.8848,
+      "colour_error": 2.4567,
+      "psnr_as_shown": 19.5333,
+      "colour_error_as_shown": 3.5933,
+      "contrast": [
+       0.8383,
+       0.9257,
+       0.96,
+       0.975
+      ],
+      "correlation": [
+       0.9063,
+       0.9787,
+       0.9913,
+       0.997
+      ]
+     },
+     "middle": {
+      "share": 0.302,
+      "psnr": 29.1767,
+      "ssim": 0.902,
+      "colour_error": 2.75,
+      "psnr_as_shown": 16.6,
+      "colour_error_as_shown": 3.8167,
+      "contrast": [
+       0.8603,
+       0.949,
+       0.9863,
+       1.008
+      ],
+      "correlation": [
+       0.9057,
+       0.9823,
+       0.992,
+       0.9963
+      ]
+     },
+     "far": {
+      "share": 0.081,
+      "psnr": 20.9733,
+      "ssim": 0.7437,
+      "colour_error": 9.01,
+      "psnr_as_shown": 14.67,
+      "colour_error_as_shown": 10.09,
+      "contrast": [
+       0.6717,
+       0.884,
+       1.0097,
+       1.067
+      ],
+      "correlation": [
+       0.7513,
+       0.9397,
+       0.9737,
+       0.9863
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 1961.9,
+     "p90": 2075.7,
+     "max": 2299.3
+    }
+   },
+   "veil_rms": 0.2552,
+   "airlight_error": 0.5902,
+   "exponent_error": 0.48
+  },
+  {
+   "clip": "lawn.mkv",
+   "clip_sha256": "91a5f9f647550725ca546d977e1d85ba55f2820080e7341de19b9724c1413fe4",
+   "start_seconds": 0.0,
+   "frames": 40,
+   "air": "smoke",
+   "view": "zoom",
+   "sky_share": 0.0,
+   "encode": "ffmpeg -v error -y -f rawvideo -pix_fmt bgr24 -s 1920x1080 -r 30 -i - -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -bf 0 -g 60 -b:v 5500k -maxrate 6500k -bufsize 5500k -pix_fmt yuv420p exam2/base/lawn_smoke_zoom.mp4",
+   "scores": {
+    "decoded": {
+     "near": {
+      "share": 0.785,
+      "psnr": 26.0733,
+      "ssim": 0.8659,
+      "colour_error": 4.6133,
+      "psnr_as_shown": 18.4533,
+      "colour_error_as_shown": 15.04,
+      "contrast": [
+       0.9227,
+       1.0143,
+       1.045,
+       1.0417
+      ],
+      "correlation": [
+       0.909,
+       0.9723,
+       0.9833,
+       0.9883
+      ],
+      "flicker": 1.68
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 19.0633,
+      "ssim": 0.6852,
+      "colour_error": 7.8867,
+      "psnr_as_shown": 14.8233,
+      "colour_error_as_shown": 10.2067,
+      "contrast": [
+       0.4913,
+       0.5853,
+       0.6563,
+       0.7097
+      ],
+      "correlation": [
+       0.784,
+       0.8927,
+       0.9307,
+       0.9533
+      ],
+      "flicker": 1.0943
+     }
+    },
+    "clear_air": {
+     "near": {
+      "share": 0.785,
+      "psnr": 28.0933,
+      "ssim": 0.8604,
+      "colour_error": 3.6167,
+      "psnr_as_shown": 24.92,
+      "colour_error_as_shown": 6.7567,
+      "contrast": [
+       0.832,
+       0.9387,
+       0.9777,
+       0.9913
+      ],
+      "correlation": [
+       0.905,
+       0.971,
+       0.9857,
+       0.993
+      ],
+      "flicker": 1.3177
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 24.6,
+      "ssim": 0.7281,
+      "colour_error": 8.8533,
+      "psnr_as_shown": 22.0233,
+      "colour_error_as_shown": 9.3533,
+      "contrast": [
+       0.518,
+       0.6473,
+       0.765,
+       0.8357
+      ],
+      "correlation": [
+       0.7797,
+       0.8987,
+       0.948,
+       0.973
+      ],
+      "flicker": 0.885
+     }
+    },
+    "oracle": {
+     "near": {
+      "share": 0.785,
+      "psnr": 31.1933,
+      "ssim": 0.8865,
+      "colour_error": 2.2033,
+      "psnr_as_shown": 20.2433,
+      "colour_error_as_shown": 3.5,
+      "contrast": [
+       0.854,
+       0.9433,
+       0.9743,
+       0.9847
+      ],
+      "correlation": [
+       0.914,
+       0.981,
+       0.9923,
+       0.9977
+      ]
+     },
+     "middle": {
+      "share": 0.169,
+      "psnr": 29.3767,
+      "ssim": 0.8256,
+      "colour_error": 3.3467,
+      "psnr_as_shown": 20.1933,
+      "colour_error_as_shown": 3.86,
+      "contrast": [
+       0.71,
+       0.8737,
+       0.97,
+       1.0043
+      ],
+      "correlation": [
+       0.8207,
+       0.9537,
+       0.9823,
+       0.993
+      ]
+     }
+    }
+   },
+   "milliseconds": {
+    "decoded": {
+     "median": 0.0,
+     "p90": 0.0,
+     "max": 0.0
+    },
+    "clear_air": {
+     "median": 451.1,
+     "p90": 488.6,
+     "max": 553.1
+    }
+   },
+   "veil_rms": 0.1103,
+   "airlight_error": 0.4063,
+   "exponent_error": 0.469
+  }
+ ],
+ "hovers": []
+}

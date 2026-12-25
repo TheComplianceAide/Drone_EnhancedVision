@@ -238,9 +238,10 @@ class FileSource:
                 self._pending = None
                 return frame, pts, True
             now = time.monotonic()
-            if self._t0 is None:
-                self._t0 = (now, pts)
-            due = self._t0[0] + (pts - self._t0[1])
+            origin = self._t0                       # ``hold`` may clear it from the window thread
+            if origin is None:
+                origin = self._t0 = (now, pts)
+            due = origin[0] + (pts - origin[1])
             if now < due:
                 return None, None, False             # not yet time for this frame
             self._pending = None
@@ -248,7 +249,7 @@ class FileSource:
             nxt, npts = self._next()
             if nxt is not None:
                 self._pending = (nxt, npts)
-                if now >= self._t0[0] + (npts - self._t0[1]):
+                if now >= origin[0] + (npts - origin[1]):
                     self.dropped += 1
                     continue
             return frame, pts, True
@@ -1295,7 +1296,8 @@ class Recorder:
     def __init__(self, path, size, fps=30.0):
         self.path = Path(path)
         self.size = (int(size[0]) // 2 * 2, int(size[1]) // 2 * 2)
-        self.frames = 0
+        self.frames, self.fps = 0, float(fps)
+        self.began = self.shown = None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         command = ['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo',
                    '-pix_fmt', 'bgr24', '-s', '%dx%d' % self.size, '-r', '%.6f' % fps, '-i', 'pipe:0',
@@ -1308,6 +1310,20 @@ class Recorder:
             canvas = cv2.resize(canvas, self.size, interpolation=cv2.INTER_AREA)
         self.process.stdin.write(np.ascontiguousarray(canvas).tobytes())
         self.frames += 1
+
+    def write_at(self, canvas, now):
+        """Record what the window shows at wall time ``now``.
+
+        The recording keeps the pace of the clock: a picture that stood still
+        for three seconds stands still for three seconds in the recording."""
+        if self.began is None:
+            self.began = now
+        due = int((now - self.began) * self.fps) + 1
+        while self.shown is not None and self.frames < due - 1:
+            self.write(self.shown)
+        if self.frames < due:
+            self.write(canvas)
+        self.shown = canvas
 
     def close(self):
         self.process.stdin.close()
@@ -1454,10 +1470,10 @@ def run(args):
                 controls.dirty = False
                 drawn_size, drawn_at = size, now
                 if args.record:
-                    if recorder is None:
+                    if recorder is None and fresh:
                         recorder = Recorder(args.record, (BASE_W, BASE_H), args.record_fps)
-                    if fresh:
-                        recorder.write(canvas)
+                    if recorder is not None:
+                        recorder.write_at(canvas, now)
                 cv2.imshow(WINDOW, canvas)
             if fitted is None:
                 controls.key(cv2.waitKeyEx(1))
