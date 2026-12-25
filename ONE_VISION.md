@@ -71,6 +71,7 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 - Leaves and water that move in the wind can still be marked as movers now and then.
 - Haze is computed over clear photos for the training. Real haze can differ: an earlier net that scored best on such photos overlooked most of the haze in a real recording. The present one was chosen on that recording too, by little, and on one place in it. **More** says "Haze net"; to measure as in Clear Air instead, start with `--air measured`. In zoomed views its lead over Clear Air is small.
 - Something large, like a person close by, gets several marks: one on the head, one on the feet. The number of movers shown is then too high.
+- The lock on something large can drop while it is in plain sight. A boat on a real recording was followed for 1.3 seconds, then **TARGET LOST** stood there for 1.8 seconds, then it was followed again for a third of a second until it went behind a tree. A click on it, or **Follow next**, picks it up again when it is marked.
 - Movers in the training were laid into photos. How many real movers it finds is not known.
 
 ## Checks

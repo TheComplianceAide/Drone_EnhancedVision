@@ -55,6 +55,14 @@ Both of the owner's recordings, every second frame, haze part only, with the new
 
 More contrast is not proof of a truer picture. Looked at with every frame, three moments jump more: when the camera steps its own exposure down behind haze, the picture steps by 22 levels (15 with Clear Air's measurement, 5 in the feed), and where the drone changes lenses one single picture is shown untouched.
 
+## The demo
+
+84 seconds of the app's own window on both recordings of the owner and two public clips, with a line of text above it. Given to the owner, not in this repository, because the recordings are private. SHA-256 `8a5f2d723ad8d2f81e9657b0db2ade511c39dedf3393f75d0a17f034e2536f42`. It shows these failures:
+
+- **The lock on a boat drops in plain sight.** Followed for 20 frames of 15 a second, lost for 27, followed for 5, then behind a tree. The first guess was the line another program had drawn there. With that line taken out the same thing happens, so it is the app. The followed mark sits on the boat's roof and ends there; a second one on its bow is not taken up. Why has not been looked into, and it is not mended.
+- Marks on the frame, the cross and the pointer of the other program, and on something small in the trees that cannot be told.
+- Several marks for each person close by.
+
 ## What was seen before the exam
 
 Said here because it weakens the result:
