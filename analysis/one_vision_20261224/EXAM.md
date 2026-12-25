@@ -1,6 +1,6 @@
 # One Vision: what the exam measures, written before it was run
 
-Written 2026-12-25, 01:05 UTC, while the nets were still in training. The pass
+Written 2026-12-25, 01:03 UTC, while the nets were still in training. The pass
 marks are in `MARKS.md` and stay as they are. The numbers below are not changed
 after the first run. Anything that has to be changed is written down here with
 the reason, and both results are kept.
@@ -15,7 +15,7 @@ the reason, and both results are kept.
 | Darkness | the 17 clips darkened with calibrated noise | 17 cases | the last 12 of 30 frames |
 | Zoom | exam pictures photographed at half their resolution by a drifting camera | 48 cases | the last frame |
 
-Changed on 2026-12-25, 02:55 UTC, before the first run: the link of the picture
+Changed on 2026-12-25, 02:51 UTC, before the first run: the link of the picture
 lanes no longer puts in an extra key frame where a scene changes abruptly
 (`-sc_threshold 0`), because a drone's encoder has no reason to.
 
@@ -24,12 +24,12 @@ the same decoded frames: `one_vision_validation.py`, `clear_air_validation.py`,
 `.github/workflows/one-vision-exam.yml`.
 
 Movement in the dark has no mark, because nobody had thought of it when the marks
-were written. It was added on 2026-12-25, 01:45 UTC, before the first run: a
+were written. It was added on 2026-12-25, 01:38 UTC, before the first run: a
 checking agent had found that an early net sees four in five movers by day and
 one in five at night. It is reported beside the marks.
 
 Dim people at night have no mark either, for the same reason. This row was added
-on 2026-12-25, 02:50 UTC, before the first run: 40 made-up night scenes over exam
+on 2026-12-25, 02:51 UTC, before the first run: 40 made-up night scenes over exam
 pictures (`tools/one_vision/night_people.py`, seeds 47000 to 47039, `--count 8` on
 five machines), each with four dim people who stand and four who walk. It counts
 how many a single frame shows, and how many of those each night picture has
@@ -62,7 +62,7 @@ camera are computed over clear pictures. A good score proves the arithmetic and
 the nets on that kind of picture. It does not prove real haze, real night,
 detection in flight, or speed on the MacBook.
 
-## Changed before the first run, 25 December, 07:45 UTC
+## Changed before the first run, 25 December, 07:41 UTC
 
 **Haze is scored separately** (`.github/workflows/one-vision-exam-haze.yml`),
 with the same 136 cases and the same settings. The haze net that came out of the
@@ -96,16 +96,20 @@ A new net becomes the standard only if all three hold:
    it are at most 0.05 more saturated than with Clear Air (0.12). The three
    nets there are so far give 0.22 to 0.31. The first form of this condition
    counted violet pixels and did not see what is plain to the eye; it was
-   changed at 08:15 UTC, still before the new nets.
+   changed at 08:13 UTC, still before the new nets.
 
 If several do, the one with the best held-out score. If none does, Clear Air's
 own measurement is the standard in One Vision and the net can be chosen with
 `--air net`. The exam scores both on the 136 cases, whichever was taken.
 
-Added 08:20 UTC, still before the new nets: the violet woods had a cause outside
+Added 08:36 UTC, still before the new nets: the violet woods had a cause outside
 the nets. Clear Air has a rule that keeps shaded ground behind thick air from
 turning violet or yellow, and One Vision skipped it whenever a net measured the
 air. Both now share that rule (`veil_tint`); Clear Air's own measurement stayed
 the same, byte for byte. With it the three nets there are so far give 0.09 to
 0.15, so condition 3 now mostly guards against a new fault. Conditions 1 and 2
 are untouched by it.
+
+The times in this file were up to seven minutes later than the commits that hold
+the text. They were set to the times of the commits on 25 December, 09:10 UTC,
+after a check. The order of things is the same.

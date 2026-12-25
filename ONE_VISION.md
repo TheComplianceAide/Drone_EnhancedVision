@@ -50,7 +50,7 @@ Three nets make decisions. None of them outputs a picture.
 - **GPU**: lays the earlier frames onto the present one, averages them, takes the air out and develops the picture, with single Metal passes (`one_vision_ops.py`, `clear_air_ops.py`). Each is compared with a plain PyTorch form at every start.
 - **Processor**: camera motion, track numbers, the window.
 
-At the start every net gets the same test picture on every processor there is. One whose answer differs from the reference by more than 3 %, or whose zoomed picture differs by more than two and a half grey levels, is refused, and of the others the fastest is used; the Neural Engine is preferred when it is nearly as fast, because that leaves the GPU to the picture. **More** shows what was chosen; the receipt of `--output-dir` also holds the times and why something was not used.
+At the start every net gets the same test picture on every processor there is. One that leads to a different result is refused: more than 3 % for the haze, 3 % in any figure of the movement net, two and a half grey levels in the zoomed picture. Of the others the fastest is used; the Neural Engine is preferred when it is nearly as fast, because that leaves the GPU to the picture. **More** shows what was chosen; the receipt of `--output-dir` also holds the times and why something was not used.
 
 Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used**, with the reason, at the start and under **More**. Memory shared with Core ML saves copies. It ran without a fault on GitHub's Mac, but not yet with a Neural Engine, so it is off. To try it: install `pyobjc-framework-CoreML` and `pyobjc-framework-Quartz` and start with `ONE_VISION_SHARED_MEMORY=1`.
 
@@ -62,13 +62,14 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 
 ## Limits
 
-- It has not flown, and it has not run on the MacBook. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes about 180 ms, and 150 ms without the haze.
+- It has not flown, and it has not run on the MacBook. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes 254 ms, and about 180 ms when the nets take turns. That is 4 to 6 pictures a second; the MacBook should be faster, but nobody has measured it.
 - If the computer needs longer for a picture than the feed takes to bring the next one, the movement net and the zoom net take turns: each looks at every second picture, and marks move on in between by their own speed. In **Clear air** and **Night** only the zoom net does so, because these pictures need the movement net's answer in every one. **More** shows it. If that is not enough, the picture is worked on at 1280 or 960 wide and the window says so. **Untouched** and the saved `raw.png` keep the size of the feed.
-- At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain. Where the long average and the last five frames differ by more than grain, the last five frames are shown, so that somebody dim who walks is not averaged away. In 40 made-up night scenes a single frame showed 52 dim walkers; this picture kept 47 of them, Fable View 40 and its strongest setting 18.
+- At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain. Where the long average and the last five frames differ by more than grain, the last five frames are shown, so that somebody dim who walks is seldom averaged away. They do get fainter: walkers keep about a third of their contrast, a single frame shows about 70 %. In 40 made-up night scenes a single frame showed 52 dim walkers; this picture kept 47 of them, Fable View 40 and its strongest setting 18.
 - In the dark most movers are missed. In made scenes it found 72 of 81 by day and 6 of 25 at night; Fable View and Motion Rev3 found fewer both times. **No movers seen** never means that nothing moves.
 - The feed does not say how its colours were coded. If it is the newer standard (BT.709), greens look too green and reds too dull, here and in every other window. One recording from the aircraft's own card beside the stream would settle it.
 - Leaves and water that move in the wind can still be marked as movers now and then.
 - Haze is computed over clear photos for the training. Real haze can differ.
+- Something large, like a person close by, gets several marks: one on the head, one on the feet. The number of movers shown is then too high.
 - Movers in the training were laid into photos. How many real movers it finds is not known.
 
 ## Checks

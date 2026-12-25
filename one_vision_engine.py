@@ -253,18 +253,15 @@ class Vision:
 class OneVision:
     def __init__(self, device='auto', require_mps=False, folder=WEIGHTS, shape=None, try_coreml=True, look='clear', detect=True, air=None):
         self.device = G.select_device(device, require_mps)
-        self.nets = {n: Net(n, self.device, folder, try_coreml=try_coreml and self.device.type == 'mps') for n in ('air', 'watch', 'zoom')}
-        # A Core ML model has one size, so what is asked in two sizes exists twice.
-        if try_coreml and self.device.type == 'mps':
-            self.nets |= {n: Net(n, self.device, folder) for n in ('watch_720', 'zoom_224')}
         self.air = air or AIR
         if self.air not in ('net', 'measured'):
             raise ValueError(f'air: {self.air!r} is neither net nor measured')
-        if self.air == 'net':
-            self.clear = SeeingAir(self.nets['air'], self.device, steady=False)
-        else:
-            del self.nets['air']                        # nobody asks it
-            self.clear = ClearAir(self.device, steady=False)
+        names = ('air',) * (self.air == 'net') + ('watch', 'zoom')
+        self.nets = {n: Net(n, self.device, folder, try_coreml=try_coreml and self.device.type == 'mps') for n in names}
+        # A Core ML model has one size, so what is asked in two sizes exists twice.
+        if try_coreml and self.device.type == 'mps':
+            self.nets |= {n: Net(n, self.device, folder) for n in ('watch_720', 'zoom_224')}
+        self.clear = SeeingAir(self.nets['air'], self.device, steady=False) if self.air == 'net' else ClearAir(self.device, steady=False)
         self.clear.keep_lights = True
         self.ops = self.clear.ops
         self.dark = NightMemory(self.ops)       # the night look averages as long as the ground stays the same

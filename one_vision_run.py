@@ -27,6 +27,7 @@ import torch
 
 from one_vision_coreml import packed, parts
 from one_vision_direct import Direct
+from one_vision_air import SPREAD
 from one_vision_zoom import make
 
 WEIGHTS = Path(__file__).resolve().parent / 'one_vision_weights'
@@ -54,12 +55,22 @@ def likely(example):
 
 
 def apart(name, got, truth, example):
-    """How far off an answer is and how far it may be.  The zoom net answers with
-    figures before a softmax, of which only the picture made with them counts."""
+    """How far off an answer is, by what the app makes of it, and how far it may
+    be.  The zoom net answers with figures before a softmax, of which only the
+    picture made with them counts.  The haze net answers with corrections: its
+    maps go through a curve (at its steepest here), its numbers are measured by
+    how much such a number usually has to be corrected.  In the movement net
+    every channel counts against its own range."""
+    if not all(torch.isfinite(v).all() for v in got):
+        return float('inf'), SAME
     if name.startswith('zoom'):
         made = [make(example[0].float().cpu(), *(v.float().cpu() for v in x)) for x in (got, truth)]
         return float((made[0] - made[1]).abs().max()), SAME_PICTURE
-    return max(float((a - b).abs().max() / b.abs().max().clamp_min(1e-3)) for a, b in zip(got, truth)), SAME
+    if name.startswith('air'):
+        maps = (torch.sigmoid(got[0].float()) - torch.sigmoid(truth[0].float())).abs().max()
+        numbers = ((got[1] - truth[1]).float().abs() / torch.tensor(SPREAD).view(1, -1, 1, 1)).max()
+        return max(float(maps), float(numbers)), SAME
+    return max(float(((a - b).abs().amax((0, 2, 3)) / b.abs().amax((0, 2, 3)).clamp_min(1e-3)).max()) for a, b in zip(got, truth)), SAME
 
 
 def load(ct, package, unit):

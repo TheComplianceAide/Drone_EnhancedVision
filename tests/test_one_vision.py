@@ -343,6 +343,12 @@ class Engine(SmallExamples):
         self.assertLess(np.abs(mine.image.astype(int) - theirs.image).mean(), 3.0)
         with self.assertRaises(ValueError):
             self.engine(air='guessed')
+        with tempfile.TemporaryDirectory() as d:            # nobody asks the haze net, so nobody needs it
+            for name in ('watch.pt', 'zoom.pt'):
+                (Path(d) / name).write_bytes((Folder.get() / name).read_bytes())
+            OneVision('cpu', folder=d, air='measured', detect=False).close()
+            with self.assertRaises(FileNotFoundError):
+                OneVision('cpu', folder=d, air='net', detect=False)
 
     def test_the_large_nets_can_take_turns(self):
         for look in ('natural', 'night', 'clear'):
@@ -740,6 +746,22 @@ class Running(SmallExamples):
         off, limit = run.apart('zoom_224', [share, bent], [share, taps], (stack,))
         self.assertGreater(off, limit)
 
+    def test_a_wrong_answer_in_a_small_channel_is_refused(self):
+        maps, numbers = torch.zeros(1, 2, 8, 8), torch.zeros(1, 5, 1, 1)
+        maps[:, 1] = 13.8                                       # the sky, far larger than the veil beside it
+        self.assertEqual(run.apart('air', [maps, numbers], [maps, numbers], ())[0], 0.0)
+        for spoil in (lambda m, n: m[:, 0].add_(0.4), lambda m, n: n[:, 1].add_(0.05), lambda m, n: n[:, 2].fill_(float('nan'))):
+            m, n = maps.clone(), numbers.clone()
+            spoil(m, n)
+            off, limit = run.apart('air', [m, n], [maps, numbers], ())
+            self.assertFalse(off <= limit)
+        cues, shares = torch.ones(1, 6, 8, 8), torch.ones(1, 5, 8, 8)
+        cues[:, 3] = 90.0
+        bent = cues.clone()
+        bent[:, 0] += 0.05
+        off, limit = run.apart('watch', [bent, shares], [cues, shares], ())
+        self.assertFalse(off <= limit)
+
     def test_the_neural_engine_is_named_only_when_it_is_used(self):
         truth = coreml.parts(Folder.get(), ('air',))['air'][0]
         for where, wanted in (('CPU', False), ('NeuralEngine', True)):
@@ -1005,6 +1027,23 @@ class Window(SmallExamples):
             if even:
                 self.assertLess(float(np.abs(steps - 1 / 30).max()), 1e-6)
 
+    def test_marks_end_where_the_picture_ends(self):
+        canvas = np.zeros((200, 300, 3), np.uint8)
+        t = SimpleNamespace(id=77, x=2.0, y=3.0, size=30.0, coasting=False, trail=[(-40.0 + 9 * i, 3.0) for i in range(6)])
+        view = app.View()
+        for small in (False, True):
+            canvas[:] = 0
+            view._mark(canvas[60:160, 100:250], 150, 1.0, t, False, small)
+            outside = canvas.copy()
+            outside[60:160, 100:250] = 0
+            self.assertEqual(outside.max(), 0, small)
+            self.assertGreater(canvas.max(), 0)
+        numbered, plain = np.zeros((100, 150, 3), np.uint8), np.zeros((100, 150, 3), np.uint8)
+        t.x, t.y, t.trail = 60.0, 50.0, []
+        view._mark(numbered, 150, 1.0, t, False, False)
+        view._mark(plain, 150, 0.6, t, False, True)
+        self.assertGreater((numbered[:, 90:] > 0).sum(), 0)                 # the number stands beside the mark
+        self.assertEqual((plain[:, 90:] > 0).sum(), 0)
 
 
 class Remembering(SmallExamples):

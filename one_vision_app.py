@@ -398,8 +398,9 @@ class View:
             view[:] = view // 2
         followed = s.engine.target[1] if s.engine.target and s.engine.target[0] == 'track' else None
         if s.marks and then is None:
+            part = canvas[ry:ry + rh, rx:rx + rw]       # marks end where the picture ends
             for t in r.tracks:
-                self._mark(canvas, rect, w, u, t, t.id == followed)
+                self._mark(part, w, u, t, t.id == followed, big)
         if found is not None and s.mode != 'raw':
             self._rings(canvas, rect, w, u, found, went)
         if close is not None:
@@ -464,28 +465,30 @@ class View:
             for colour, thick in (((20, 20, 20), max(4, round(5 * u))), (NEW, max(2, round(2 * u)))):
                 cv2.circle(canvas, (int(x), int(y)), a, colour, thick, cv2.LINE_AA)
 
-    def _mark(self, canvas, rect, w, u, t, mine):
-        rx, ry, rw, rh = rect
+    def _mark(self, part, w, u, t, mine, small):
+        """One mover on the picture.  In a small one the paths and numbers would lie on top of each other."""
+        rh, rw = part.shape[:2]
         k = rw / w
-        x, y = rx + (t.x + 0.5) * k, ry + (t.y + 0.5) * k
-        if not (rx <= x < rx + rw and ry <= y < ry + rh):
+        x, y = (t.x + 0.5) * k, (t.y + 0.5) * k
+        if not (0 <= x < rw and 0 <= y < rh):
             return
+        if small:
+            u *= 0.6
         a = max(9 * u, (0.62 * t.size + 4) * k)
         colour = ACCENT if mine else AMBER
-        if len(t.trail) > 3:
-            line = np.array([[rx + (p[0] + 0.5) * k, ry + (p[1] + 0.5) * k] for p in t.trail]).round().astype(np.int32)
-            line[:, 0] = np.clip(line[:, 0], rx, rx + rw - 1)
-            line[:, 1] = np.clip(line[:, 1], ry, ry + rh - 1)
-            cv2.polylines(canvas, [line.reshape(-1, 1, 2)], False, colour, 1, cv2.LINE_AA)
+        if len(t.trail) > 3 and (mine or not small):
+            line = np.array([[(p[0] + 0.5) * k, (p[1] + 0.5) * k] for p in t.trail]).round().astype(np.int32)
+            cv2.polylines(part, [line.reshape(-1, 1, 2)], False, colour, 1, cv2.LINE_AA)
         arm = 0.45 * a
         for sx in (-1, 1):
             for sy in (-1, 1):
                 px, py = int(round(x + sx * a)), int(round(y + sy * a))
                 for dx, dy in ((-sx * arm, 0), (0, -sy * arm)):
                     end = int(round(px + dx)), int(round(py + dy))
-                    cv2.line(canvas, (px, py), end, (20, 20, 20), max(3, round(4 * u)), cv2.LINE_AA)
-                    cv2.line(canvas, (px, py), end, colour if not t.coasting else SECONDARY, max(2, round(2 * u)), cv2.LINE_AA)
-        shadow_text(canvas, str(t.id), x + a + 3 * u, y - a - 12 * u, 20 * u, colour)
+                    cv2.line(part, (px, py), end, (20, 20, 20), max(3, round(4 * u)), cv2.LINE_AA)
+                    cv2.line(part, (px, py), end, colour if not t.coasting else SECONDARY, max(2, round(2 * u)), cv2.LINE_AA)
+        if not small:
+            shadow_text(part, str(t.id), x + a + 3 * u, y - a - 12 * u, 20 * u, colour)
 
     def _close(self, canvas, u, s, close, followed, big, dim):
         x, y, side, _ = self.inset
@@ -545,7 +548,8 @@ class View:
             lines = ['%.0f pictures a second, %d x %d' % (s.fps(), *v.raw.shape[1::-1])]
             for name, word in (('air', 'Haze'), ('watch', 'Movement'), ('zoom', 'Zoom')):
                 half = s.engine.turns and (name == 'zoom' or name == 'watch' and s.look == 'natural')
-                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, 'off, measured as in Clear Air'), ', every second picture' * half))
+                no_net = 'off, measured as in Clear Air' if name == 'air' and s.engine.air == 'measured' else 'not used for this picture'
+                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, no_net), ', every second picture' * half))
             if feed:
                 lines.append('Feed: %d of %d pictures worked on' % (feed['delivered'], feed['decoded']))
             lines += ['Frames used: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]

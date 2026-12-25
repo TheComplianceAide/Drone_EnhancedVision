@@ -15,12 +15,12 @@ Written before the training: [MARKS.md](MARKS.md). What is measured and how ofte
 
 | Lane | Mark | One Vision | Best other | Result |
 | --- | --- | --- | --- | --- |
-| Haze | 1.0 dB better than Clear Air | HAZE_ROW | | |
+| Haze | 1.0 dB better than Clear Air, colour error no larger, brightness error smaller than untouched in 90 % | HAZE_ROW | | |
 | Movement, found | at least as many as the best | 72 of 81 | Fable View 63 | **met** |
-| Movement, false | no more than the best that finds half | 14 in 2 minutes | Fable View 56 | **met** |
+| Movement, false, where nothing moves | no more than the best that finds half | 11 in 3 minutes | Rev3 search 54 | **met** |
 | Darkness | 1.0 dB better | 33.11 dB | Fable View 32.62 dB | **missed**: 0.50 dB better |
 | Zoom | 0.5 dB better | 29.03 dB | Motion Sketch 27.36 dB | **met**: 1.67 dB better |
-| Same answers in Core ML | within 3 % | COREML_ROW | | |
+| Same answers in Core ML | within 3 % | 5.0 % | | **missed** on single figures |
 
 All rows but the first and the last: GitHub Actions run 51749201894, commit ab218b7, movement net `fa9e6d79`, zoom net `7fcd5062`, 25 December 2026. Every number with its interval: [exam_results.txt](exam_results.txt).
 
@@ -35,10 +35,11 @@ What else that run says:
 | Six small spots laid into the 17 clips | 68 of 102 | 27 | 20 | 36 |
 | Other tracks in those clips, 0.8 minutes | 315 | 66 | 205 | 340 |
 
-- **In the dark three of four movers are missed.** By every program, and by this one too.
+- **Core ML.** The mark counted every single figure a net gives. Three of the five models have figures that differ by more than 3 %: haze 3.1 %, zoom 3.7 %, small zoom 5.0 %. What the app makes of the zoom net's figures, the picture, differs by at most 0.26 % of the range, which is less than one grey level. The app therefore judges the zoom net by its picture (limit 1 %), the haze net by the haze it leads to and the movement net channel by channel (3 % each). That was decided after the miss, so the mark stays missed. Run 51757334402, commit 45c84f6, on a Mac without a Neural Engine: the same models may answer differently on one.
+- **In the dark three of four movers are missed.** By every program, and by this one too. That it found 6 and the others 2 to 4 may be chance: every interval includes zero. False tracks in the dark: 3 with movers and 2 without; Rev3 search has fewer, 2 and 0.
 - **Many other tracks in the clips.** In most of the 17 clips people, cars or water really move, and nobody has marked them. So the 315 are real movers and false ones together, and how many are which is not known. It is nearly five times what Fable View marks.
 - **Darkness, the best of it.** With the tone curve that suits the truth best, which nobody in the field can apply, the lead over Fable View is 0.79 dB. That misses the mark as well.
-- **Dim people at night**, 40 scenes. A single frame shows 52 of 153 people who walk. This picture averages 5 of them away, Fable View 12, its strongest setting 34. Of 156 who stand, a single frame shows 49, this picture 91, Fable View 80, its strongest setting 94. It is 2.1 dB closer to the truth than Fable View, and as close as the strongest setting.
+- **Dim people at night**, 40 scenes. A single frame shows 52 of 153 people who walk. This picture averages 5 of them away, Fable View 12, its strongest setting 34. Of 156 who stand, a single frame shows 49, this picture 91, Fable View 80, its strongest setting 94. It is 2.1 dB closer to the truth than Fable View and level with the strongest setting; where nobody passed, the strongest setting is 0.3 dB closer. The price for all averaging: those who walk keep 0.32 of their contrast, in a single frame 0.71, in an average of five 0.53, in Fable View 0.27.
 
 ## What was seen before the exam
 
@@ -80,6 +81,33 @@ Two sets of 44 made-up returns, made after the code was finished. Reproduce with
 
 These are the figures with the final movement net; with the one before it 109 were found. Not found: more than half of what changed when the light is another, a third of the people (23 of 34 found), anything in water or at its shore. No real return after minutes or hours was available.
 
+## What else on this branch changed, and where it reaches
+
+These faults were found while One Vision was built, in code that other windows use too. The fixes are on this branch only, not in the pull request of Clear Air.
+
+| Fix | One Vision | Clear Air | Fable View, Astra Oct 26, Motion Sketch | The four field builds and the older scripts |
+| --- | --- | --- | --- | --- |
+| The live feed ran as many pictures late as the computer has cores, less one, because every decoder thread holds one back (`rtmp_latest.py`) | yes | yes | yes | yes: all that open the feed through `rtmp_latest.py`, among them Motion Rev3, ImageScout Rev3, SuperRes Rev4 and NightVision Max Rev3 |
+| After a broken link old pictures were shown as live (`astra_oct26_runtime.py`) | yes | yes | yes | no |
+| The window says how far behind it is | yes | yes | no | no |
+| A slow disk or a broken recording held up the window (`Recorder`) | yes | yes | Fable View | no |
+| White walls burnt out where the haze net knows the exposure (`keep_lights`) | yes | not needed: it does not give that light back | no | no |
+| Violet shade behind thick air (`veil_tint`) | yes | had it already | no | no |
+
+The frozen Rev1 scripts were not edited.
+
+## Hashes and commands
+
+| Net | Numbers | SHA-256 | Trained |
+| --- | --- | --- | --- |
+| Haze | 1,343,463 | AIR_SHA | AIR_RUN |
+| Movement | 835,098 | `fa9e6d79611b2fd287157a7868e86feb7250bf659b4869657db4246f6d59cdde` | run 51708160185, 34,634 steps |
+| Zoom | 725,608 | `7fcd5062a7170c7983bbbec0e7c2bbab004bdda2c1e65c07cf99921e1f4f1154` | the same run, 73,167 steps, mean of three |
+
+- Movement, darkness, zoom and dim people: the commands are in `.github/workflows/one-vision-exam.yml`, haze in `one-vision-exam-haze.yml`. Every clip is fetched by `tools/one_vision/fetch_place.sh`, which prints its SHA-256 into the log.
+- One real place before and after zooming in: `python tools/one_vision/same_air.py --source <recording> --wide <s> --close <s> --drawn`.
+- Self-test and tests: the last section of `ONE_VISION.md`.
+
 ## Runtime
 
-Training, scoring and the Mac check ran on GitHub's free machines (`.github/workflows/one-vision-*.yml`, `apple-hardware-check.yml`). The trained nets came back as text in the job log and were checked by their SHA-256.
+Training, scoring and the Mac check ran on GitHub's free machines (`.github/workflows/one-vision-*.yml`, `apple-hardware-check.yml`). The trained nets came back as text in the job log and were checked by their SHA-256. The machines have two to four processors, no graphics, Linux and Python 3.11; the Mac is an M1 seen through a virtual GPU, without a Neural Engine. Times there: a 1920 x 1080 frame with haze, movement and zoom takes about 180 ms when the nets take turns and 254 ms when they do not. **The speed on the MacBook is not known.**
