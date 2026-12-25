@@ -1,7 +1,8 @@
 name: One Vision night net
 # A second set of numbers for the movement net, trained on pictures taken at
-# night; it goes on from the net in one_vision_weights.  GitHub's own machines,
-# public pictures and code only: no secrets, no write access, no deploy.  It
+# night; it goes on from the net in one_vision_weights.  The clips come from the
+# run named in SETS (one-vision-sets.yml makes them).  GitHub's own machines, this
+# repository's code and artifacts only: no secrets, no write access, no deploy.  It
 # starts only when this file changes.  The net is printed at the end of the log
 # of the last job, as text.
 on:
@@ -10,6 +11,7 @@ on:
     paths: ['.github/workflows/one-vision-night-net.yml']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: one-vision-night-net
   cancel-in-progress: true
@@ -17,39 +19,16 @@ env:
   DRONE_VISION_NO_RELAUNCH: '1'
   OMP_WAIT_POLICY: passive
   T: tools/one_vision
+  SETS: '51703231254'
 jobs:
-  sets:
-    strategy:
-      matrix:
-        include:
-          - {name: night-held, held: true, make: '--count 256 --first 5900000 --dark'}
-          - {name: day-held, held: true, make: '--count 128 --first 900000'}
-          - {name: night-0, make: '--count 2000 --first 5000000 --dark'}
-          - {name: night-1, make: '--count 2000 --first 5002000 --dark'}
-          - {name: night-2, make: '--count 2000 --first 5004000 --dark'}
-          - {name: night-3, make: '--count 2000 --first 5006000 --dark'}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
-      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
-      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
-      - run: python $T/fetch_pictures.py --out $RUNNER_TEMP/pics
-      - name: Make
-        run: |
-          OMP_NUM_THREADS=1 python $T/make_clips.py --pictures $RUNNER_TEMP/pics/pics_${{ matrix.held && 'held' || 'train' }}.txt ${{ matrix.make }} --out $RUNNER_TEMP/set --jobs 4
-          ls -la $RUNNER_TEMP/set
-      - uses: actions/upload-artifact@v4
-        with: {name: '${{ matrix.name }}', path: '${{ runner.temp }}/set', compression-level: 0, retention-days: 5}
   train:
-    needs: sets
     runs-on: macos-latest
     timeout-minutes: 150
     steps:
       - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
       - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
       - run: python -m pip install -q torch numpy opencv-python-headless scipy
-      - {uses: actions/download-artifact@v4, with: {pattern: '{night-?,night-held}', path: '${{ runner.temp }}/sets'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.SETS }}', github-token: '${{ github.token }}', pattern: '{night-?,night-held}', path: '${{ runner.temp }}/sets'}}
       - name: Train
         run: |
           cd $RUNNER_TEMP; mkdir out
@@ -67,7 +46,8 @@ jobs:
       - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
       - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
       - run: python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
-      - {uses: actions/download-artifact@v4, with: {pattern: '{net-night,night-held,day-held}', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {pattern: 'net-*', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.SETS }}', github-token: '${{ github.token }}', pattern: '{night-held,day-held}', path: '${{ runner.temp }}'}}
       - name: Score, print
         run: |
           cd $RUNNER_TEMP
