@@ -47,7 +47,7 @@ All are convolutional nets in U shape: they look at fine detail and at a wider v
 - 5,692 public photos (Open Images, CC BY 2.0) and frames of 102 public clips (YouTube-UGC, CC BY 4.0). Haze: 4,634 of the photos.
 - The scenes are made from them, so the truth is known: a drifting camera, movers laid in, haze, darkness, sensor noise, trees that stand up, water and leaves that sway, and the compression of the live link.
 - What is rewarded. Haze: closeness to the clear picture, colour counted extra. Movement: movers found at the right place, speed and size, false marks punished, and a clean picture. Zoom: closeness to the sharp picture and its edges.
-- **None of the owner's footage was used so far.**
+- **No net has learned from the owner's footage so far.** One of the owner's recordings helped to choose among six finished haze nets.
 
 Training code: `tools/one_vision/` (`make_clips.py`, `make_zoom.py`, `make_air.py`, then `train_watch.py`, `train_zoom.py`, `train_air.py`).
 

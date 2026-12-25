@@ -179,7 +179,7 @@ Note: None of the Python scripts publish RTMP. They are viewers/consumers. The d
   nets only choose how decoded pixels are weighted; no picture comes out of a net. Click a mover to follow
   it, click the ground to look there, **Space** shows the untouched picture. **Remember** a place and it rings
   what looks different when you come back. GPU required from the launcher.
-  How it works, limits and checks: [ONE_VISION.md](ONE_VISION.md). Not flight-validated; the launcher
+  How it works, limits and checks: [ONE_VISION.md](ONE_VISION.md). The neural nets in it, in plain words: [NEURAL_NETWORK.md](NEURAL_NETWORK.md). Not flight-validated; the launcher
   default mission is unchanged.
 - **`_ClearAir.py` — Astra Clear Air (experimental, one window).** Takes haze out of the live picture. It
   measures the brightness and colour of the air and how much of it is in front of every point, from the
