@@ -8,6 +8,8 @@ way has changed.  Where that is not plain, the movement net is asked if a thing 
 
 Coming back beside the place, tall things slide over the ground, all the same way.  Where they
 did nothing can be told: it is greyed out, and the way they slid is the way to fly.
+Greyed out too: water, smoke and leaves, which never look the same twice, and lines that some
+feeds draw over the picture.
 
 The pilot sees decoded pixels only, moved and evened in brightness, and marks over them.
 """
@@ -25,7 +27,7 @@ import torch
 import one_vision_watch as watch
 from one_vision_run import WEIGHTS
 
-WIDE = 960                      # the comparison is made on a picture about this wide; "small pixels" are its pixels
+WIDE, WIDEST = 960, 1290        # the comparison is made on a picture about this long, never longer than that; "small pixels" are its pixels
 MOST = 12                       # visits kept, 8 MB each at 1920 x 1080; the oldest goes first
 POINTS, ENOUGH = 1400, 25       # corners per picture; how many must agree on one way to lay the pictures
 SUSPECTS, ASKED = 70, 16        # places looked at closely; the net is asked about as many of the strongest,
@@ -34,8 +36,10 @@ PIECE, FAR = 6, 12              # half the side of a piece that is looked for ag
 LARGE, VOICES = 12, 40          # the same for a tall thing, and how many places are asked for them
 SLID = 6.0                      # picture pixels a tall thing may slide and still be compared
 SURE, LIT = 5.0, 3.5            # a change stands out this many times over the usual suspect of its picture; the second after the light changed
+PLAINER = 2.5                   # where half the picture is restless a change must stand out so many times further
 FAINT = 3.0                     # grey levels; the usual suspect counts as at least this much
 SAYS, DOUBT = 0.30, 0.10        # how much the net's certainty weighs, and what it must outweigh
+MANY, FEWER, LESS = 3.0, 25, 2.0        # when most suspects differ MANY times more than places do here, they have changed: then so many places that differ LESS are the usual suspects
 LONG = 2400                     # seconds; later the shadows have slid too and say nothing about where the drone is
 SPECK, MARKS = 10, 5            # picture pixels: a smaller thing must stand out 1.4 times as far; marks at most
 SIDES = (5, 0), (-5, 0), (0, 5), (0, -5)        # a piece may also be found with its neighbour on one side
@@ -59,8 +63,17 @@ class Comparison:
     clock_text: str = ""
 
 
+def seconds(when):
+    if not np.isfinite(float(when)):
+        raise ValueError("the time of a picture must be a number of seconds; this is %s" % when)
+    return float(when)
+
+
 def shrink(picture):
-    k = max(1, round(picture.shape[1] / WIDE))
+    if getattr(picture, "dtype", None) != np.uint8 or picture.ndim != 3 or picture.shape[2] != 3 or min(picture.shape[:2]) < 8:
+        raise ValueError("a picture must be height x width x 3, blue green red, whole numbers up to 255; this is %s %s"
+                         % (getattr(picture, "dtype", type(picture).__name__), getattr(picture, "shape", "")))
+    k = max(1, round(max(picture.shape[:2]) / WIDE), int(np.ceil(max(picture.shape[:2]) / WIDEST)))
     return k, picture if k == 1 else cv2.resize(picture, (picture.shape[1] // k, picture.shape[0] // k), interpolation=cv2.INTER_AREA)
 
 
@@ -178,6 +191,36 @@ def hidden(a, b, way, k):
     return out
 
 
+def restless(a, b, shown):
+    """Where both patterns are full of detail and over some 100 pixels around nothing of it is the same: water, smoke, leaves."""
+    a, b, s = (cv2.resize(z, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA) for z in (a, b, shown.astype(np.float32)))
+    near = [cv2.warpAffine(b, np.float32([[1, 0, x], [0, 1, y]]), a.shape[::-1], borderMode=cv2.BORDER_REPLICATE) for x in (0, 1, -1) for y in (0, 1, -1)]
+
+    def other(n, near, alike, much):            # laid a little wrong is not other
+        aa, bb = (cv2.blur(z * z, (n, n)) for z in (a, b))
+        return (np.max([cv2.blur(a * z, (n, n)) for z in near], 0) < alike * cv2.sqrt(aa * bb)) & (np.minimum(aa, bb) > much) & (s > 0.5)
+    on = cv2.morphologyEx(other(15, near, 0.4, 0.08).astype(np.uint8), cv2.MORPH_OPEN, np.ones((11, 11), np.uint8)) > 0
+    at = cv2.connectedComponents((on | other(7, near[:1], 0.5, 0.05)).astype(np.uint8))[1]        # up to its rim
+    on = cv2.copyMakeBorder(np.isin(at, np.setdiff1d(at[on], 0)).astype(np.uint8), 9, 9, 9, 9, cv2.BORDER_REPLICATE)
+    on = cv2.dilate(cv2.morphologyEx(on, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8)), np.ones((9, 9), np.uint8))[9:-9, 9:-9].copy()
+    if on.any():                                # and small calm places in it
+        n, at, sizes, _ = cv2.connectedComponentsWithStats(1 - on, connectivity=4)
+        on[np.isin(at, np.nonzero(sizes[:, 4] < 600)[0])] = 1
+    return cv2.resize(on, shown.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
+
+
+def written(before, now, M, p, h=8):
+    """Is it a line or letter drawn over the feed: at p, or where p was, both pictures show the same on the same pixels, though the camera has moved?"""
+    back = np.rint(through(np.linalg.inv(M), [[p]])[0, 0]).astype(int)
+    for x, y in (p, back) if np.hypot(*(p - back)) > 3 else ():
+        a, b = (z[max(0, y - h):max(0, y + h + 1), max(0, x - h):max(0, x + h + 1)].astype(np.float32) for z in (before, now))
+        if a.size:
+            a, b = (z - cv2.blur(z, (7, 7)) for z in (a, b))
+            if min(a.std(), b.std()) > 7 and cv2.matchTemplate(a, b, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.6:
+                return True
+    return False
+
+
 def pattern(small):
     """Brightness, and light and colour of every pixel against the 15 x 15 around it, as a share of the contrast there."""
     z = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_BGR2YCrCb), (3, 3), 0)
@@ -213,12 +256,20 @@ def likeness(a, b, p, reach, ok, sides=((0, 0),), h=PIECE):
 
 def judge(old, now, shown, soon, k):
     """The places whose pattern differs most, how far each stands out (1 is enough), where in the old picture each lies best,
-    where the two can be compared, the way tall things slid, and whether that is because the drone is beside the place."""
-    (a, pa), (b, pb), ta, tb, m, clear = pattern(old), pattern(now), tint(old), tint(now), PIECE + FAR + 10, shown.copy()
+    where the two can be compared (what is restless is taken out of ``shown`` too), the way tall things slid, and whether that is because the drone is beside the place."""
+    old, now = (cv2.convertScaleAbs(z, alpha=min(4, max(1, 110 / max(1, np.percentile(z[::7, ::7], 97))))) for z in (old, now))    # a dark one is made brighter
+    (a, pa), (b, pb), ta, tb, m = pattern(old), pattern(now), tint(old), tint(now), PIECE + FAR + 10
+    all_of_it = shown.sum()
+    shown[restless(pa[..., 0], pb[..., 0], shown)] = 0
+    clear, still = shown.copy(), shown.sum() / max(all_of_it, 1)
     u = cv2.sqrt(cv2.boxFilter(cv2.transform((pa - pb) ** 2, np.ones((1, 3), np.float32)), -1, (3, 3)))
     u = cv2.boxFilter(u, -1, (5, 5)) * shown
     at = np.argwhere((u == cv2.dilate(u, np.ones((15, 15), np.uint8))) & (u > 0))[:, ::-1]
-    at = at[np.argsort(-u[at[:, 1], at[:, 0]])[:SUSPECTS]]
+    much = u[at[:, 1], at[:, 0]]
+    at, much = at[np.argsort(-much)], np.sort(much / np.median(much))[::-1] if len(at) else much
+    less = int((much > LESS).sum())
+    many = (much > MANY).sum() > SUSPECTS // 2 and less < len(at) - FEWER
+    at = np.r_[at[:SUSPECTS], at[less:less + FEWER if many else less]]
     if not len(at):
         return at, np.zeros(0), at, clear, None, False
     fa, fb = (cv2.copyMakeBorder(z, m, m, m, m, cv2.BORDER_REFLECT_101) for z in (a, b))
@@ -247,9 +298,11 @@ def judge(old, now, shown, soon, k):
         if both.max() > max(0.6, both[FAR, FAR] + 0.05):        # found from both sides: it only slid, or is laid a little wrong
             laid[i] = np.clip(p - top(both), 0, np.array(a.shape[::-1]) - 1)
     colour = np.minimum(apart(ta, tb, at, at), np.maximum(apart(ta, tb, at - went, at), apart(ta, tb, at, at + went)))
-    odd, usual = u[at[:, 1], at[:, 0]] * new, np.median(colour) + 1e-4
-    strength = odd / max(np.median(odd), 1e-3) * np.sqrt(left / max(np.median(left), FAINT) * (colour + usual) / (2 * usual))
-    strength /= np.interp(np.median(new), (0.35, 0.5), (SURE, LIT))         # where every suspect is strong none stands out as far
+    many = many and np.median(new[:SUSPECTS]) > 0.6       # what only slid, or stands beside a smooth sky, is found again
+    every = np.s_[SUSPECTS:] if many else np.s_[:SUSPECTS]
+    odd, usual = u[at[:, 1], at[:, 0]] * new, np.median(colour[every]) + 1e-4
+    strength = odd / max(np.median(odd[every]), 1e-3) * np.sqrt(left / max(np.median(left[every]), FAINT) * (colour + usual) / (2 * usual))
+    strength /= np.interp(np.median(new[every]), (0.35, 0.5), (SURE, LIT)) * np.interp(still, (0.5, 0.95), (PLAINER, 1))         # where every suspect is strong none stands out as far
     return at, np.where(clear[at[:, 1], at[:, 0]] > 0, strength, 0), laid, clear, way, beside
 
 
@@ -300,7 +353,7 @@ class Places:
 
     def remember(self, picture, when_seconds, clock_text=""):
         k, small = shrink(picture)
-        kept = float(when_seconds), clock_text, picture.copy(), k, small, *corners(small)
+        kept = seconds(when_seconds), clock_text, picture.copy(), k, small, *corners(small)
         with self.lock:
             self.count += 1
             self.visits = (self.visits + [Visit(self.count, *kept)])[-MOST:]
@@ -311,7 +364,7 @@ class Places:
             self.visits = []
 
     def compare(self, picture, when_seconds):
-        visits = self.visits
+        visits, when = self.visits, seconds(when_seconds)
         if not visits:
             return None
         k, now = shrink(picture)
@@ -322,7 +375,7 @@ class Places:
             visits = [v for v, c in zip(visits, n) if c >= 0.6 * max(n)][-2:]
         tried = [(v, *lay(*pairs(v, points, words))) for v in visits]
         v, M, n = [t for t in tried if t[2] >= 0.7 * max(c for *_, c in tried)][-1]
-        out = Comparison(v.number, float(when_seconds) - v.when, np.zeros_like(picture), np.zeros((H // 8, W // 8), bool), clock_text=v.clock)
+        out = Comparison(v.number, when - v.when, np.zeros_like(picture), np.zeros((H // 8, W // 8), bool), clock_text=v.clock)
         few = min(len(words), len(v.words)) < 3 * ENOUGH
         if few or n < ENOUGH:
             out.reason = "too few points" if few else "not the same place"
@@ -336,15 +389,18 @@ class Places:
         out.then = evened(under(v.picture, T, s, (W, H), k), old, now, shown)
         shown = cv2.erode(shown, np.ones((2 * PIECE + 3,) * 2, np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0)
         a, b = (cv2.cvtColor(z, cv2.COLOR_BGR2GRAY).astype(np.float32) for z in (shrink(out.then)[1], now))
+        view = shown.mean()
         at, strength, laid, clear, way, beside = judge(old, now, shown, out.ago_seconds < LONG, k)
         out.seen, little = cv2.resize(clear, (W // 8, H // 8), interpolation=cv2.INTER_NEAREST) > 0, clear.sum() < 0.4 * shown.sum()
         if way is not None and (beside or little):
             out.move = tuple(float(c) * k for c in way)
-        if shown.mean() < 0.1:
+        if view < 0.1:
             out.move = tuple(float(c) for c in through(T, [[v.picture.shape[1] / 2, v.picture.shape[0] / 2]])[0] - (W / 2, H / 2))
             out.reason = "hardly any of the place is in view: " + heading(out.move)
         elif little and out.move:
             out.reason = "too far to the side: " + heading(out.move)
+        elif shown.mean() < 0.1 * view:
+            out.reason = "nearly all of it moves by itself, as water does"
         self.last = dict(at=k * at + (k - 1) / 2, plain=strength.copy(), cue=np.zeros(len(at)), agree=n)       # for the tests
         i = [i for i in np.argsort(-strength)[:ASKED] if UNSURE[0] < strength[i] < UNSURE[1]]
         if i:
@@ -353,6 +409,8 @@ class Places:
         for i in np.argsort(-strength):
             if out.reason or strength[i] < 1 or len(out.marks) == MARKS:
                 break
+            if v.small.shape == now.shape and written(v.small, now, M, at[i]):
+                continue
             if all(np.hypot(*(k * at[i] - (m["x"], m["y"]))) > 0.6 * m["size"] + 8 * k for m in out.marks):
                 (x, y), r = extent(a, b, at[i])
                 if k * r >= SPECK or strength[i] >= 1.4:

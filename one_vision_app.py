@@ -27,7 +27,7 @@ import fable_view_gpu as G
 from clear_air_app import BASE_H, BASE_W, BAR_H, SLOW_MS, feed_state, haze_word
 from fable_view_app import (ACCENT, AMBER, BG, BORDER, DEFAULT_URL, FG, RED, SECONDARY, SURFACE, Saver, aspect_fit, chip,
                             in_rect, is_stream, place, shadow_text, text, text_width)
-from one_vision_changes import Places
+from one_vision_changes import Places, heading
 from one_vision_engine import LOOKS, WINDOW as ZOOM_PIXELS, OneVision
 from one_vision_run import WEIGHTS
 
@@ -351,6 +351,9 @@ class View:
         then = found.then if s.mode == 'then' and found is not None and not found.reason else None
         if then is not None:
             then = cv2.warpPerspective(then, went, (w, h), flags=cv2.INTER_LINEAR)
+            told = cv2.resize(found.seen.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+            told = cv2.warpPerspective(told, went, (w, h), flags=cv2.INTER_LINEAR)      # dark: nothing can be said there
+            then = (then * (0.35 + 0.65 * told[..., None])).astype(np.uint8)
         place(canvas, rect, then if then is not None else shown.decoded if s.mode == 'raw' else r.image)
         if s.mode == 'compare':
             cut = int(np.clip(round(rw * s.wipe), 0, rw))
@@ -414,7 +417,8 @@ class View:
             return 'THEN, %s' % ago
         n, share = len(found.marks), float(found.seen.mean())
         words = '%s different from %s' % ('%d look%s' % (n, 's' * (n == 1)) if n else 'Nothing looks', ago)
-        return words if share > 0.85 else words + ', %d%% of the picture compared' % (100 * share)
+        words += '' if share > 0.85 else ', %d%% of the picture compared' % (100 * share)
+        return words if found.move is None else words + '; ' + heading(found.move)
 
     def _rings(self, canvas, rect, w, u, found, went):
         """Around what looks different; each stays on its place on the ground."""

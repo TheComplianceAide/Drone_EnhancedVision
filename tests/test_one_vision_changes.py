@@ -48,6 +48,49 @@ def moved(p, turn=1.0, zoom=1.01, by=(20, -12)):
     return cv2.warpAffine(p, M, (W, H), borderMode=cv2.BORDER_REFLECT), M
 
 
+def grain(p, s, seed):
+    return np.clip(p + np.random.default_rng(seed).normal(0, s, p.shape[:2] + (1,)), 0, 255).astype(np.uint8)
+
+
+def sea(p, seed, top=700):
+    """Waves and glints from ``top`` down; every seed has other waves."""
+    r, (y, x) = np.random.default_rng(seed), np.mgrid[top:H, :W].astype(np.float32)
+    z = np.zeros_like(x)
+    for _ in range(30):
+        a, l = 0.6 + r.normal(0, 0.5), r.uniform(9, 90)
+        z += np.sin((x * np.cos(a) + y * np.sin(a)) * 6.283 / l + r.uniform(0, 6.28)) * l ** 0.6
+    z = (z / z.std())[..., None]
+    p = p.copy()
+    p[top:] = np.clip((95, 80, 55) + z * (9, 9, 7) + np.clip(z - 1.9, 0, 1) * 120, 0, 255)
+    return p
+
+
+def clouds(p, seed, low=560):
+    """Clouds over the upper part, some places white without any detail; every seed has others."""
+    r = np.random.default_rng(seed)
+    z = sum(cv2.resize(r.normal(0, s, (n, 2 * n)).astype(np.float32), (W, low), interpolation=cv2.INTER_CUBIC) for n, s in ((3, 1.0), (6, 0.6), (12, 0.4), (30, 0.25), (70, 0.15)))
+    p = p.copy()
+    p[:low] = np.clip((200, 160, 120) + z[..., None] * (40, 60, 80), 0, 255)
+    return p
+
+
+def rows(field, seed):
+    """Plants in rows 23 pixels apart, seen from above; another field has the same rows and other bare spots."""
+    r, (y, x) = np.random.default_rng(field), np.mgrid[:H, :W].astype(np.float32)
+    spots = sum(cv2.resize(r.normal(0, s, (H // k, W // k)).astype(np.float32), (W, H), interpolation=cv2.INTER_CUBIC) for s, k in ((0.18, 4), (0.08, 130)))
+    z = 0.5 + 0.5 * np.cos((x * 0.955 + y * 0.296) * 6.283 / 23) + spots
+    return grain((60, 85, 105) + np.clip(z, 0, 1.4)[..., None] * (-10, 45, -35), 2, seed)
+
+
+def lettered(p):
+    """What some feeds draw over the picture, always on the same pixels."""
+    p = p.copy()
+    for text, at in (("H 118.4 m", (40, 60)), ("ISO 200 1/800", (900, 60)), ("GPS 17 4K", (1400, 60)), ("12.4 m/s", (40, 1040)), ("BAT 63 %", (900, 1040)), ("N 41.0231", (1500, 1040))):
+        cv2.putText(p, text, at, 0, 1.1, (0, 0, 0), 5, cv2.LINE_AA)
+        cv2.putText(p, text, at, 0, 1.1, (255, 255, 255), 2, cv2.LINE_AA)
+    return p
+
+
 def off(marks, p):
     """From the nearest mark to p, pixels."""
     return min((float(np.hypot(m["x"] - p[0], m["y"] - p[1])) for m in marks), default=9999.0)
@@ -149,6 +192,105 @@ class ChangesTest(unittest.TestCase):
         c = self.look(now)
         self.assertIn(c.reason, ("not the same place", "hardly any of the place is in view: move left"))
         self.assertEqual((c.marks, bool(c.seen.any())), ([], c.reason[0] == "h"))
+
+    def both(self, then, now, ago=HALF_AN_HOUR):
+        places = changes.Places()
+        places.net = self.places.net
+        places.remember(then, 100.0)
+        return places.compare(now, 100.0 + ago)
+
+    def test_a_car_park_that_filled(self):
+        """Seventy-two new cars: they must not become the usual thing, and the place must not be called the same."""
+        new = tuple((110.0 + 189 * i + 17 * j, 90.0 + 112 * j, 230 if (i + j) % 2 else 15) for i in range(9) for j in range(8))
+        c = self.look(village(extra=new, noise=2))
+        self.assertEqual((c.reason, len(c.marks)), ("", 5))
+        self.assertLess(max(off([dict(x=x, y=y) for x, y, tone in new], (m["x"], m["y"])) for m in c.marks), 20)
+
+    def test_water_is_greyed_and_does_not_hide_a_change(self):
+        now, M = moved(sea(village(extra=((700, 250, 60),), noise=2), 2))
+        c = self.both(sea(self.before, 1), now)
+        self.assertEqual((c.reason, len(c.marks)), ("", 1), c.marks)
+        self.assertLess(off(c.marks, M @ (700, 250, 1)), 16)
+        self.assertLess(c.seen[760 // 8:].mean(), 0.1)
+        self.assertGreater(c.seen[10:560 // 8].mean(), 0.9)
+        c = self.both(sea(self.before, 1), moved(sea(village(noise=2), 2))[0])
+        self.assertEqual((c.reason, c.marks, c.move), ("", [], None))
+
+    def test_clouds_that_went_on(self):
+        c = self.both(clouds(self.before, 1), moved(clouds(village(noise=2), 2), turn=0.3)[0])
+        self.assertEqual((c.reason, c.marks), ("", []))
+        self.assertLess(c.seen[:480 // 8].mean(), 0.3)
+        self.assertGreater(c.seen[640 // 8:1000 // 8].mean(), 0.9)
+
+    def test_a_dark_picture(self):
+        dark = lambda p, seed: grain((p * 0.05).astype(np.uint8), 2, seed)
+        now, M = moved(village(extra=((700, 250, 200), (1300, 900, 200)), noise=2))
+        c = self.both(dark(self.before, 1), dark(now, 2))
+        self.assertEqual((c.reason, len(c.marks)), ("", 2), c.marks)
+        self.assertLess(max(off(c.marks, M @ (700, 250, 1)), off(c.marks, M @ (1300, 900, 1))), 16)
+        c = self.both(dark(self.before, 1), dark(moved(village(noise=2))[0], 2))
+        self.assertEqual((c.reason, c.marks), ("", []))
+
+    def test_much_grain(self):
+        c = self.both(grain(self.before, 20, 1), grain(moved(village(noise=2))[0], 20, 2))
+        self.assertEqual((c.reason, c.marks), ("", []))
+        self.assertGreater(c.seen.mean(), 0.8)
+
+    def test_letters_over_the_feed_are_no_change(self):
+        now, M = moved(village(extra=((700, 250, 230),), noise=2))
+        c = self.both(lettered(self.before), lettered(now))
+        self.assertEqual((c.reason, len(c.marks)), ("", 1), c.marks)
+        self.assertLess(off(c.marks, M @ (700, 250, 1)), 16)
+        self.refused(self.both(lettered(self.before), lettered(village(seed=9))), "not the same place")
+
+    def test_rows_of_a_field(self):
+        now, M = moved(rows(3, 2))
+        c = self.both(rows(3, 1), now)
+        self.assertEqual((c.reason, c.marks), ("", []))
+        at = c.to_present @ (960, 540, 1)       # not one row beside
+        self.assertLess(np.hypot(*(at[:2] / at[2] - M @ (960, 540, 1))), 3.0)
+        self.refused(self.both(rows(3, 1), rows(9, 2)), "not the same place")
+
+    def test_nothing_but_sky(self):
+        sky = np.float32([230, 190, 150]) * np.linspace(1, 0.7, H, dtype=np.float32)[:, None, None] * np.ones((H, W, 1), np.float32)
+        for s in (1.5, 8):
+            c = self.both(grain(sky, s, 1), grain(sky, s, 2))
+            self.assertIn(c.reason, ("too few points", "not the same place"))
+            self.assertEqual((c.marks, bool(c.seen.any())), ([], False))
+
+    def test_sizes(self):
+        now = village(extra=((700, 250, 230),), noise=2)
+        for w, h in ((1280, 720), (960, 540), (1279, 719), (1439, 811), (3840, 2160)):
+            a, b = (cv2.resize(p, (w, h), interpolation=cv2.INTER_AREA if w < W else cv2.INTER_LINEAR) for p in (self.before, now))
+            c = self.both(a, b)
+            self.assertEqual((c.reason, len(c.marks), c.then.shape, c.seen.shape), ("", 1, b.shape, (h // 8, w // 8)), (w, h, c.marks))
+            self.assertLess(off(c.marks, (700 * w / W, 250 * h / H)), 16 * w / W)
+        for w, h in ((1080, 1920), (1439, 811), (2704, 1520), (3840, 2160), (1280, 720)):      # a larger one takes too long
+            k, small = changes.shrink(np.zeros((h, w, 3), np.uint8))
+            self.assertLessEqual(max(small.shape), 1290)
+        a, b = (cv2.rotate(p, cv2.ROTATE_90_CLOCKWISE) for p in (self.before, now))
+        self.assertLess(off(self.both(a, b).marks, (H - 250, 700)), 16)
+
+    def test_the_twentieth_visit(self):
+        places = changes.Places()
+        self.assertEqual([places.remember(self.before if n == 9 else village(seed=9), float(n), str(n)) for n in range(20)], list(range(1, 21)))
+        self.assertEqual([v.number for v in places.visits], list(range(9, 21)))
+        c = places.compare(moved(village(noise=2))[0], 60.0)
+        self.assertEqual((c.place, c.clock_text, c.reason, c.marks), (10, "9", "", []))
+
+    def test_wrong_inputs_are_refused_in_plain_words(self):
+        places, small = changes.Places(), self.before[::4, ::4]
+        for wrong in (None, small.tolist(), small[..., 0], np.dstack([small, small[..., :1]]), small / 255.0, small[:0], small[:2, :2]):
+            for ask in (lambda: places.remember(wrong, 0.0), lambda: self.places.compare(wrong, 0.0)):
+                with self.assertRaisesRegex(ValueError, "a picture must be"):
+                    ask()
+        with self.assertRaisesRegex(ValueError, "the time of a picture"):
+            places.remember(small, float("nan"))
+        self.assertEqual((places.visits, places.remember(small, 0.0)), ([], 1))
+        kept = small.copy()
+        kept.flags.writeable = False
+        places.remember(kept, 5.0)                          # a picture nobody may write to, and a clock that ran back
+        self.assertEqual((places.compare(kept, 2.0).reason, places.compare(kept, 2.0).ago_seconds), ("", -3.0))
 
     def test_beside_a_second_thread(self):
         places, trouble, now = changes.Places(), [], moved(village(noise=2))[0]

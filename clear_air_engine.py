@@ -50,6 +50,7 @@ COLOUR_STEP = 1.2                # coarse colour error of the decoded picture, c
 SHARP_RATIO = (0.92, 0.92)
 HAZY_LEVEL = 0.25                # share of the hazy picture's own brightness in the exposure of the clear one
 GIVE_BACK = 0.75                # least share, in stops, of the light an automatic exposure held back for the haze
+LIGHTS = 0.6, 0.8               # brightness from which bright surroundings are held back, and the most they get
 LEAST_SLOPE = 0.46               # least brightness range kept between ground and horizon
 CRISP_LIMIT = (2.8, 1.75)        # most any band may be restored
 SCENE_CHANGE = 18.0              # mean change of the coarse picture that is no camera move, code units
@@ -85,6 +86,7 @@ class ClearAir:
         self.strength, self.crisp, self.brighten = float(strength), float(crisp), float(brighten)
         self.max_width = int(max_width)
         self.shade = SHADE_DOUBT        # how much colour of dark places has to prove itself
+        self.keep_lights = False        # True where the exposure is given back whatever the lights do
         self.ops, self.warning = (ops, '') if ops is not None else best_ops(self.device)
         self.atmosphere = Atmosphere(settle=settle)
         self.memory = SceneMemory(self.ops) if steady else None
@@ -217,6 +219,11 @@ class ClearAir:
         a, b = box(torch.cat([a, mean * (1.0 - a)], 1), r).split(1, 1)
         base = a * log + b
         out = tone.pivot_out + tone.slope * (base - tone.pivot_in)
+        if self.keep_lights:
+            # What would come out brighter than white is held at white as a
+            # whole; the small differences on it stay.
+            level, (low, most) = torch.exp2(out.clamp(-12.0, 6.0)), LIGHTS
+            out = torch.where(level > low, torch.log2(most - (most - low) * torch.exp((low - level) / (most - low))), out)
         return (out - base).clamp(-2.0, 3.0)
 
     def render(self, y, c, air, tone, looks, crop):

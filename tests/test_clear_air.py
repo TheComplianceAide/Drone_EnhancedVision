@@ -1,5 +1,6 @@
 """Contracts of Clear Air: the solver, the renderer, the memory and the operator app."""
 import json
+import math
 import sys
 import tempfile
 import threading
@@ -17,9 +18,9 @@ import clear_air_app as app
 import clear_air_atmosphere as air_model
 import clear_air_ops as ops
 import clear_air_selftest as scene
-from clear_air_engine import ClearAir
+from clear_air_engine import ClearAir, Tone
 from clear_air_memory import SceneMemory
-from clear_air_ops import encode, linear
+from clear_air_ops import encode, linear, shoulder
 from m5_field_launch import CLEAR_AIR, mission_arguments
 
 SIZE = dict(h=216, w=384, margin=24)
@@ -424,6 +425,24 @@ class Renderer(unittest.TestCase):
             light = [float(air_model.decode_transfer(x[..., 1] / 255.0).mean()) for x in (frame, shown)]
             self.assertLess(light[1] / light[0], 1.1, exposure)
             self.assertGreater(light[1] / light[0], 0.45, exposure)
+
+    def test_a_bright_wall_keeps_its_detail_when_the_exposure_is_given_back(self):
+        """Seen on a real barn: with more than a stop given back its wall was one white patch."""
+        light = torch.full((1, 1, 120, 160), 0.12)
+        light[..., 30:90, 40:120] = 0.62
+        light[..., 30:90, 60:120:12] = 0.55         # faint boards
+        clear = ClearAir('cpu')
+        tone = Tone(math.log2(0.12), math.log2(0.12) + 1.2)
+        def shown(keep):
+            clear.keep_lights = keep
+            gain = clear._tone_gain(light, tone)
+            return 255.0 * encode(shoulder(light * torch.exp2(gain)))[0, 0].numpy(), gain[0, 0].numpy()
+        (white, g0), (kept, g1) = shown(False), shown(True)
+        boards = lambda x: float(x[60, 66] - x[60, 72])
+        self.assertLess(boards(white), 5.0)
+        self.assertGreater(boards(kept), 1.8 * boards(white))
+        self.assertGreater(kept[60, 66], 200.0)     # it stays the brightest thing in the picture
+        np.testing.assert_allclose(g1[110:, 140:], g0[110:, 140:], atol=1e-3)      # far from it nothing changes
 
     def test_brightness_holds_through_an_exposure_change(self):
         """The camera brightens by a third of a stop in one frame."""

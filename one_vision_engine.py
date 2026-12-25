@@ -254,6 +254,7 @@ class OneVision:
         if try_coreml and self.device.type == 'mps':
             self.nets |= {n: Net(n, self.device, folder) for n in ('watch_720', 'zoom_224')}
         self.clear = SeeingAir(self.nets['air'], self.device, steady=False)
+        self.clear.keep_lights = True
         self.ops = self.clear.ops
         self.dark = NightMemory(self.ops)       # the night look averages as long as the ground stays the same
         self.warning = self.clear.warning

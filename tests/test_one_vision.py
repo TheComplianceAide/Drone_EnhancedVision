@@ -1029,6 +1029,20 @@ class Remembering(SmallExamples):
         half = np.zeros((12, 20), bool)
         half[:6] = True
         self.assertIn('50% of the picture compared', words(seen=half, marks=[]))
+        self.assertTrue(words(move=np.array([-9.0, 0.0])).endswith('; move left'))
+
+    def test_then_is_dark_where_nothing_can_be_said(self):
+        s, v = Window.session(self)
+        s.process(picture(), 0.0)
+        half = np.zeros((48, 80), bool)
+        half[:, :40] = True
+        s.memory.kept, s.memory.went, s.mode = 1, np.eye(3), 'then'
+        s.memory.found = self.found(then=np.full((384, 640, 3), 200, np.uint8), seen=half, marks=[])
+        shown = v.render(s, (1280, 800), Window.SOURCE)
+        x, y, w, h = v.video
+        level = lambda k: float(np.median(shown[y + h // 3:y + h // 2, x + int(k * w)]))
+        self.assertGreater(level(0.25), 190)
+        self.assertLess(level(0.75), 80)
 
 
 if __name__ == '__main__':
