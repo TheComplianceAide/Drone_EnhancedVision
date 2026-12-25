@@ -670,6 +670,52 @@ class Engine(SmallExamples):
         e.process(wide[50:434, 124:764], 4 / 30.0)
         self.assertAlmostEqual(e.where[0], 300 - 12, delta=1.0)
 
+    def look_hold(self, scale=1, gone=99, ground_only=False, marked=12, frames=24, stall=1):
+        """A thing on its way, marked for a while, then not any more: what is
+        said of it, where it is said to be and where it really was."""
+        e = self.engine(look='natural')
+        e.clear.max_width = 640
+        rng = np.random.default_rng(3)
+        ground, thing = picture(seed=5) // 3 + 50, picture(seed=9)[40:57, 60:77]
+        at = lambda i: (150.0 + 6 * (i - i % stall), 200.0 - 2 * (i - i % stall))
+        now, out = [0], []
+        seen = lambda *a: [Seen(1, *at(now[0]), 17.0, 180.0, -60.0, 9.0, False, 1.0)] if now[0] < marked else []
+        with mock.patch.object(e.tracker, 'update', side_effect=seen):
+            e.follow(1)
+            for i in range(frames):
+                now[0], f = i, ground.copy()
+                x, y = (int(v) for v in at(i))
+                if i < gone and not ground_only:
+                    f[y - 8:y + 9, x - 8:x + 9] = thing
+                f = np.clip(f + rng.normal(0, 1.5, f.shape), 0, 255).astype(np.uint8)
+                f = cv2.resize(f, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
+                z = e.process(f, i / 30.0).zoom
+                out.append((z.lost, z.note, math.hypot(e.where[0] - x, e.where[1] - y)))
+        return out
+
+    def test_a_followed_thing_is_held_by_its_look_while_nothing_marks_it(self):
+        for case in (dict(), dict(scale=2), dict(stall=4)):         # as it comes, larger than it is worked on, and a feed that stalls
+            for lost, note, off in self.look_hold(**case)[12:]:
+                self.assertEqual((lost, note), (False, 'Mover 1, by its look'))
+                self.assertLess(off, 1.5)
+
+    def test_what_is_hidden_or_was_never_more_than_ground_is_not_held(self):
+        for case in (dict(gone=14), dict(ground_only=True)):
+            self.assertEqual(self.look_hold(**case)[-1][:2], (True, 'TARGET LOST'))
+
+    def test_two_that_look_alike_are_not_told_apart(self):
+        e = self.engine(look='natural')
+        ground, thing = picture(seed=5) // 3 + 50, picture(seed=9)[40:57, 60:77]
+        for places in ([(300, 200)], [(300, 200), (319, 206)], []):
+            f = ground.copy()
+            for x, y in places:
+                f[y - 8:y + 9, x - 8:x + 9] = thing
+            e.face = cv2.cvtColor(np.ascontiguousarray(thing), cv2.COLOR_BGR2GRAY)
+            e.held, e.at, e.sure, e.where = (1.0, 60.0, 0.0, 17.0), 1.5, 1.5, (270.0, 200.0)
+            self.assertEqual(e._by_its_look(f, 2.0), len(places) == 1)
+            if len(places) == 1:
+                self.assertLess(math.hypot(e.where[0] - 300, e.where[1] - 200), 0.6)
+
     def test_a_lost_mover_is_taken_up_again_only_when_it_is_that_one(self):
         e = self.engine(look='natural')
         e.size, e.where, e.held = (1080, 1920, 3), (500.0, 400.0), (1.0, 150.0, 0.0, 20.0)

@@ -28,7 +28,7 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 | Save | S | The untouched frame, the picture, both close views and a receipt. |
 | More | M | Speed, which processor each net runs on, frames used. Averaging on or off (K), pause (P), start over (R), quit (Q). |
 
-**TARGET LOST** in red means the mover is gone; the close view stays, live, on the ground where it was last seen, and takes the mover up again only if one of the same size, speed and place turns up within 2.5 seconds. **OUT OF VIEW** means the place you chose has left the picture. **PICTURE FROZEN** means the feed repeats one picture. **BEHIND** means what you see is that many seconds old. **NOT WORKED ON, PICTURE UNTOUCHED** means a frame could not be processed; you then see the decoded picture.
+**By its look** means the movement net marks nothing at the moment and the thing is found again by its picture. **TARGET LOST** in red means the mover is gone; the close view stays, live, on the ground where it was last seen, and takes the mover up again only if one of the same size, speed and place turns up within 2.5 seconds. **OUT OF VIEW** means the place you chose has left the picture. **PICTURE FROZEN** means the feed repeats one picture. **BEHIND** means what you see is that many seconds old. **NOT WORKED ON, PICTURE UNTOUCHED** means a frame could not be processed; you then see the decoded picture.
 
 ## What changed since last time
 
@@ -71,7 +71,7 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 - Leaves and water that move in the wind can still be marked as movers now and then.
 - Haze is computed over clear photos for the training. Real haze can differ: an earlier net that scored best on such photos overlooked most of the haze in a real recording. The present one was chosen on that recording too, by little, and on one place in it. **More** says "Haze net"; to measure as in Clear Air instead, start with `--air measured`. In zoomed views its lead over Clear Air is small.
 - Something large, like a person close by, gets several marks: one on the head, one on the feet. The number of movers shown is then too high.
-- The lock on something large can drop while it is in plain sight. A boat on a real recording was followed for 1.3 seconds, then **TARGET LOST** stood there for 1.8 seconds, then it was followed again for a third of a second until it went behind a tree. A click on it, or **Follow next**, picks it up again when it is marked.
+- A followed thing that nothing marks for a moment is held by what it looks like, up to 10 seconds, and the close view says **by its look**. That needs it to have been marked once and to differ from the ground it came over. Turning around, going behind something or a second one like it beside it ends the lock.
 - Movers in the training were laid into photos. How many real movers it finds is not known.
 
 ## Checks

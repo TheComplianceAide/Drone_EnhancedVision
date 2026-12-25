@@ -59,7 +59,7 @@ More contrast is not proof of a truer picture. Looked at with every frame, three
 
 84 seconds of the app's own window on both recordings of the owner and two public clips, with a line of text above it. Given to the owner, not in this repository, because the recordings are private. SHA-256 `8a5f2d723ad8d2f81e9657b0db2ade511c39dedf3393f75d0a17f034e2536f42`. It shows these failures:
 
-- **The lock on a boat drops in plain sight.** Followed for 20 frames of 15 a second, lost for 27, followed for 5, then behind a tree. The first guess was the line another program had drawn there. With that line taken out the same thing happens, so it is the app. The followed mark sits on the boat's roof and ends there; a second one on its bow is not taken up. Why has not been looked into, and it is not mended.
+- **The lock on a boat dropped in plain sight, found with this demo and mended after it.** Followed for 20 frames of 15 a second, lost for 27, followed for 5, then behind a tree. The first guess was the line another program had drawn there; without that line the same thing happened. The cause is the feed in the recording: it stalls, the same picture comes up to seven times in a row, nothing moves, and the movement net marks nothing. Now the thing is found again by its look while nothing marks it (`_by_its_look`). The same click on the same frames: held without a break for 54 frames until it is behind the tree. One recording, one boat. The marks themselves and the exam are not touched by this.
 - Marks on the frame, the cross and the pointer of the other program, and on something small in the trees that cannot be told.
 - Several marks for each person close by.
 

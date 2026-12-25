@@ -284,7 +284,8 @@ class OneVision:
         self.on = {}                                    # what each net last ran on
         self.repeated = False                           # the last picture given was the one before it again
         self.turns = False                              # the two large nets take turns, for a chip that is too slow for both in every picture
-        self.where = self.held = None                   # its place now; a followed thing when last seen: stamp, vx, vy, size
+        self.where = self.held = None                   # its place now; a followed thing when last marked: stamp, vx, vy, size
+        self.face = self.at = self.sure = None          # what it looks like, when it was where ``where`` says, and when it was last really seen
         self.target, self.width = None, WINDOW          # ('point', x, y) in the present frame, or ('track', id)
         self.reset()
 
@@ -326,6 +327,7 @@ class OneVision:
 
     def follow(self, number):
         self.target, self.where, self.held = ('track', int(number)), None, None
+        self.face = self.at = self.sure = None
 
     def release(self):
         self.target = self.where = None
@@ -338,22 +340,79 @@ class OneVision:
             self.target = ('point', *self.where)
         if self.held is not None:
             self.held = (self.held[0], *(v * k for v in self.held[1:]))
+        self.face = None
 
     def _again(self, tracks, stamp):
         """The followed thing under a new number: a track that began after it was
         last seen, where it must be by now, as fast and as large.  With a second
         one like it near, or before all around have been found again, none."""
         since, vx, vy, size = self.held
-        gap, speed = stamp - since, math.hypot(vx, vy)
-        if gap > 2.5:
+        gap, speed = stamp - (since if self.at is None else self.at), math.hypot(vx, vy)
+        unseen = stamp - (since if self.sure is None else self.sure)
+        if unseen > 2.5:
             return None
-        reach = max(2.0 * size, 0.02 * self.size[1]) + 0.2 * speed * gap
+        reach = max(2.0 * size, 0.02 * self.size[1]) + 0.2 * speed * unseen
         like = sorted((math.hypot(t.x - self.where[0] - vx * gap, t.y - self.where[1] - vy * gap), t.id, t) for t in tracks
                       if not t.coasting and stamp - t.age > since - 1e-6 and 0.6 < t.size / size < 1.6
                       and math.hypot(t.vx - vx, t.vy - vy) < 0.3 * speed + 12.0)
         if not like or like[0][0] > reach or like[0][2].age < 0.4 or (like[1:] and like[1][0] < 2.0 * like[0][0] + size):
             return None
         return like[0][2]
+
+    def _face(self, frame, x, y, size):
+        """What a followed thing looks like, to know it by while the net marks
+        nothing.  None if its ground looked the same before it came: then
+        that would be the look of the ground."""
+        half = int(np.clip(round(0.75 * size), 6, 40))
+        x0, y0, side = round(x) - half, round(y) - half, 2 * half + 1
+        if min(x0, y0) < 0 or x0 + side > frame.shape[1] or y0 + side > frame.shape[0]:
+            return None
+        before = next((p for p in self.history.past if self.stamp - p.stamp > 0.25), None)
+        if before is None:
+            return None
+        k = before.frame.shape[1] / frame.shape[1]
+        back = scaled(before.back, 1.0 / k) @ np.array([[k, 0, k * (x0 + 0.5) - 0.5], [0, k, k * (y0 + 0.5) - 0.5], [0, 0, 1.0]])
+        ground = cv2.warpPerspective(before.frame, back, (side, side), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+        face, ground = (cv2.cvtColor(v, cv2.COLOR_BGR2GRAY) for v in (np.ascontiguousarray(frame[y0:y0 + side, x0:x0 + side]), ground))
+        if face.std() < 4.0 or cv2.matchTemplate(face, ground, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.6:
+            return None
+        return face
+
+    def _by_its_look(self, frame, stamp):
+        """The followed thing found again by what it looked like when it was
+        last marked, near where it must be by now.  Not if it is hidden, if it
+        has changed, or if something beside it looks nearly the same."""
+        if self.face is None or self.held is None or self.where is None or stamp - self.held[0] > 10.0:
+            return False
+        since, vx, vy, size = self.held
+        gap, unseen = stamp - self.at, stamp - self.sure
+        if unseen > 2.5:
+            return False
+        side, half = self.face.shape[0], self.face.shape[0] // 2
+        speed = math.hypot(vx, vy)
+        reach = int(math.ceil(4.0 + 0.5 * size + speed * gap + 0.35 * speed * (unseen - gap)))
+        x, y = self.where[0] + vx * gap, self.where[1] + vy * gap
+        x0, y0 = max(round(x) - half - reach, 0), max(round(y) - half - reach, 0)
+        part = frame[y0:max(round(y) + half + reach + 1, 0), x0:max(round(x) + half + reach + 1, 0)]
+        if min(part.shape[:2]) < side + 2:
+            return False
+        like = cv2.matchTemplate(cv2.cvtColor(np.ascontiguousarray(part), cv2.COLOR_BGR2GRAY), self.face, cv2.TM_CCOEFF_NORMED)
+        _, best, _, (u, v) = cv2.minMaxLoc(like)
+        other = like.copy()
+        other[max(v - half, 0):v + half + 1, max(u - half, 0):u + half + 1] = -1.0
+        if not best > 0.65 or other.max() > best - 0.1:
+            return False
+        def between(a, b, c):                           # the top of the parabola through three neighbours
+            bend = a - 2.0 * b + c
+            return 0.0 if bend > -1e-6 else float(np.clip(0.5 * (a - c) / bend, -0.5, 0.5))
+        du = between(*like[v, u - 1:u + 2]) if 0 < u < like.shape[1] - 1 else 0.0
+        dv = between(*like[v - 1:v + 2, u]) if 0 < v < like.shape[0] - 1 else 0.0
+        now = float(x0 + u + half + du), float(y0 + v + half + dv)
+        # A feed that stalls repeats its picture and then catches up: standing still says nothing about the speed.
+        if gap > 1e-3 and math.hypot(now[0] - self.where[0], now[1] - self.where[1]) > 0.2 * speed * gap:
+            vx, vy = (a + 0.3 * ((b - c) / gap - a) for a, b, c in zip((vx, vy), now, self.where))
+        self.where, self.at, self.sure, self.held = now, stamp, stamp, (since, vx, vy, size)
+        return True
 
     # -- one frame -------------------------------------------------------------
     def process(self, frame, stamp=None):
@@ -420,7 +479,7 @@ class OneVision:
             if gap and motion is not None and not self._new_scene(found):
                 self._carry(motion)
             elif gap:
-                self.held = None                        # nobody knows where it is by now
+                self.held = self.face = None            # nobody knows where it is by now
             motion = None
         if changed and self._new_scene(found):
             self._forget()
@@ -622,14 +681,21 @@ class OneVision:
             if t is None:
                 self._carry(motion)
                 t = None if self.held is None else self._again(tracks, self.stamp)
-            if t is not None:
+            if t is not None and not t.coasting:
                 self.target, self.where, step = ('track', t.id), (t.x, t.y), np.array([t.vx, t.vy])
                 thing, places = t.size * full.shape[1] / frame.shape[1], t.trail
-                if not t.coasting:
-                    self.held = self.stamp, t.vx, t.vy, t.size
-            elif self.where is None:
+                self.held, self.at, self.sure = (self.stamp, t.vx, t.vy, t.size), self.stamp, self.stamp
+                self.face = self._face(frame, t.x, t.y, t.size)
+            elif t is None and self.where is None:
                 self.target = None
                 return None
+            elif self._sought(frame, motion if t is not None else None):
+                step, thing = np.array(self.held[1:3]), self.held[3] * full.shape[1] / frame.shape[1]
+                note = 'Mover %d, by its look' % self.target[1]
+            elif t is not None:                         # not marked now, but not long ago: where its speed takes it
+                self.where, step = (t.x, t.y), np.array([t.vx, t.vy])
+                thing, places = t.size * full.shape[1] / frame.shape[1], t.trail
+                self.at = self.stamp
             else:
                 lost, note = True, 'TARGET LOST'
         else:
@@ -719,6 +785,18 @@ class OneVision:
         made = ZoomView(shown, raw, (x0 + (u + width) / 2) / k - 0.5, (y0 + (v + width) / 2) / k - 0.5, width / k, looks, lost, note, rest)
         self.view = made, asked, *self.where
         return made
+
+    def _sought(self, frame, motion):
+        """``_by_its_look`` after the ground's motion, if that was not taken yet."""
+        self._carry(motion)
+        if self._by_its_look(frame, self.stamp):
+            return True
+        if self.face is None or self.held is None or self.where is None or self.stamp - self.sure > 0.2:
+            return False
+        # A picture or two in which it cannot be made out: where its speed takes it.
+        gap = self.stamp - self.at
+        self.where, self.at = tuple(a + v * gap for a, v in zip(self.where, self.held[1:3])), self.stamp
+        return True
 
     def _carry(self, motion):
         if motion is None or self.where is None:
