@@ -1,0 +1,46 @@
+name: One Vision exam, haze
+# The haze part of the final score: 17 places, four kinds of air, two amounts,
+# against Clear Air and the picture as it came.  What is measured and how often
+# was written down first, in analysis/one_vision_20261224/EXAM.md, with why it is
+# scored apart.  Once per haze net.  Reads the code and public clips only: no
+# secrets, no write access, no deploy.  It starts only when this file changes.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-exam-haze.yml']
+permissions:
+  contents: read
+concurrency:
+  group: one-vision-exam-haze
+  cancel-in-progress: false
+env:
+  DRONE_VISION_NO_RELAUNCH: '1'
+  OMP_WAIT_POLICY: passive
+  OMP_NUM_THREADS: '1'
+jobs:
+  places:
+    strategy:
+      fail-fast: false
+      matrix:
+        place: [pitch, earth, track, palms, reef, football, road, meadow, dryfield, lawn, soil, woods, field, infield, rally, lane, shore]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
+      - run: sh tools/one_vision/fetch_place.sh ${{ matrix.place }} $RUNNER_TEMP/clips
+      - run: sha256sum one_vision_weights/air.pt; python clear_air_validation.py --metered --clear $RUNNER_TEMP/clips/${{ matrix.place }}.mkv --air light,heavy,dim,smoke --methods decoded,clear_air,one_vision_net,one_vision_measured --weights one_vision_weights --frames 60 --samples 4 --jobs 4 --device cpu --output-dir haze-${{ matrix.place }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'haze-${{ matrix.place }}', path: 'haze-${{ matrix.place }}/*.json', retention-days: 30}
+  result:
+    needs: places
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
+      - {uses: actions/download-artifact@v4, with: {path: got}}
+      - run: python clear_air_validation.py --read $(find got -name scores.json)

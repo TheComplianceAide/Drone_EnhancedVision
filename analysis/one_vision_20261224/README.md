@@ -79,7 +79,7 @@ Two sets of 44 made-up returns, made after the code was finished. Reproduce with
 | after hours, other light | 16 of 39 | 0 | |
 | all | 106 of 134 | 1 | 0 of 8 |
 
-These are the figures with the final movement net; with the one before it 109 were found. Not found: more than half of what changed when the light is another, a third of the people (23 of 34 found), anything in water or at its shore. No real return after minutes or hours was available.
+The output itself: [what_changed_results.txt](what_changed_results.txt). These are the figures with the final movement net; with the one before it 109 were found. Not found: more than half of what changed when the light is another, a third of the people (23 of 34 found), anything in water or at its shore. No real return after minutes or hours was available.
 
 ## What else on this branch changed, and where it reaches
 

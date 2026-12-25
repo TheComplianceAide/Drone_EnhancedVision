@@ -1,0 +1,43 @@
+Which haze net is taken, 25 December 2026, 10:00 UTC.  The rule was written before the nets were there: EXAM.md.
+
+The place: a barn in the owner's recording (not in this repository; SHA-256 8b097f3188fe4120aba21693dad793eba00e2cf5be16d2dbd0b3c6a689f1e990),
+decoded frames 40 and 320, 1448 x 628, what another program drew over them taken out.  veil: share of the light added by the air.
+held: against Clear Air's 24.48 dB on the first 256 of the 384 new held-out pictures, scored here; all 384 are in the table below.
+woods: mean saturation of the dark woods behind the barn in the cleared close view.
+
+net                    veil wide  veil close   held dB   woods   all three met
+Clear Air                0.3252     0.543       24.48     0.12
+air-3 (last training)    0.09       0.56        +1.79     0.11   no: 1
+new-1                    0.3316     0.629       +2.26     0.07   yes
+new-2                    0.2777     0.658       +2.20     0.07   no: 1
+new-1 and new-2, mean    0.3740     0.602       -1.63     0.05   no: 2
+on-1                     0.1786     0.641       +2.84     0.05   no: 1
+on-2 (see below)         0.2005     0.624       +2.85     0.05   no: 1
+on-1 and on-2, mean      0.1923     0.638       +2.85     0.05   no: 1
+
+new: trained from the beginning.  on: trained on from the net before.
+on-2 lost four characters on its way through the log and was worked out again from on-1 and the mean, exact to rounding.
+new-1 passes the first condition by 0.006, and it is one of six.  One place in one recording decides that; another place could decide differently.
+
+The same place through the finished app (tools/one_vision/same_air.py, decoded at 2.667 s and 21.334 s):
+                                     Clear Air's measurement   new-1        the net before (air-3)
+as recorded, drawn lines in place    0.151, close 0.445        0.225, 0.648   0.039, 0.187
+drawn lines taken out                0.227, close 0.446        0.243, 0.647   0.067, 0.153
+
+GitHub Actions run 51751488076, mean dB on held-out photos with computed haze (haze-held: 384 new ones; air-held: the ones before, with some haze of their own):
+haze-held  new-1      {'shown': 0.0662, 'colour': 0.0163, 'amount': 0.062, 'parts': 0.2546, 'sky': 0.0377, 'db': 26.6162}
+air-held   new-1      {'shown': 0.0753, 'colour': 0.0177, 'amount': 0.0638, 'parts': 0.258, 'sky': 0.0365, 'db': 26.0974}
+haze-held  new-2      {'shown': 0.0665, 'colour': 0.0161, 'amount': 0.0615, 'parts': 0.2573, 'sky': 0.0399, 'db': 26.5911}
+air-held   new-2      {'shown': 0.0741, 'colour': 0.0174, 'amount': 0.0618, 'parts': 0.2567, 'sky': 0.0377, 'db': 26.2167}
+haze-held  new-mean   {'shown': 0.0982, 'colour': 0.0266, 'amount': 0.0981, 'parts': 0.3444, 'sky': 0.2047, 'db': 22.8275}
+air-held   new-mean   {'shown': 0.1117, 'colour': 0.0308, 'amount': 0.0989, 'parts': 0.3456, 'sky': 0.2702, 'db': 21.8822}
+haze-held  on-1       {'shown': 0.0597, 'colour': 0.0143, 'amount': 0.0569, 'parts': 0.2245, 'sky': 0.0302, 'db': 27.3807}
+air-held   on-1       {'shown': 0.0631, 'colour': 0.0145, 'amount': 0.0517, 'parts': 0.2198, 'sky': 0.0302, 'db': 27.5265}
+haze-held  on-2       {'shown': 0.0596, 'colour': 0.0142, 'amount': 0.0565, 'parts': 0.2263, 'sky': 0.0289, 'db': 27.4002}
+air-held   on-2       {'shown': 0.0631, 'colour': 0.0145, 'amount': 0.0523, 'parts': 0.22, 'sky': 0.0312, 'db': 27.5396}
+haze-held  on-mean    {'shown': 0.0597, 'colour': 0.0143, 'amount': 0.0566, 'parts': 0.2264, 'sky': 0.0294, 'db': 27.3689}
+air-held   on-mean    {'shown': 0.0627, 'colour': 0.0145, 'amount': 0.0514, 'parts': 0.2187, 'sky': 0.0305, 'db': 27.5936}
+haze-held  air-3      {'shown': 0.0741, 'colour': 0.0172, 'amount': 0.0892, 'parts': 0.2589, 'sky': 0.1216, 'db': 26.2742}
+air-held   air-3      {'shown': 0.0583, 'colour': 0.0137, 'amount': 0.0451, 'parts': 0.2124, 'sky': 0.0273, 'db': 28.3043}
+haze-held  air-first  {'shown': 0.0754, 'colour': 0.0175, 'amount': 0.0882, 'parts': 0.2653, 'sky': 0.1266, 'db': 26.0144}
+air-held   air-first  {'shown': 0.065, 'colour': 0.0147, 'amount': 0.0521, 'parts': 0.2348, 'sky': 0.0296, 'db': 27.4342}

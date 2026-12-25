@@ -1,8 +1,8 @@
 {
  "air.pt": {
-  "sha256": "25c9640cc4df0a03ee2809d39639a9095ad421c45bc8e0deaa5061fb678237a3",
-  "steps_trained": 8916,
-  "made_from": "155225ea6dfd8f03a0413ffde748e3cd6819f0d679a3433214b70948f3aac067"
+  "sha256": "ac078fb3b880c5bab0511aed6c4227b7da2df7120e0068ec3bf9e07fb72aa79b",
+  "steps_trained": 6561,
+  "made_from": "b232d4858f892dbd14f349f1406711044b8628d230b2b3be36612fa7b6e34095"
  },
  "watch.pt": {
   "sha256": "fa9e6d79611b2fd287157a7868e86feb7250bf659b4869657db4246f6d59cdde",

@@ -113,3 +113,10 @@ are untouched by it.
 The times in this file were up to seven minutes later than the commits that hold
 the text. They were set to the times of the commits on 25 December, 09:10 UTC,
 after a check. The order of things is the same.
+
+**The outcome, 10:05 UTC, before the haze exam.** Six candidates, one meets all
+three conditions: `new-1`, trained from the beginning (33.2 % at the barn in the
+wide view, Clear Air 32.5 %; 2.26 dB better; woods 0.07). It is the standard from
+here on. It passes the first condition by little. All figures:
+[haze_choice.txt](haze_choice.txt). The haze exam runs once, now, with this net
+(`ac078fb3`) and with Clear Air's own measurement beside it.

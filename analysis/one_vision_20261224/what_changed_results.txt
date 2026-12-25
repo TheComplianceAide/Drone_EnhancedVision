@@ -1,0 +1,31 @@
+"What changed since last time" with the final movement net fa9e6d79, 25 December 2026, before 07:41 UTC.
+Two sets of 44 made-up returns: tools/one_vision/change_pairs.py (seeds 880000 and 990000), scored with change_score.py.
+
+a second thread: no trouble
+group       pairs changes found | false marks per picture | refused, told to move | greyed out | laid off by | compare: processor ms, by the clock
+same          6     0 of  0    0 % |  0.00 (+0 neither) |  0  0 |    4 % |   0.1 px |    192    385   value +0.000
+minutes       8    20 of 20  100 % |  0.00 (+0 neither) |  0  0 |    4 % |   0.2 px |    207    308   value +1.000
+hours         8     5 of 19   26 % |  0.00 (+0 neither) |  0  0 |    5 % |   0.5 px |    214    338   value +0.263
+hours_same    4     0 of  0    0 % |  0.00 (+0 neither) |  0  0 |    5 % |   0.4 px |    207    246   value +0.000
+sideways      6     7 of  9   78 % |  0.17 (+0 neither) |  0  0 |    7 % |   0.9 px |    218    250   value +0.722
+turned        4    10 of 10  100 % |  0.00 (+0 neither) |  0  0 |    5 % |   0.2 px |    180    187   value +1.000
+photo         4     8 of  9   89 % |  0.00 (+0 neither) |  0  0 |    4 % |   0.1 px |    173    173   value +0.889
+other         4   wrongly accepted 0                                                   |     42     44
+choose        4   wrongly accepted 0, refused 0                                                   |    182    183
+by kind: car 7 of 8, crate 5 of 7, cut-out 8 of 9, gate 5 of 10, hatch 5 of 5, moved 4 of 4, person 11 of 18, tarpaulin 5 of 6
+way to move within 45 degrees of the truth in 5 of 5 sideways pairs
+RESULT: another place accepted 0, value +0.553, greyed 4 %, compare 198 ms, remember 33 ms of processor
+a second thread: no trouble
+group       pairs changes found | false marks per picture | refused, told to move | greyed out | laid off by | compare: processor ms, by the clock
+same          6     0 of  0    0 % |  0.00 (+0 neither) |  0  0 |    4 % |   0.1 px |    189    189   value +0.000
+minutes       8    20 of 20  100 % |  0.00 (+0 neither) |  0  0 |    4 % |   0.1 px |    178    178   value +1.000
+hours         8    11 of 20   55 % |  0.00 (+0 neither) |  0  0 |    5 % |   0.4 px |    208    216   value +0.550
+hours_same    4     0 of  0    0 % |  0.00 (+0 neither) |  0  0 |    5 % |   0.3 px |    272    273   value +0.000
+sideways      6     8 of  9   89 % |  0.00 (+0 neither) |  0  0 |    7 % |   0.7 px |    244    247   value +0.889
+turned        4    10 of 10  100 % |  0.00 (+0 neither) |  0  0 |    5 % |   0.2 px |    187    192   value +1.000
+photo         4     7 of  8   88 % |  0.00 (+1 neither) |  0  0 |    4 % |   0.1 px |    203    207   value +0.875
+other         4   wrongly accepted 0                                                   |     43     43
+choose        4   wrongly accepted 0, refused 0                                                   |    183    184
+by kind: car 5 of 5, crate 5 of 5, cut-out 7 of 8, gate 6 of 9, hatch 6 of 7, moved 5 of 6, person 12 of 16, tarpaulin 10 of 11
+way to move within 45 degrees of the truth in 5 of 5 sideways pairs
+RESULT: another place accepted 0, value +0.616, greyed 4 %, compare 198 ms, remember 33 ms of processor
