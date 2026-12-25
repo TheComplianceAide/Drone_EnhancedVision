@@ -66,12 +66,14 @@ def same(x):
 
 
 def moved(x, device):
-    """A batch on ``device``, whatever it is made of."""
+    """A batch on ``device``, whatever it is made of.  Never with ``non_blocking``:
+    on Apple's GPU such a copy may read memory that was given back already
+    (pytorch/pytorch issue 189690), and the net learns from rubbish."""
     if isinstance(x, dict):
         return {k: moved(v, device) for k, v in x.items()}
     if isinstance(x, (tuple, list)):
         return tuple(moved(v, device) for v in x)
-    return x.to(device, non_blocking=True) if isinstance(x, torch.Tensor) else x
+    return x.to(device) if isinstance(x, torch.Tensor) else x
 
 
 def halves(device):
@@ -101,27 +103,35 @@ def fit(net, source, losses, score, a, decay, clip):
                                                collate_fn=same, multiprocessing_context='spawn' if sys.platform == 'darwin' else 'fork'))
     opt = torch.optim.AdamW(net.parameters(), lr=a.rate, weight_decay=decay)
     average, run = copy(), {}
-    start, step, share = time.time(), 0, 0.0
+    start, step, share, spoiled = time.time(), 0, 0.0, 0
     while share < 1:
         share = min(1.0, (time.time() - start) / (3600 * a.hours))
         whole = a.part[0] + (a.part[1] - a.part[0]) * share
         for q in opt.param_groups:
             q['lr'] = a.rate * min(1.0, (step + 1) / 200) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * whole)))
         net.train()
+        before = [v.clone() for v in net.buffers()]
         loss, part = losses(net, moved(next(batches), a.device), step)
         opt.zero_grad(set_to_none=True)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), clip)
-        opt.step()
-        with torch.no_grad():
-            k = min(0.998, (step + 1) / (step + 10))
-            for n, v in net.state_dict().items():
-                average[n] = average[n] * k + v * (1 - k) if v.is_floating_point() else v.clone()
+        slope = float(torch.nn.utils.clip_grad_norm_(net.parameters(), clip))
+        if math.isfinite(slope) and math.isfinite(float(loss.detach())):
+            opt.step()
+            with torch.no_grad():
+                k = min(0.998, (step + 1) / (step + 10))
+                for n, v in net.state_dict().items():
+                    average[n] = average[n] * k + v * (1 - k) if v.is_floating_point() else v.clone()
+        else:                                           # said aloud, never learned from, and no more than a few
+            spoiled += 1
+            print(json.dumps({'step': step, 'left out': spoiled, 'loss': str(float(loss.detach())), 'slope': str(slope)}), flush=True)
+            if spoiled > 20:
+                raise SystemExit(f'{spoiled} batches without a finite loss or slope by step {step}')
+            for v, old in zip(net.buffers(), before):
+                v.copy_(old)
+            part = {}
         if step % 10 == 0:
             for n, v in part.items():
                 run[n] = run.get(n, float(v)) * 0.85 + 0.15 * float(v)
-            if not math.isfinite(float(loss.detach())):
-                raise SystemExit(f'the loss is no number any more at step {step}')
         step += 1
         if step % a.every == 0 or share == 1:           # the last and slowest steps count too
             now = copy()

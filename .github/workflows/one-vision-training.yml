@@ -1,7 +1,8 @@
 name: One Vision training
-# Trains the three nets on GitHub's own machines: the clips are made on Linux,
-# most of the training runs on the GPU of the Macs.  Reads the code and public
-# pictures only: no secrets, no write access, no deploy.  It starts only when
+# Trains the three nets on GitHub's own machines, mostly on the GPU of the Macs.
+# The clips come from earlier runs (SETS by day, NIGHT in the dark; both as
+# one-vision-sets.yml makes them).  Reads this repository's code and artifacts
+# only: no secrets, no write access, no deploy.  It starts only when
 # this file changes.  The trained nets are printed at the end of the log of the
 # last job, as text, and kept as an artifact.
 on:
@@ -10,6 +11,7 @@ on:
     paths: ['.github/workflows/one-vision-training.yml']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: one-vision-training
   cancel-in-progress: true
@@ -17,66 +19,10 @@ env:
   DRONE_VISION_NO_RELAUNCH: '1'
   OMP_WAIT_POLICY: passive
   T: tools/one_vision
+  SETS: '51694752355'
+  NIGHT: '51703231254'
 jobs:
-  pictures:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
-      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
-      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
-      - run: python $T/fetch_pictures.py --out $RUNNER_TEMP/pics
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prepared
-          path: ${{ runner.temp }}/pics/*.npy
-          compression-level: 0
-          retention-days: 5
-      - uses: actions/upload-artifact@v4
-        with:
-          name: originals
-          path: |
-            ${{ runner.temp }}/pics/photos
-            ${{ runner.temp }}/pics/stills
-            ${{ runner.temp }}/pics/*.txt
-          compression-level: 0
-          retention-days: 5
-  sets:
-    needs: pictures
-    strategy:
-      matrix:
-        include:
-          - {name: air-held, from: prepared, make: 'make_air.py --data PICS --held --count 384'}
-          - {name: air-0, from: prepared, make: 'make_air.py --data PICS --count 20000 --first 20000'}
-          - {name: air-1, from: prepared, make: 'make_air.py --data PICS --count 20000 --first 40000'}
-          - {name: air-2, from: prepared, make: 'make_air.py --data PICS --count 20000 --first 60000'}
-          - {name: watch-held, from: originals, make: 'make_clips.py --pictures PICS/pics_held.txt --count 256 --first 900000'}
-          - {name: watch-0, from: originals, make: 'make_clips.py --pictures PICS/pics_train.txt --count 2400 --first 0'}
-          - {name: watch-1, from: originals, make: 'make_clips.py --pictures PICS/pics_train.txt --count 2400 --first 2400'}
-          - {name: watch-2, from: originals, make: 'make_clips.py --pictures PICS/pics_train.txt --count 2400 --first 4800'}
-          - {name: watch-3, from: originals, make: 'make_clips.py --pictures PICS/pics_train.txt --count 2400 --first 7200'}
-          - {name: zoom-held, from: originals, make: 'make_zoom.py --pictures PICS/pics_held.txt --count 96 --first 900000'}
-          - {name: zoom-sharp, from: originals, make: 'make_zoom.py --pictures PICS/pics_held.txt --count 96 --first 905000 --sharp'}
-          - {name: zoom-0, from: originals, make: 'make_zoom.py --pictures PICS/pics_train.txt --count 3000 --first 100000'}
-          - {name: zoom-1, from: originals, make: 'make_zoom.py --pictures PICS/pics_train.txt --count 3000 --first 103000'}
-          - {name: zoom-2, from: originals, make: 'make_zoom.py --pictures PICS/pics_train.txt --count 3000 --first 106000'}
-          - {name: zoom-3, from: originals, make: 'make_zoom.py --pictures PICS/pics_train.txt --count 3000 --first 109000'}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
-      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
-      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
-      - {uses: actions/download-artifact@v4, with: {name: '${{ matrix.from }}', path: '${{ runner.temp }}/pics'}}
-      - name: Make
-        run: |
-          W="${{ matrix.make }}"
-          OMP_NUM_THREADS=1 python $T/${W//PICS/$RUNNER_TEMP/pics} --out $RUNNER_TEMP/set --jobs 4
-          ls -la $RUNNER_TEMP/set
-      - uses: actions/upload-artifact@v4
-        with: {name: '${{ matrix.name }}', path: '${{ runner.temp }}/set', compression-level: 0, retention-days: 5}
   first:
-    needs: sets
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +36,8 @@ jobs:
       - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
       - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
       - run: python -m pip install -q torch numpy opencv-python-headless scipy
-      - {uses: actions/download-artifact@v4, with: {pattern: '{${{ matrix.sets }},${{ matrix.net }}-held}', path: '${{ runner.temp }}/sets'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.SETS }}', github-token: '${{ github.token }}', pattern: '{${{ matrix.sets }},${{ matrix.net }}-held}', path: '${{ runner.temp }}/sets'}}
+      - {uses: actions/download-artifact@v4, if: "contains(matrix.sets, 'night')", with: {run-id: '${{ env.NIGHT }}', github-token: '${{ github.token }}', pattern: '{${{ matrix.sets }}}', path: '${{ runner.temp }}/sets'}}
       - {uses: actions/download-artifact@v4, with: {pattern: 'net-${{ matrix.net }}-first', path: '${{ runner.temp }}/nets'}}
       - name: Train
         run: |
@@ -108,6 +55,7 @@ jobs:
         with: {name: "net-${{ matrix.net }}-${{ matrix.seed || 'first' }}", path: '${{ runner.temp }}/out', retention-days: 30}
   beside:
     needs: first
+    if: ${{ !cancelled() }}                 # a net that failed does not hold up the others
     strategy:
       fail-fast: false
       matrix:
@@ -116,7 +64,7 @@ jobs:
           - {net: air, seed: 2, on: ubuntu-latest, sets: 'air-1,air-2', every: 1500}
           - {net: air, seed: 3, on: ubuntu-latest, sets: 'air-0,air-1', every: 1500}
           - {net: watch, seed: 1, on: macos-latest, sets: 'watch-0,watch-2', every: 4000}
-          - {net: watch, seed: 2, on: macos-latest, sets: 'watch-1,watch-3', every: 4000}
+          - {net: watch, seed: 2, on: macos-latest, sets: 'watch-1,watch-3,night-1', every: 4000}
           - {net: zoom, seed: 1, on: macos-latest, sets: 'zoom-0,zoom-2', every: 3000}
           - {net: zoom, seed: 2, on: macos-latest, sets: 'zoom-1,zoom-3', every: 3000}
           - {net: zoom, seed: 3, on: macos-latest, sets: 'zoom-2,zoom-3', every: 3000}
@@ -132,7 +80,9 @@ jobs:
       - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
       - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
       - run: python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
-      - {uses: actions/download-artifact@v4, with: {pattern: '{net-*,*-held,zoom-sharp}', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {pattern: 'net-*', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.SETS }}', github-token: '${{ github.token }}', pattern: '{*-held,zoom-sharp}', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.NIGHT }}', github-token: '${{ github.token }}', pattern: 'night-held', path: '${{ runner.temp }}'}}
       - name: Average, score, print
         run: |
           set +e
@@ -140,7 +90,7 @@ jobs:
           for N in air watch zoom; do
             python "$R/merge_nets.py" --out done/$N-mean.pt $(ls net-$N-[123]/net.pt)
             for q in done/$N-mean.pt net-$N-*/net.pt; do
-              for h in $N-held $(test $N = zoom && echo zoom-sharp); do
+              for h in $N-held $(test $N = zoom && echo zoom-sharp) $(test $N = watch && echo night-held); do
                 echo "SCORE $h $q $(python "$R/train_$N.py" --train $h --held $h --out x --score --start $q --threads 4 2>&1 | tail -1)" | tee -a done/scores.log
               done
             done
