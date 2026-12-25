@@ -26,7 +26,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT / 'tools' / 'one_vision')]
 CODE = ['one_vision_air.py', 'one_vision_watch.py', 'one_vision_zoom.py', 'one_vision_align.py', 'one_vision_tracks.py',
-        'one_vision_run.py', 'one_vision_engine.py', 'one_vision_validation.py', 'tools/one_vision/make_clips.py',
+        'one_vision_run.py', 'one_vision_engine.py', 'one_vision_night.py', 'clear_air_memory.py', 'one_vision_validation.py', 'tools/one_vision/make_clips.py',
         'tools/one_vision/make_zoom.py', 'fable_view_engine.py', 'fable_view_motion.py', 'fable_view_zoom.py',
         '_09_M5_Fable_MotionISR_Rev3.py', 'motion_sketch_zoom.py', 'clear_air_engine.py']
 SPOTS = [(.30, .35, 3.0, .5, 90.0, 1.6), (.70, .60, -1.2, .8, 50.0, 1.4), (.45, .50, .6, -.4, 25.0, 1.2),
@@ -54,7 +54,7 @@ def link(frames, mbit=8.0):
     rate = mbit * 1000 * w * h / (1920 * 1080)
     raw = ['-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{w}x{h}']
     out = subprocess.run(['ffmpeg', '-v', 'error', *raw, '-r', '30', '-i', '-', '-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast',
-                          '-tune', 'zerolatency', '-profile:v', 'main', '-g', '30', '-b:v', f'{rate:.0f}k', '-maxrate', f'{1.2 * rate:.0f}k',
+                          '-tune', 'zerolatency', '-profile:v', 'main', '-g', '30', '-sc_threshold', '0', '-b:v', f'{rate:.0f}k', '-maxrate', f'{1.2 * rate:.0f}k',
                           '-bufsize', f'{rate:.0f}k', '-pix_fmt', 'yuv420p', '-f', 'h264', '-'],
                          input=b''.join(f.tobytes() for f in frames), capture_output=True, check=True).stdout
     back = subprocess.run(['ffmpeg', '-v', 'error', '-threads', '1', '-f', 'h264', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
@@ -95,9 +95,10 @@ def follow(name, frames, options):
     """Confirmed tracks per frame: id, x, y."""
     device, folder = options['device'], options['weights']
     out, ms = [], []
-    if name == 'one_vision':
+    if name in ('one_vision', 'one_vision_turns'):
         from one_vision_engine import OneVision
         e = OneVision(device, folder=folder, look='natural')
+        e.turns = name == 'one_vision_turns'        # as on a chip that cannot run both large nets for every picture
         for i, f in enumerate(frames):
             r = e.process(f, i / 30.0)
             out.append([(t.id, t.x, t.y) for t in r.tracks])

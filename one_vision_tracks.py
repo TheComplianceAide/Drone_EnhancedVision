@@ -86,16 +86,18 @@ class Tracker:
     def __init__(self):
         self.tracks, self.gone, self.next = [], [], 1
         self.at, self.clock = None, deque(maxlen=60)    # the times the trails' places belong to
+        self.looked = None              # when there were cues last
 
     def reset(self):
-        self.tracks, self.gone, self.at = [], [], None
+        self.tracks, self.gone, self.at, self.looked = [], [], None, None
 
     def update(self, cues, motion, stamp, shape):
         """``cues`` of this frame; ``motion`` maps the last frame's pixels to
-        this one, ``None`` if unknown.  Returns the confirmed tracks."""
+        this one, ``None`` if unknown.  Returns the confirmed tracks.  Without
+        cues (``None``: the net sat this picture out) everything only moves on."""
         h, w = shape
         step = 1.0 if self.at is None else float(np.clip((stamp - self.at) / FRAME, 0.1, 30.0))
-        before, self.at = self.at, stamp
+        self.at = stamp
         self.clock.append(stamp)
         if motion is None:
             self.tracks, self.gone = [], []
@@ -115,6 +117,13 @@ class Tracker:
             if t.trail:
                 way = np.array(t.trail) @ motion[:, :2].T + motion[:, 2]
                 t.trail = deque(map(tuple, (way[:, :2] / way[:, 2:]).tolist()), maxlen=60)
+        if cues is None:
+            for t in self.tracks:
+                t.trail.append((t.x, t.y))
+            return self._shown(stamp)
+        # From here on a step is the time since the last cues.
+        before, self.looked = self.looked, stamp
+        step = 1.0 if before is None else float(np.clip((stamp - before) / FRAME, 0.1, 30.0))
         # The rows and columns added to fill up the size are not the picture.
         found = peaks(cues[:, :(h + CELL - 1) // CELL, :(w + CELL - 1) // CELL], self.LOW)
         found = found[(found[:, 0] < w) & (found[:, 1] < h)]
@@ -183,12 +192,13 @@ class Tracker:
                 else:
                     t.number, t.born = old.number, old.born
                     self.tracks, self.gone = ([q for q in x if q is not old] for x in (self.tracks, self.gone))
-        out = []
-        for t in self.tracks:
-            if t.number:
-                out.append(Seen(t.number, t.x, t.y, t.size, t.vx / FRAME, t.vy / FRAME, t.sure, stamp - t.seen > 1e-6,
-                                stamp - t.born, tuple(t.trail)))
-        return out
+        return self._shown(stamp)
+
+    def _shown(self, stamp):
+        """The confirmed tracks; without a cue the last time there were any, they coast."""
+        since = stamp if self.looked is None else self.looked
+        return [Seen(t.number, t.x, t.y, t.size, t.vx / FRAME, t.vy / FRAME, t.sure, since - t.seen > 1e-6,
+                     stamp - t.born, tuple(t.trail)) for t in self.tracks if t.number]
 
     def _known(self, t, stamp):
         """The thing lost lately that ``t`` most likely is, or ``None``."""

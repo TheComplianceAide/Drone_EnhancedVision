@@ -15,6 +15,10 @@ the reason, and both results are kept.
 | Darkness | the 17 clips darkened with calibrated noise | 17 cases | the last 12 of 30 frames |
 | Zoom | exam pictures photographed at half their resolution by a drifting camera | 48 cases | the last frame |
 
+Changed on 2026-12-25, 02:55 UTC, before the first run: the link of the picture
+lanes no longer puts in an extra key frame where a scene changes abruptly
+(`-sc_threshold 0`), because a drone's encoder has no reason to.
+
 All of it goes through H.264 at the rate of the live link, and all methods get
 the same decoded frames: `one_vision_validation.py`, `clear_air_validation.py`,
 `.github/workflows/one-vision-exam.yml`.
@@ -23,6 +27,15 @@ Movement in the dark has no mark, because nobody had thought of it when the mark
 were written. It was added on 2026-12-25, 01:45 UTC, before the first run: a
 checking agent had found that an early net sees four in five movers by day and
 one in five at night. It is reported beside the marks.
+
+Dim people at night have no mark either, for the same reason. This row was added
+on 2026-12-25, 02:50 UTC, before the first run: 40 made-up night scenes over exam
+pictures (`tools/one_vision/night_people.py`, seeds 47000 to 47039, `--count 8` on
+five machines), each with four dim people who stand and four who walk. It counts
+how many a single frame shows, and how many of those each night picture has
+averaged away. The night picture was changed because of this measure, on other
+scenes over other pictures (seeds 43000 to 43011 to choose, 45000 to 45011 to
+check).
 
 **Exam pictures.** 214 photos of Open Images V7, drawn at random (seed 20261224)
 from the same 44 kinds of scene as the training pictures, among those that had

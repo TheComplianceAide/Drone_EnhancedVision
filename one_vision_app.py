@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,14 +27,17 @@ import fable_view_gpu as G
 from clear_air_app import BASE_H, BASE_W, BAR_H, SLOW_MS, feed_state, haze_word
 from fable_view_app import (ACCENT, AMBER, BG, BORDER, DEFAULT_URL, FG, RED, SECONDARY, SURFACE, Saver, aspect_fit, chip,
                             in_rect, is_stream, place, shadow_text, text, text_width)
+from one_vision_changes import Places
 from one_vision_engine import LOOKS, WINDOW as ZOOM_PIXELS, OneVision
 from one_vision_run import WEIGHTS
 
 WINDOW = 'One Vision'
 ROOT = Path(__file__).resolve().parent
 WORDS = {'natural': 'Natural', 'clear': 'Clear air', 'night': 'Night'}
+FEED_MS = 1000.0 / 30.0                       # the feed brings a picture this often
 WIDTHS = (1280, 960)                        # to fall back to; the first has a Core ML model of its own
 CLOSE = (320, 240, 160, 120, 80)            # live pixels across the close view
+NEW = (255, 196, 120)                       # what looks different from last time
 
 
 @dataclass(frozen=True)
@@ -47,6 +51,61 @@ class Shown:
     decoded: np.ndarray = None              # as it came; ``frame`` is what was worked on and may be smaller
 
 
+class Memory:
+    """Places the pilot asked to remember, and what looks different there now.
+    The comparison takes longer than a picture may, so it runs beside them about
+    once a second; what it found is moved along with the camera."""
+
+    def __init__(self, folder=WEIGHTS):
+        self.places, self.helper = Places(folder), ThreadPoolExecutor(max_workers=1, thread_name_prefix='one-vision-places')
+        self.kept, self.job, self.began, self.failed = 0, None, -1e9, ''
+        self.found = self.went = self.going = None      # the last comparison, and the way of the camera since its picture
+
+    def remember(self, picture, when):
+        self.kept += 1
+        self.found = None
+        self.helper.submit(self.places.remember, picture.copy(), when, time.strftime('%H:%M')).add_done_callback(self._told)
+
+    def _told(self, job):
+        if job.exception() is not None:
+            self._say(job.exception())
+
+    def _say(self, error):
+        now = (str(error).strip() or type(error).__name__).splitlines()[0]
+        if now != self.failed:
+            print('One Vision: the place could not be compared: %s' % now, file=sys.stderr, flush=True)
+        self.failed = now
+
+    def step(self, picture, motion, when):
+        """Once per picture."""
+        if not self.kept:
+            return
+        for name in ('went', 'going'):
+            way = getattr(self, name)
+            setattr(self, name, None if motion is None or way is None else motion @ way)
+        if self.went is None:
+            self.found = None                       # where its marks belong is not known any more
+        if self.job is not None and self.job.done():
+            try:
+                self.found, self.failed = self.job.result(), ''
+            except Exception as exc:
+                self.found = None
+                self._say(exc)
+            self.went, self.job = self.going, None
+            if self.went is None:
+                self.found = None
+        if self.job is None and time.monotonic() - self.began >= 1.0:
+            self.began, self.going = time.monotonic(), np.eye(3)
+            self.job = self.helper.submit(self.places.compare, picture.copy(), when)
+
+    def forget(self):
+        self.helper.submit(self.places.forget).add_done_callback(self._told)
+        self.kept, self.found, self.failed = 0, None, ''
+
+    def close(self):
+        self.helper.shutdown(wait=True)
+
+
 class Session:
     """Engine, source state and operator settings; ``Pump`` drives it."""
 
@@ -56,7 +115,8 @@ class Session:
         self.lock = threading.RLock()
         self.saver = Saver(captures if captures is not None else ROOT / 'snapshots' / 'one_vision')
         self.paused = False
-        self.mode = 'done'                      # or 'raw', 'compare'
+        self.memory = Memory(folder)
+        self.mode = 'done'                      # or 'raw', 'compare', 'then'
         self.look, self.marks, self.calm = look, True, True
         self.wipe, self.wipe_goal, self.wipe_rate = 0.5, 0.5, 0.0
         self.more, self.large = False, False
@@ -118,7 +178,8 @@ class Session:
             self.notice('TARGET LOST, choose again', 6)
         self.times.append(1000.0 * (time.perf_counter() - t0))
         for name, ms in result.ms.items():
-            self.stages.setdefault(name, deque(maxlen=300)).append(ms)
+            if name != result.settings.get('sat out'):
+                self.stages.setdefault(name, deque(maxlen=300)).append(ms)
         self.finished.append(time.monotonic())
         self.unregistered += not result.registered
         self.numbers.update(t.id for t in result.tracks)
@@ -135,6 +196,8 @@ class Session:
         still = not failed and engine.repeated and self.shown is not None       # nothing new was seen
         self.shown = Shown(result.raw, result, pts, self.shown.at if still else time.monotonic(), still, failed, frame)
         self.frames += 1
+        if not failed:
+            self.memory.step(result.raw, result.motion, pts)
         self._govern()
 
     def _taken(self, came):
@@ -157,16 +220,23 @@ class Session:
         return taken
 
     def _govern(self):
-        """Keep it live: if pictures take too long, work on a smaller one."""
+        """Keep it live: if pictures take longer than the feed brings them, the two
+        large nets take turns; if that is not enough, work on a smaller picture."""
         if not self.governed or self.frames < 24:
             return
         self.slow_since = self.frames if self.slow_since is None else self.slow_since
         if self.frames - self.slow_since < 20:
             return
-        clear = self.engine.clear
+        engine, clear = self.engine, self.engine.clear
+        took = float(np.mean(sorted(list(self.times)[-16:])[2:-2]))
+        late = lambda name: float(np.median(list(self.stages.get(name, (0.0,)))[-8:]))
+        whole = sum(late(n) for n in ('camera', 'watch', 'tracks', 'air wait', 'picture')) + (late('zoom') if engine.target else 0.0)
+        if engine.turns != (took > FEED_MS or engine.turns and whole > 0.8 * FEED_MS):
+            engine.turns, self.slow_since = not engine.turns, self.frames
+            return
         width = min(clear.max_width, self.shown.frame.shape[1])
         smaller = [w for w in WIDTHS if w < width]
-        if float(np.median(list(self.times)[-15:])) > SLOW_MS and smaller:
+        if took > SLOW_MS and smaller:
             self.widest = self.widest or clear.max_width
             clear.max_width, self.slow_since = smaller[0], self.frames
             self.notice('Working at %d wide to stay live, R tries full size again' % smaller[0], 6)
@@ -188,7 +258,7 @@ class Session:
     def next_target(self):
         r = self.result
         if r is None or not r.tracks:
-            return self.notice('Nothing moving to follow')
+            return self.notice('No movers seen to follow')
         order = sorted(t.id for t in r.tracks)
         now = self.engine.target[1] if self.engine.target and self.engine.target[0] == 'track' else 0
         self.follow(next((n for n in order if n > now), order[0]))
@@ -211,7 +281,7 @@ class Session:
             return self.notice('Nothing to save yet')
         r = s.result
         details = {'app': 'One Vision', 'source': source, 'source_time': s.pts, 'device': str(self.device), 'made_with': r.settings,
-                   'frames_averaged': r.looks,
+                   'frames_used': r.looks,
                    'movers': [{'number': t.id, 'x': t.x, 'y': t.y, 'size': t.size, 'pixels_per_second': [t.vx, t.vy]} for t in r.tracks],
                    'movers_are_in': 'pixels of picture.png, which can be smaller than raw.png',
                    'meaning': 'raw.png is the decoded frame, untouched. picture.png is made from it and up to four earlier '
@@ -223,8 +293,15 @@ class Session:
         self.saver.error = None
         self.notice('Saving' if self.saver.request({k: v for k, v in images.items() if v is not None}, details) else 'Still saving the last one')
 
+    def remember(self):
+        if self.result is None:
+            return self.notice('No picture yet')
+        self.memory.remember(self.result.raw, self.pts)
+        self.notice('Place remembered. Come back later and what looks different gets a ring', 5)
+
     def close(self):
         self.saver.close()
+        self.memory.close()
         self.engine.close()
 
 
@@ -270,7 +347,11 @@ class View:
         else:
             rect = aspect_fit(area, w, h)
         self.video = rx, ry, rw, rh = rect
-        place(canvas, rect, shown.decoded if s.mode == 'raw' else r.image)
+        found, went = s.memory.found, s.memory.went
+        then = found.then if s.mode == 'then' and found is not None and not found.reason else None
+        if then is not None:
+            then = cv2.warpPerspective(then, went, (w, h), flags=cv2.INTER_LINEAR)
+        place(canvas, rect, then if then is not None else shown.decoded if s.mode == 'raw' else r.image)
         if s.mode == 'compare':
             cut = int(np.clip(round(rw * s.wipe), 0, rw))
             if cut > 0:
@@ -284,9 +365,11 @@ class View:
             view = canvas[ry:ry + rh, rx:rx + rw]
             view[:] = view // 2
         followed = s.engine.target[1] if s.engine.target and s.engine.target[0] == 'track' else None
-        if s.marks:
+        if s.marks and then is None:
             for t in r.tracks:
                 self._mark(canvas, rect, w, u, t, t.id == followed)
+        if found is not None and s.mode != 'raw':
+            self._rings(canvas, rect, w, u, found, went)
         if close is not None:
             if not big:
                 side = int(min(rw, rh) * 0.46)
@@ -309,11 +392,44 @@ class View:
             after = chip(canvas, 'NOT WORKED ON, PICTURE UNTOUCHED', after, ry + 12 * u, 22 * u, RED)
         if s.marks and not big and (r.tracks or r.registered and not shown.failed):      # without the camera nothing can be said
             n = len(r.tracks)
-            after = chip(canvas, '%d moving' % n if n else 'Nothing moving', after, ry + 12 * u, 22 * u, AMBER if n else SECONDARY)
+            none = 'No movers seen, too dark for most' if r.raw[::40, ::40].mean() < 60 else 'No movers seen'
+            after = chip(canvas, '%d moving' % n if n else none, after, ry + 12 * u, 22 * u, AMBER if n else SECONDARY)
         if s.look == 'clear' and not shown.failed and r.air is not None and r.air.ground_tau[1] >= 0.12:
             chip(canvas, haze_word(r.air.ground_tau[1]), after, ry + 12 * u, 22 * u)      # last: it comes and goes
         if s.mode == 'raw':
             chip(canvas, 'Untouched', rx + 14 * u, ry + rh - 52 * u, 22 * u, AMBER)
+        elif s.memory.kept:
+            chip(canvas, self._words(s, found, then), rx + 14 * u, ry + rh - 52 * u, 22 * u, NEW)
+
+    @staticmethod
+    def _words(s, found, then):
+        if s.memory.failed:
+            return 'Cannot compare: %s' % s.memory.failed[:60]
+        if found is None:
+            return 'Comparing with the remembered place'
+        ago = '%d min ago' % round(found.ago_seconds / 60) if found.ago_seconds >= 90 else '%d s ago' % found.ago_seconds
+        if found.reason:
+            return 'Cannot compare: %s' % found.reason
+        if then is not None:
+            return 'THEN, %s' % ago
+        n, share = len(found.marks), float(found.seen.mean())
+        words = '%s different from %s' % ('%d look%s' % (n, 's' * (n == 1)) if n else 'Nothing looks', ago)
+        return words if share > 0.85 else words + ', %d%% of the picture compared' % (100 * share)
+
+    def _rings(self, canvas, rect, w, u, found, went):
+        """Around what looks different; each stays on its place on the ground."""
+        rx, ry, rw, rh = rect
+        k = rw / w
+        for m in found.marks:
+            x, y, z = went @ np.array([m['x'], m['y'], 1.0])
+            if z <= 0.1:
+                continue
+            x, y = rx + (x / z + 0.5) * k, ry + (y / z + 0.5) * k
+            if not (rx <= x < rx + rw and ry <= y < ry + rh):
+                continue
+            a = int(max(14 * u, 0.75 * m['size'] * k + 8 * u))
+            for colour, thick in (((20, 20, 20), max(4, round(5 * u))), (NEW, max(2, round(2 * u)))):
+                cv2.circle(canvas, (int(x), int(y)), a, colour, thick, cv2.LINE_AA)
 
     def _mark(self, canvas, rect, w, u, t, mine):
         rx, ry, rw, rh = rect
@@ -363,7 +479,8 @@ class View:
         x, y, w, h = rect
         items = [('raw', 'Untouched', s.mode == 'raw'), ('compare', 'Compare', s.mode == 'compare'),
                  ('look', WORDS[s.look], s.look != 'natural'), ('marks', 'Movers', s.marks), ('next', 'Follow next', False),
-                 ('zoom', 'Zoom', False), ('large', 'Large', s.large), ('save', 'Save', False), ('more', 'More', s.more)]
+                 ('zoom', 'Zoom', False), ('large', 'Large', s.large), ('remember', 'Remember', False),
+                 *([('then', 'Then', s.mode == 'then')] if s.memory.kept else []), ('save', 'Save', False), ('more', 'More', s.more)]
         gap = int(8 * u)
         width = (w - gap * (len(items) + 1)) // len(items)
         for i, (name, label, active) in enumerate(items):
@@ -376,7 +493,7 @@ class View:
                  ACCENT if active else FG, True)
 
     def _drawer(self, canvas, area, u, s, source=None):
-        w, h = int(470 * u), int(500 * u)
+        w, h = int(470 * u), int(525 * u)
         x, y = int(16 * u), area[3] - h - int(16 * u)
         panel = canvas[y:y + h, x:x + w]
         panel[:] = (panel * 0.12 + np.array(BG) * 0.88).astype(np.uint8)
@@ -394,16 +511,17 @@ class View:
             v = s.result
             lines = ['%.0f pictures a second, %d x %d' % (s.fps(), *v.raw.shape[1::-1])]
             for name, word in (('air', 'Haze'), ('watch', 'Movement'), ('zoom', 'Zoom')):
-                lines.append('%s net: %s' % (word, v.settings.get('nets', {}).get(name, 'not used')))
+                half = s.engine.turns and (name == 'zoom' or name == 'watch' and s.look == 'natural')
+                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, 'not used'), ', every second picture' * half))
             if feed:
                 lines.append('Feed: %d of %d pictures worked on' % (feed['delivered'], feed['decoded']))
-            lines += ['Frames averaged: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
+            lines += ['Frames used: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
             if s.failures:
                 lines.append(('%d not worked on: %s' % (s.failures, s.last_failure))[:56])
         if s.engine.warning:
             lines.append(s.engine.warning[:56])
         lines += ['', 'Click a mover to follow it, the ground to look there.', 'Space  untouched      C  compare      L  look',
-                  'N  follow next      Z  large      X  let go', '+ / -  closer, wider      V  marks', 'S  save      R  start over      P  pause      Q  quit']
+                  'N  follow next      Z  large      X  let go', '+ / -  closer, wider      V  marks', 'B  remember this place      T  then      F  forget', 'S  save      R  start over      P  pause      Q  quit']
         for line in lines:
             text(canvas, line, x + 16 * u, row, 15 * u, SECONDARY)
             row += int(25 * u)
@@ -412,7 +530,7 @@ class View:
 class Controls:
     KEYS = {ord(' '): 'raw', ord('c'): 'compare', ord('l'): 'look', ord('v'): 'marks', ord('n'): 'next', ord('z'): 'large',
             ord('x'): 'release', ord('s'): 'save', ord('m'): 'more', ord('r'): 'reset', ord('p'): 'pause', ord('q'): 'quit',
-            27: 'quit', ord('+'): 'closer', ord('='): 'closer', ord('-'): 'wider', ord('k'): 'calm'}
+            ord('b'): 'remember', ord('t'): 'then', ord('f'): 'forget', 27: 'quit', ord('+'): 'closer', ord('='): 'closer', ord('-'): 'wider', ord('k'): 'calm'}
 
     def __init__(self, session, view, source=None):
         self.s, self.view, self.source = session, view, source
@@ -432,6 +550,17 @@ class Controls:
                 self.before_raw, s.mode = s.mode, 'raw'
         elif name == 'compare':
             s.mode = 'done' if s.mode == 'compare' else 'compare'
+        elif name == 'remember':
+            s.remember()
+        elif name == 'then':
+            if not s.memory.kept:
+                s.notice('Nothing remembered yet: press B over a place first')
+            else:
+                s.mode = 'done' if s.mode == 'then' else 'then'
+        elif name == 'forget':
+            s.memory.forget()
+            s.mode = 'done' if s.mode == 'then' else s.mode
+            s.notice('Remembered places forgotten')
         elif name == 'look':
             s.look = LOOKS[(LOOKS.index(s.look) + 1) % len(LOOKS)]
         elif name in LOOKS:

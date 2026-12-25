@@ -19,7 +19,9 @@ env:
   OMP_WAIT_POLICY: passive
   OMP_NUM_THREADS: '1'
   SET: held
-  SIZES: '--sequences 8 --still 8 --zooms 16'
+  SIZES: '--sequences 8 --still 8 --night 4 --zooms 16'
+  NIGHTS: '1'
+  # exam: NIGHTS '8' and '--sequences 40 --still 60 --night 12 --zooms 48'
 jobs:
   pictures:
     strategy:
@@ -55,8 +57,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'place-${{ matrix.place }}', path: '*-${{ matrix.place }}/*.json', retention-days: 30}
+  night:
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [47000, 47008, 47016, 47024, 47032]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
+      - run: python tools/one_vision/fetch_pictures.py --out $RUNNER_TEMP/pics --only $SET
+      - run: python tools/one_vision/night_people.py --pictures $RUNNER_TEMP/pics/pics_$SET.txt --count $NIGHTS --first ${{ matrix.first }} --out night-${{ matrix.first }}/people.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'night-${{ matrix.first }}', path: 'night-*/people.json', retention-days: 30}
   result:
-    needs: [pictures, places]
+    needs: [pictures, places, night]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -66,4 +84,6 @@ jobs:
       - {uses: actions/download-artifact@v4, with: {path: got}}
       - run: python one_vision_validation.py --read $(find got -name receipt.json)
       - run: test -z "$(find got -name scores.json)" || python clear_air_validation.py --read $(find got -name scores.json)
+        if: always()
+      - run: python tools/one_vision/night_people.py --read $(find got -name people.json)
         if: always()

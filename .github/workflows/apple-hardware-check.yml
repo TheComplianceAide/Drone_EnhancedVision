@@ -6,7 +6,7 @@ on:
     branches: [claude/apple-neural-vision]
     # A star does not cross a slash: folders need a line of their own.
     paths: ['.github/workflows/apple-hardware-check.yml', '_OneVision.py', '_ClearAir.py', 'one_vision*', 'one_vision_weights/**', 'clear_air_*.py',
-            'fable_view_*.py', 'tests/metal_on_host.py', 'tests/test_one_vision.py', 'tests/test_clear_air.py', 'tools/one_vision/**']
+            'fable_view_*.py', 'tests/metal_on_host.py', 'tests/test_one_vision*.py', 'tests/test_clear_air.py', 'tools/one_vision/**']
 permissions:
   contents: read
 concurrency:
@@ -55,7 +55,7 @@ jobs:
         env: {DRONE_VISION_NO_RELAUNCH: '1'}
         run: |
           set +e
-          python -m unittest tests.test_one_vision > one.log 2>&1; code=$?
+          python -m unittest tests.test_one_vision tests.test_one_vision_changes > one.log 2>&1; code=$?
           tail -80 one.log
           echo "::notice title=One Vision tests on a Mac, exit $code::$(tail -40 one.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
           exit $code

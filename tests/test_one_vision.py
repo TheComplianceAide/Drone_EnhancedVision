@@ -4,6 +4,7 @@ The nets here have random weights.  Every promise that the operator relies on
 (no invented brightness, no feedback into detection, honest failures) has to
 come from the arithmetic around them.
 """
+import io
 import math
 import sys
 import tempfile
@@ -33,6 +34,7 @@ import one_vision_zoom as zoom                                  # noqa: E402
 from one_vision_align import Camera, Fitter, History, scaled            # noqa: E402
 from one_vision_ops import Plain                                # noqa: E402
 import one_vision_ops as kernels                                # noqa: E402
+import one_vision_engine                                        # noqa: E402
 from one_vision_engine import OneVision                         # noqa: E402
 from one_vision_run import Net                                  # noqa: E402
 from one_vision_tracks import Seen, Tracker, peaks              # noqa: E402
@@ -256,6 +258,19 @@ class Tracking(unittest.TestCase):
         r = t.update(cues([]), np.eye(3), 33 / 30.0, self.SHAPE)
         self.assertAlmostEqual(r[0].vx, 60, delta=6)
 
+    def test_a_picture_without_cues_only_moves_things_on(self):
+        t = Tracker()
+        for i in range(60):
+            r = t.update(cues([(60 + 2 * i, 80, 2, 0, 10, 0.8)]) if i % 2 == 0 else None, np.eye(3), i / 30.0, self.SHAPE)
+            if i > 30:
+                self.assertEqual([q.id for q in r], [1])
+                self.assertFalse(r[0].coasting)
+                self.assertAlmostEqual(r[0].x, 60 + 2 * i, delta=1.0)
+                self.assertAlmostEqual(r[0].vx, 60, delta=6)
+        r = t.update(cues([]), np.eye(3), 2.0, self.SHAPE)
+        self.assertTrue(r[0].coasting)
+        self.assertTrue(t.update(None, np.eye(3), 2.0 + 1 / 30, self.SHAPE)[0].coasting)
+
     def test_single_flashes_are_not_reported(self):
         t, rng = Tracker(), np.random.default_rng(2)
         for i in range(90):
@@ -311,6 +326,25 @@ class Engine(SmallExamples):
             e.look = look
             r = e.process(np.roll(picture(361, 643), i, 1), i / 30.0)
             self.assertEqual((r.image.shape, r.image.dtype), ((361, 643, 3), np.dtype('uint8')))
+
+    def test_the_large_nets_can_take_turns(self):
+        for look in ('natural', 'night', 'clear'):
+            e = self.engine(look=look)
+            e.turns, e.width, asked = True, 160, {'watch': [], 'zoom': []}
+            for n, kept in asked.items():
+                ask = e.nets[n]
+                e.nets[n] = mock.Mock(side_effect=lambda *x, k=kept, n=ask: (k.append(e.frames), n(*x))[1], used=ask.used)
+            wide, at = picture(384, 900, seed=4), []
+            for i in range(8):
+                r = e.process(np.ascontiguousarray(wide[:, 4 * i:4 * i + 640]), i / 30.0)
+                if i == 0:
+                    e.look_at(300, 200)
+                else:
+                    at.append(r.zoom.x)
+            for i, x in enumerate(at):                      # the close view's place goes with the ground in every picture
+                self.assertAlmostEqual(x, 300 - 4 * (i + 1), delta=0.8)
+            self.assertEqual(asked['watch'], [0, 2, 4, 6] if look == 'natural' else list(range(8)))
+            self.assertEqual(asked['zoom'], [1, 3, 5, 7])
 
     def test_what_is_shown_does_not_reach_the_movement_net(self):
         got = {}
@@ -545,6 +579,28 @@ class Engine(SmallExamples):
             off = np.abs(np.log2(np.array(shown[11:]) / shown[11]) * 2.2)
             self.assertLess(float(off.max()), 0.25, ramp)
 
+    def test_somebody_dim_who_walks_stays_in_the_night_picture(self):
+        """The long memory averages a dim walker away; the last five frames still hold them."""
+        rng, h, w = np.random.default_rng(3), 192, 320
+        ground = cv2.GaussianBlur(rng.normal(0, 1, (h, w)), (0, 0), 6.0) * 60 + 40
+        plane = lambda v: torch.from_numpy(np.ascontiguousarray(v)).float()[None, None]
+        man = np.zeros((h, w))
+        man[90:102, 150:155] = 6.0
+        grain = lambda v: cv2.GaussianBlur(rng.normal(0, 1, (h, w)), (0, 0), 0.8) * v / 0.35
+        few = plane(ground + man + grain(1.2)), plane(np.zeros((h // 2, w // 2))), torch.full((1, 1, h // 2, w // 2), 4.0)
+        many = plane(ground + 0.1 * man + grain(0.3)), plane(np.ones((h // 2, w // 2))), torch.full((1, 1, h // 2, w // 2), 20.0)
+        (y, c, looks), usual = one_vision_engine.kept_apart(few, many, 0.4)
+        (y, c, looks), _ = one_vision_engine.kept_apart(few, many, float(usual))
+        kept = lambda x: float(((x[0, 0].numpy() - ground) * man).sum() / (man * man).sum())
+        self.assertLess(kept(many[0]), 0.25)
+        self.assertGreater(kept(y), 0.8)
+        away = np.ones((h, w), bool)
+        away[80:112, 140:165] = False
+        noise = lambda x: float((x[0, 0].numpy() - ground)[away].std())
+        self.assertLess(noise(y), 0.45 * noise(few[0]))                 # and elsewhere the long memory calms as before
+        low, high = torch.minimum(few[0], many[0]), torch.maximum(few[0], many[0])
+        self.assertTrue(bool(((y >= low - 1e-3) & (y <= high + 1e-3)).all()))       # nothing that was not decoded
+
     def test_night_may_follow_natural_at_any_frame(self):
         e = self.engine(look='natural')
         e.process(picture(), 0.0)
@@ -744,16 +800,38 @@ class Window(SmallExamples):
             s = app.Session(engine=self.engine(look='natural'), captures=Path(d) / 'c', look='natural')
         s.governed = False
         self.addCleanup(s.saver.close)
+        self.addCleanup(s.memory.close)
         return s, app.View()
 
     SOURCE = SimpleNamespace(live=False, name='x', status='', ended=False)
+
+    def test_a_slow_chip_lets_the_nets_take_turns_and_a_fast_one_does_not(self):
+        s, _ = self.session()
+        s.governed, s.shown = True, SimpleNamespace(frame=picture())
+        def run(camera, watch, count=200):
+            for i in range(count):
+                rest = s.engine.turns and i % 2
+                s.times.append(camera + watch * (not rest))
+                s.stages.setdefault('camera', []).append(camera)
+                if not rest:
+                    s.stages.setdefault('watch', []).append(watch)
+                s.frames += 1
+                s._govern()
+        run(8, 12)
+        self.assertFalse(s.engine.turns)
+        run(10, 30)
+        self.assertTrue(s.engine.turns)
+        self.assertIsNone(s.widest)                 # that was enough: still at full size
+        run(8, 12)
+        self.assertFalse(s.engine.turns)
 
     def test_every_control_works_on_a_drawn_window(self):
         s, v = self.session()
         c = app.Controls(s, v)
         self.assertEqual(v.render(s, (1600, 960), self.SOURCE).shape, (960, 1600, 3))
         s.process(picture(), 0.0)
-        for name in ('look', 'compare', 'raw', 'raw', 'marks', 'marks', 'more', 'closer', 'large', 'next', 'calm', 'release', 'reset'):
+        for name in ('look', 'compare', 'raw', 'raw', 'marks', 'marks', 'more', 'closer', 'large', 'next', 'calm', 'release', 'reset',
+                     'then', 'remember', 'then', 'raw', 'raw', 'then', 'forget'):
             c.act(name)
             s.process(picture(), s.pts + 1 / 30)
             self.assertEqual(v.render(s, (1280, 768), self.SOURCE).shape, (768, 1280, 3))
@@ -865,6 +943,74 @@ class Window(SmallExamples):
             self.assertAlmostEqual(got[-1], came[-1], delta=0.1)
             if even:
                 self.assertLess(float(np.abs(steps - 1 / 30).max()), 1e-6)
+
+
+
+class Remembering(SmallExamples):
+    """What the window makes of a comparison; how it is found is tested in tests/test_one_vision_changes.py."""
+    def memory(self, compare):
+        m = app.Memory()
+        self.addCleanup(m.close)
+        m.places = SimpleNamespace(remember=lambda *a: 1, compare=compare, forget=lambda: None)
+        return m
+
+    def found(self, **other):
+        return SimpleNamespace(**{'place': 1, 'ago_seconds': 600.0, 'then': np.full((90, 160, 3), 200, np.uint8), 'seen': np.ones((12, 20), bool),
+                                  'marks': [{'x': 80.0, 'y': 45.0, 'size': 10.0, 'strength': 5.0}], 'to_present': np.eye(3), 'reason': '', 'move': None} | other)
+
+    def finish(self, m):
+        m.job.exception(timeout=10)
+
+    def test_a_mark_moves_with_the_camera_from_the_picture_it_was_found_in(self):
+        m = self.memory(lambda *a: self.found())
+        frame = np.zeros((90, 160, 3), np.uint8)
+        m.remember(frame, 0.0)
+        m.step(frame, np.eye(3), 1.0)
+        self.finish(m)
+        right = np.array([[1, 0, 3.0], [0, 1, 0], [0, 0, 1]])
+        for k in range(4):
+            m.step(frame, right, 1.1 + k / 30)
+        self.assertIsNotNone(m.found)
+        self.assertAlmostEqual((m.went @ (80, 45, 1))[0], 92.0)
+        m.step(frame, None, 1.3)                        # the camera could not be followed: nobody knows where the mark belongs
+        self.assertIsNone(m.found)
+
+    def test_nothing_is_compared_before_a_place_is_remembered_or_after_it_is_forgotten(self):
+        asked = []
+        m = self.memory(lambda *a: asked.append(a) or self.found())
+        frame = np.zeros((90, 160, 3), np.uint8)
+        m.step(frame, np.eye(3), 0.0)
+        self.assertIsNone(m.job)
+        m.remember(frame, 0.0)
+        m.step(frame, np.eye(3), 1.0)
+        self.finish(m)
+        m.forget()
+        m.step(frame, np.eye(3), 9.0)
+        self.assertEqual((len(asked), m.found), (1, None))
+
+    def test_a_failure_is_said_in_the_window(self):
+        def broken(*_):
+            raise ValueError('no such size')
+        m = self.memory(broken)
+        frame = np.zeros((90, 160, 3), np.uint8)
+        m.remember(frame, 0.0)
+        with mock.patch('sys.stderr', io.StringIO()) as said:
+            for k in range(3):
+                m.began = -1e9
+                m.step(frame, np.eye(3), 1.0 + k)
+                self.finish(m)
+            m.step(frame, np.eye(3), 5.0)
+        self.assertEqual(said.getvalue().count('no such size'), 1)
+        self.assertIn('no such size', app.View._words(SimpleNamespace(memory=m), None, None))
+
+    def test_what_the_window_says(self):
+        words = lambda **k: app.View._words(SimpleNamespace(memory=SimpleNamespace(failed='')), self.found(**k), None)
+        self.assertEqual(words(), '1 looks different from 10 min ago')
+        self.assertEqual(words(marks=[]), 'Nothing looks different from 10 min ago')
+        self.assertEqual(words(reason='not the same place'), 'Cannot compare: not the same place')
+        half = np.zeros((12, 20), bool)
+        half[:6] = True
+        self.assertIn('50% of the picture compared', words(seen=half, marks=[]))
 
 
 if __name__ == '__main__':

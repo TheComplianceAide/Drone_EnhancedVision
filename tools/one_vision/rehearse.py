@@ -117,6 +117,10 @@ def main():
                     rows.append(r.ms)
                 part = {k: round(float(np.median([q[k] for q in rows[a.frames // 2:]])), 1) for k in rows[-1]}
                 print(size, look, 'ms', json.dumps(part), 'nets', json.dumps(r.settings['nets']))
+                e.turns = True
+                took = [e.process(f, (a.frames + i) / 30.0).ms['total'] for i, f in enumerate(frames(h, w, a.frames))]
+                e.turns = False
+                print(size, look, 'ms with the large nets taking turns, mean', round(float(np.mean(took[4:])), 1))
         if a.agree:
             other = OneVision('cpu', folder=folder, try_coreml=False)
             for look in ('clear', 'night'):

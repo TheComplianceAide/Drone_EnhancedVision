@@ -23,10 +23,18 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 | Zoom | `+` `-` | Opens the close view in the middle, or steps closer, and after the closest starts again with the widest. The keys stop at the ends. |
 | Large | Z | The close view large, the whole picture beside it. |
 | Let go | X | Closes the close view. |
+| Remember | B | Remembers this place as it looks now, up to twelve of them, until the window closes or **Forget** (F). |
+| Then | T | The remembered picture, laid under the present one. Again: back. |
 | Save | S | The untouched frame, the picture, both close views and a receipt. |
-| More | M | Speed, which processor each net runs on, frames averaged. Averaging on or off (K), pause (P), start over (R), quit (Q). |
+| More | M | Speed, which processor each net runs on, frames used. Averaging on or off (K), pause (P), start over (R), quit (Q). |
 
 **TARGET LOST** in red means the mover is gone; the close view stays, live, on the ground where it was last seen, and takes the mover up again only if one of the same size, speed and place turns up within 2.5 seconds. **OUT OF VIEW** means the place you chose has left the picture. **PICTURE FROZEN** means the feed repeats one picture. **BEHIND** means what you see is that many seconds old. **NOT WORKED ON, PICTURE UNTOUCHED** means a frame could not be processed; you then see the decoded picture.
+
+## What changed since last time
+
+Press **Remember** over a place. When you are over it again, minutes or hours later, blue rings mark what looks different, and **Then** shows the place as it was. The old picture is laid under the new one through matching corners; what cannot be found again nearby is ringed, and the movement net is asked where that is not plain. Coming back beside the old spot, tall things lean the other way: they are greyed out, not ringed, and the window says which way to move.
+
+In 44 made-up returns, half of them looked at while it was built, 55 of 66 changes were ringed, with two false rings, and no other place was taken for the remembered one. Weak: things as small as a person (10 of 15), and returns after hours, when the light has changed (10 of 20). On a real recording, 19 seconds apart, it ringed the boat that had left the dock and the one that had come. It also rings anything drawn over the video, such as another program's frame or pointer. **Nothing ringed** never means that nothing changed. Not tried: a real return after hours, night, snow.
 
 ## How the chip is used
 
@@ -54,9 +62,11 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 
 ## Limits
 
-- It has not flown, and it has not run on the MacBook. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes about 260 ms.
-- If the computer cannot keep up, the picture is worked on at 1280 or 960 wide and the window says so. **Untouched** and the saved `raw.png` keep the size of the feed.
-- At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain.
+- It has not flown, and it has not run on the MacBook. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes about 180 ms, and 150 ms without the haze.
+- If the computer needs longer for a picture than the feed takes to bring the next one, the movement net and the zoom net take turns: each looks at every second picture, and marks move on in between by their own speed. In **Clear air** and **Night** only the zoom net does so, because these pictures need the movement net's answer in every one. **More** shows it. If that is not enough, the picture is worked on at 1280 or 960 wide and the window says so. **Untouched** and the saved `raw.png` keep the size of the feed.
+- At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain. Where the long average and the last five frames differ by more than grain, the last five frames are shown, so that somebody dim who walks is not averaged away. In 12 made-up night scenes a single frame showed 20 dim walkers; this picture kept 18 of them and Fable View at its strongest setting 7, both equally clean.
+- In the dark most movers are missed. In made scenes an early net saw about four in five by day and one in five at night. **No movers seen** never means that nothing moves.
+- The feed does not say how its colours were coded. If it is the newer standard (BT.709), greens look too green and reds too dull, here and in every other window. One recording from the aircraft's own card beside the stream would settle it.
 - Leaves and water that move in the wind can still be marked as movers now and then.
 - Haze is computed over clear photos for the training. Real haze can differ.
 - Movers in the training were laid into photos. How many real movers it finds is not known.
@@ -65,7 +75,7 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 
 ```sh
 .venv/bin/python _OneVision.py --selftest --device mps --require-mps
-env DRONE_VISION_NO_RELAUNCH=1 .venv/bin/python -m unittest tests.test_one_vision
+env DRONE_VISION_NO_RELAUNCH=1 .venv/bin/python -m unittest tests.test_one_vision tests.test_one_vision_changes
 ```
 
 The marks it is judged by were written before the training (`analysis/one_vision_20261224/MARKS.md`), and what is measured before the first run (`EXAM.md` beside it).

@@ -49,6 +49,7 @@ PACE = 1.0 / 24.0                       # how fast the noise figures follow, per
 class SceneMemory:
     """``plan`` decides on the CPU what a frame needs; ``update`` then takes
     the decoded planes and returns the steadied ones."""
+    moved_over = 0.7                            # what looks are still worth when the memory was resampled
 
     def __init__(self, ops, depth=24):
         self.ops = ops
@@ -102,7 +103,7 @@ class SceneMemory:
         if step == 'carry':
             # Move the memory over to the current view, once, and go on as if still.
             seen = ops.inside(BACK_HALF, h // 2, w // 2)
-            self.count = 1.0 + (ops.warp(self.count, BACK_HALF, cubic=False) - 1.0) * seen * 0.7
+            self.count = 1.0 + (ops.warp(self.count, BACK_HALF, cubic=False) - 1.0) * seen * self.moved_over
             self.y = ops.merge(y, ops.warp(self.y, BACK), torch.ones_like(seen), BACK)
             self.c = c + (ops.warp(self.c, BACK_HALF, cubic=False) - c) * seen
             self.rekeys += 1
@@ -110,7 +111,24 @@ class SceneMemory:
         now_y = ops.warp(y, POSE) if moving else y
         now_c = ops.warp(c, POSE_HALF, cubic=False) if moving else c
 
-        near = ops.compare(now_y, self.y)
+        agree = self._agree(now_y, now_c)
+        count = (self.count * agree + 1.0).clamp_max(self.depth)
+        rate = 1.0 / count
+        if moving:
+            seen = ops.inside(POSE_HALF, h // 2, w // 2)
+            self.count = torch.where(seen > 0.5, count, self.count)
+            self.c = self.c + (now_c - self.c) * rate * seen
+            self.y = ops.merge(self.y, now_y, rate, POSE)
+            looks = 1.0 + (ops.warp(self.count, BACK_HALF, cubic=False) - 1.0) * ops.inside(BACK_HALF, h // 2, w // 2)
+            return ops.view(y, self.y, looks, BACK), ops.view(c, self.c, looks, BACK_HALF), looks
+        self.count = count
+        self.c = self.c + (c - self.c) * rate
+        self.y = ops.merge(self.y, y, rate, SAME)
+        return self.y, self.c, self.count
+
+    def _agree(self, now_y, now_c):
+        """Where this frame, laid on the memory, shows what the memory shows: 0..1 at half size."""
+        near = self.ops.compare(now_y, self.y)
         wide = box(near, 1)
         dc = now_c - self.c
         tint = box(torch.cat([dc, (dc * dc).sum(1, keepdim=True)], 1), 1)
@@ -126,21 +144,7 @@ class SceneMemory:
         self.noise = self.noise + (learned - self.noise) * PACE
         # Full-size pixels read this map between its nodes; a change reaches
         # one node further so its outline does not keep a trace of the past.
-        agree = -F.max_pool2d(F.pad(-agree, (1, 1, 1, 1), mode='replicate'), 3, 1)
-
-        count = (self.count * agree + 1.0).clamp_max(self.depth)
-        rate = 1.0 / count
-        if moving:
-            seen = ops.inside(POSE_HALF, h // 2, w // 2)
-            self.count = torch.where(seen > 0.5, count, self.count)
-            self.c = self.c + (now_c - self.c) * rate * seen
-            self.y = ops.merge(self.y, now_y, rate, POSE)
-            looks = 1.0 + (ops.warp(self.count, BACK_HALF, cubic=False) - 1.0) * ops.inside(BACK_HALF, h // 2, w // 2)
-            return ops.view(y, self.y, looks, BACK), ops.view(c, self.c, looks, BACK_HALF), looks
-        self.count = count
-        self.c = self.c + (c - self.c) * rate
-        self.y = ops.merge(self.y, y, rate, SAME)
-        return self.y, self.c, self.count
+        return -F.max_pool2d(F.pad(-agree, (1, 1, 1, 1), mode='replicate'), 3, 1)
 
     @staticmethod
     def evidence(looks):

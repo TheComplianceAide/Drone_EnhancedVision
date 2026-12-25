@@ -177,7 +177,8 @@ Note: None of the Python scripts publish RTMP. They are viewers/consumers. The d
 - **`_OneVision.py` — Astra One Vision (experimental, one window).** Movers, haze, darkness and a sharper
   close view from three small neural nets that run on the Neural Engine and the GPU of the Apple chip. The
   nets only choose how decoded pixels are weighted; no picture comes out of a net. Click a mover to follow
-  it, click the ground to look there, **Space** shows the untouched picture. GPU required from the launcher.
+  it, click the ground to look there, **Space** shows the untouched picture. **Remember** a place and it rings
+  what looks different when you come back. GPU required from the launcher.
   How it works, limits and checks: [ONE_VISION.md](ONE_VISION.md). Not flight-validated; the launcher
   default mission is unchanged.
 - **`_ClearAir.py` — Astra Clear Air (experimental, one window).** Takes haze out of the live picture. It
