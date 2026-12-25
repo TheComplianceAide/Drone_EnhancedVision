@@ -17,6 +17,18 @@ SHAPES = {'seen': ((270, 480, 3), np.uint8), 'clear': ((136, 240, 3), np.uint8),
           'sky': ((136, 240), np.uint8), 'value': ((5,), np.float32), 'guess': ((2, 68, 120), np.uint8),
           'guessed': ((5,), np.float32)}
 
+
+def clean(count):
+    """Which of the pictures have no haze of their own."""
+    import torch
+    here = Path(__file__).resolve().parent
+    names = [line.split()[1] for line in (here / 'pictures.txt').read_text().splitlines()]
+    if len(names) != count:
+        raise SystemExit(f'{count} pictures for {len(names)} names: which are the hazy ones is not known')
+    hazy = set((here / 'hazy_pictures.txt').read_text().split())
+    return torch.tensor([n not in hazy for n in names])
+
+
 def job(a):
     import cv2
     import torch
@@ -29,7 +41,7 @@ def job(a):
     cv2.setNumThreads(1)
     data, out, first, count, seed, held = a
     pictures, skies, hills, kept = (torch.from_numpy(np.load(Path(data) / f'{k}.npy', mmap_mode='c')) for k in ('pictures', 'skies', 'hills', 'held'))
-    maker = Maker(pictures, skies, hills, torch.nonzero(kept if held else ~kept)[:, 0], seed)
+    maker = Maker(pictures, skies, hills, torch.nonzero((kept if held else ~kept) & clean(len(pictures)))[:, 0], seed)
     files = {k: np.load(Path(out) / f'{k}.npy', mmap_mode='r+') for k in SHAPES}
     code = lambda x: (x.clamp(0, 1) * 255 + 0.5).byte().numpy()
     seen, clear, veil, value, sky = maker.batch(count)

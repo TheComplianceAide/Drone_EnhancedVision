@@ -2,7 +2,9 @@
 
 The haze is drawn much wider than in ``clear_air_validation.py``: other depths,
 colours, exposures and patches, and none at all.  Pictures of the test places
-are not among them (see ``fetch_pictures.py``).  The net corrects Clear
+are not among them (see ``fetch_pictures.py``), nor are photos that are hazy
+themselves (``hazy_pictures.txt``): a net that is told their haze is none
+learns to leave real haze alone.  The net corrects Clear
 Air's measurement of the same pictures, which ``make_air.py`` writes down."""
 import json
 import math
@@ -38,8 +40,79 @@ def smooth(b, h, w, cells, rng):
     return out / out.flatten(1).std(1).view(-1, 1, 1, 1).clamp_min(1e-3)
 
 
+def pieces(x, seed):
+    """The pieces a picture (3 x H x W) falls into by colour and place, H/2 x W/2."""
+    rng = np.random.default_rng(seed)
+    h, w = x.shape[1] // 2, x.shape[2] // 2
+    s = cv2.GaussianBlur(cv2.resize(x.permute(1, 2, 0).numpy(), (w, h), interpolation=cv2.INTER_AREA), (0, 0), 2.0)
+    y, across = np.mgrid[:h, :w].astype(np.float32) / h
+    f = np.dstack([s * 3.0, y * 0.8, across * 0.4]).reshape(-1, 5).astype(np.float32)
+    cv2.setRNGSeed(int(rng.integers(1 << 30)))
+    _, kind, _ = cv2.kmeans(f, int(rng.integers(5, 14)), None, (3, 10, 0.02), 1, cv2.KMEANS_PP_CENTERS)
+    kind, out, n = kind.reshape(h, w), np.zeros((h, w), np.int32), 0
+    for k in range(kind.max() + 1):
+        count, parts = cv2.connectedComponents((kind == k).astype(np.uint8))
+        out[parts > 0] = parts[parts > 0] + n
+        n += count - 1
+    return out
+
+
+def drawn(size, rng):
+    """What programs draw over a picture: lines, frames, letters, bars.  Colour 0..1 and how much it covers."""
+    h, w = 2 * size[0], 2 * size[1]
+    paint, cover = np.zeros((h, w, 3), np.uint8), np.zeros((h, w), np.uint8)
+    pure = [(0, 255, 255), (0, 255, 0), (255, 255, 255), (0, 0, 255), (0, 0, 0), (255, 255, 0), (0, 128, 255), (255, 0, 255), (255, 0, 0), (30, 30, 30)]
+    pick, flip = (lambda: pure[rng.choice(len(pure), p=(.18, .18, .2, .1, .1, .06, .06, .04, .04, .04))]), (lambda p: rng.random() < p)
+
+    def both(draw, *where, thick):
+        c = pick()
+        draw(paint, *where, c, thick, cv2.LINE_AA)
+        draw(cover, *where, 255, thick, cv2.LINE_AA)
+    if flip(0.5):                                       # a grid, or thirds
+        nx, ny, t = rng.integers(0, 5), rng.integers(0, 5), int(rng.integers(1, 4))
+        c, at = pick(), rng.uniform(-0.02, 0.02, 2) * flip(0.5)
+        for k in range(1, nx + 1):
+            for img, v in ((paint, c), (cover, 255)):
+                cv2.line(img, (int(w * (k / (nx + 1) + at[0])), 0), (int(w * (k / (nx + 1) + at[0])), h), v, t)
+        for k in range(1, ny + 1):
+            for img, v in ((paint, c), (cover, 255)):
+                cv2.line(img, (0, int(h * (k / (ny + 1) + at[1]))), (w, int(h * (k / (ny + 1) + at[1]))), v, t)
+    if flip(0.4):
+        inset = int(rng.integers(0, 12))
+        both(cv2.rectangle, (inset, inset), (w - 1 - inset, h - 1 - inset), thick=int(rng.integers(2, 9)))
+    for _ in range(rng.integers(0, 4) * flip(0.5)):     # boxes around things
+        x, y = int(rng.integers(0, w - 60)), int(rng.integers(0, h - 60))
+        both(cv2.rectangle, (x, y), (x + int(rng.integers(12, 200)), y + int(rng.integers(12, 120))), thick=int(rng.integers(1, 4)))
+    if flip(0.4):                                       # a cross
+        x, y, a = int(rng.normal(w / 2, w / 10)), int(rng.normal(h / 2, h / 10)), int(rng.integers(8, 40))
+        c, t = pick(), int(rng.integers(1, 4))
+        for img, v in ((paint, c), (cover, 255)):
+            cv2.line(img, (x - a, y), (x + a, y), v, t)
+            cv2.line(img, (x, y - a), (x, y + a), v, t)
+    for _ in range(rng.integers(1, 8) * flip(0.6)):
+        text = ''.join(rng.choice(list('0123456789ABCDEFGHKMNRSTabcdeimnorstx.:%/- '), int(rng.integers(3, 22))))
+        size_, t = float(rng.uniform(0.35, 1.3)), int(rng.integers(1, 3))
+        x, y = int(rng.integers(0, w - 60)), int(rng.choice([rng.integers(16, 60), rng.integers(h - 50, h - 4), rng.integers(16, h)]))
+        if flip(0.3):
+            (a, b), _d = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, size_, t)
+            both(cv2.rectangle, (x - 4, y - b - 4), (x + a + 4, y + 6), thick=-1)
+        c = pick()
+        for img, v in ((paint, c), (cover, 255)):
+            cv2.putText(img, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, size_, v, t, cv2.LINE_AA)
+    cover = cover.astype(np.float32) / 255.0 * float(rng.uniform(0.5, 1.0) if flip(0.4) else 1.0)
+    if flip(0.12):                                      # black bars
+        d = int(rng.integers(6, h // 9))
+        part = (slice(None), [*range(d), *range(w - d, w)]) if flip(0.4) else ([*range(d), *range(h - d, h)], slice(None))
+        paint[part], cover[part] = 0, 1.0
+    fine = lambda x: cv2.resize(x, size[::-1], interpolation=cv2.INTER_AREA)
+    much = fine(cover)
+    colour = fine(paint.astype(np.float32) / 255.0 * cover[..., None]) / np.maximum(much, 1e-4)[..., None]
+    return torch.from_numpy(colour).permute(2, 0, 1).clamp(0, 1), torch.from_numpy(much)[None]
+
+
 class Maker:
     """Batches of (decoded picture, clear truth, veil, globals, ground)."""
+    FOLLOWS, DRAWN = 0.5, 0.4       # how often the haze follows what stands there; how often something is drawn over it
 
     def __init__(self, pictures, skies, hills, use, seed=0):
         self.pictures, self.skies, self.hills, self.use = pictures, skies, hills, use
@@ -90,6 +163,27 @@ class Maker:
         none = self.u(b, 0, 1)
         return torch.where(none < 0.07, tau * 0.03, tau), torch.maximum(top, self.u(b, 1.8, 3.5))
 
+    def stand(self, tau, seen):
+        """Outdoors a tree or a wall is as far away, all of it, as the ground it
+        stands on: the haze has its outline.  Now and then a piece floats."""
+        h, w = tau.shape[2:]
+        n = len(seen)
+        for i in range(n):
+            if float(self.u(1, 0, 1)) >= self.FOLLOWS:
+                continue
+            label = pieces(seen[i], int(torch.randint(1 << 30, (1,), generator=self.rng)))
+            foot = np.zeros(label.max() + 1, np.int64)
+            np.maximum.at(foot, label.ravel(), np.repeat(np.arange(label.shape[0]), label.shape[1]))
+            row, column = np.nonzero(np.arange(label.shape[0])[:, None] == foot[label])
+            count = np.bincount(label[row, column], minlength=len(foot)).clip(1)
+            jump = np.exp(0.15 * torch.randn(len(foot), generator=self.rng).numpy())
+            for k in range(i, len(tau), n):             # the same ground behind the other air too
+                t = cv2.resize(tau[k, 0].numpy(), label.shape[::-1], interpolation=cv2.INTER_AREA)
+                level = np.bincount(label[row, column], t[row, column], minlength=len(foot)) / count * jump
+                level[0] = t.mean()
+                tau[k, 0] = torch.from_numpy(cv2.resize(level[label].astype(np.float32), (w, h), interpolation=cv2.INTER_NEAREST))
+        return tau
+
     def air(self, b):
         """Airlight as B x 3 (linear, blue green red) and exponent."""
         g, kind = self.rng, self.u(b, 0, 1)
@@ -112,7 +206,8 @@ class Maker:
         box = torch.stack([centre[:, 0], centre[:, 1], half, flip], 1)
         # Every piece of ground is seen behind two kinds of air.
         n = b // 2
-        clear = decode(self.crop(self.pictures, index[:n], box[:n])).repeat(2, 1, 1, 1)
+        shown = self.crop(self.pictures, index[:n], box[:n])
+        clear = decode(shown).repeat(2, 1, 1, 1)
         sky = self.crop(self.skies, index[:n], box[:n]).repeat(2, 1, 1, 1)
         # Other light, other colour of the ground.
         clear = clear * torch.exp(0.08 * torch.randn(b, 3, 1, 1, generator=g))
@@ -121,6 +216,7 @@ class Maker:
         dark = self.u(b, 0, 1)
         clear = clear * torch.where(dark < 0.7, torch.ones_like(dark), torch.exp((0.7 - dark) * 6.0))
         tau, behind = self.depth(b)
+        tau = self.stand(tau, shown)
         tau = tau * (1 - sky) + behind * sky
         A, alpha = self.air(b)
         mean = clear.mean((1, 2, 3), keepdim=True)
@@ -133,6 +229,13 @@ class Maker:
         meter = clear[:, 1:2].mean((2, 3), keepdim=True) / hazy[:, 1:2].mean((2, 3), keepdim=True)
         meter = meter * torch.exp(0.2 * torch.randn(b, 1, 1, 1, generator=g))
         seen = encode((hazy * meter).clamp(0, 1))
+        over = []
+        for i in range(b):
+            if float(self.u(1, 0, 1)) < self.DRAWN:
+                rng = np.random.default_rng(int(torch.randint(1 << 30, (1,), generator=g)))
+                colour, much = drawn(SIZE, rng)
+                seen[i] = seen[i] * (1 - much) + colour * much
+                over.append((i, much > 0))
         # What the link does: faint fine detail goes, faint colour first.
         low = F.avg_pool2d(F.pad(seen, (2, 2, 2, 2), mode='replicate'), 5, 1)
         rest = seen - low
@@ -140,6 +243,10 @@ class Maker:
         loss = (self.u(b, 0.0, 3.5) / 255.0) ** 2
         seen = low + rest * power / (power + loss)
         seen = ((seen + self.u(b, 0.0, 1.2) / 255.0 * self.noise(seen.shape)) * 255.0).round().clamp(0, 255) / 255.0
+        for i, m in over:
+            # What was drawn has no truth of its own: whatever the true air leaves of it.
+            left = ((decode(seen[i:i + 1]) / meter[i:i + 1] - A[i:i + 1] * (1 - t[i:i + 1])) / t[i:i + 1].clamp_min(0.04)).clamp(0, 1)
+            clear[i] = torch.where(m, left[0], clear[i])
         light = A * meter
         value = torch.cat([torch.log(light[:, 1:2]), torch.log(light[:, 0:1] / light[:, 1:2]),
                            torch.log(light[:, 2:3] / light[:, 1:2]), alpha, -torch.log2(meter)], 1)

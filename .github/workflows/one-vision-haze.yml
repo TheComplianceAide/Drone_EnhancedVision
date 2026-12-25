@@ -1,0 +1,109 @@
+name: One Vision haze training
+# Trains the haze net once more, on GitHub's own machines: without photos that
+# are hazy themselves, with haze that has the outline of what stands in it, and
+# with lines and letters drawn over some pictures (see train_air.py).  The
+# pictures come from an earlier run of one-vision-sets.yml.  Reads this
+# repository's code and artifacts only: no secrets, no write access, no deploy.
+# It starts only when this file changes.  The trained nets are printed at the
+# end of the log of the last job, as text, and kept as an artifact.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-haze.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: one-vision-haze
+  cancel-in-progress: true
+env:
+  DRONE_VISION_NO_RELAUNCH: '1'
+  OMP_WAIT_POLICY: passive
+  T: tools/one_vision
+  PICTURES: '51694752355'
+  NETS: '51708160185'
+jobs:
+  sets:
+    strategy:
+      matrix:
+        include:
+          - {name: haze-held, make: '--held --count 384 --first 7000000'}
+          - {name: haze-0, make: '--count 16000 --first 7100000'}
+          - {name: haze-1, make: '--count 16000 --first 7200000'}
+          - {name: haze-2, make: '--count 16000 --first 7300000'}
+          - {name: haze-3, make: '--count 16000 --first 7400000'}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.PICTURES }}', github-token: '${{ github.token }}', name: prepared, path: '${{ runner.temp }}/pics'}}
+      - run: OMP_NUM_THREADS=1 python $T/make_air.py --data $RUNNER_TEMP/pics ${{ matrix.make }} --out $RUNNER_TEMP/set --jobs 4
+      - uses: actions/upload-artifact@v4
+        with: {name: '${{ matrix.name }}', path: '${{ runner.temp }}/set', compression-level: 0, retention-days: 5}
+  train:
+    needs: sets
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {net: new-1, seed: 11, sets: 'haze-0,haze-1,haze-2', how: '--part 0 1'}
+          - {net: new-2, seed: 12, sets: 'haze-1,haze-2,haze-3', how: '--part 0 1'}
+          - {net: on-1, seed: 13, sets: 'haze-0,haze-1,haze-3', how: '--part 0.2 1 --start nets/air-first.pt'}
+          - {net: on-2, seed: 14, sets: 'haze-0,haze-2,haze-3', how: '--part 0.2 1 --start nets/air-first.pt'}
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q torch numpy opencv-python-headless scipy
+      - {uses: actions/download-artifact@v4, with: {pattern: 'haze-*', path: '${{ runner.temp }}/sets'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.NETS }}', github-token: '${{ github.token }}', name: one-vision-nets, path: '${{ runner.temp }}/nets'}}
+      - name: Train
+        run: |
+          cd $RUNNER_TEMP; mkdir out
+          sets=$(echo "${{ matrix.sets }}" | tr , '\n' | sed 's#^#sets/#' | paste -sd, -)
+          python "$GITHUB_WORKSPACE/$T/train_air.py" --train $sets --held sets/haze-held --out out/net.pt --seed ${{ matrix.seed }} --every 1500 --hours 1.25 --device mps --threads 3 ${{ matrix.how }} 2>&1 | tee out/train.log
+          test ${PIPESTATUS[0]} = 0
+          echo "::notice title=${{ matrix.net }}::$( (head -3 out/train.log; tail -3 out/train.log) | cut -c1-600 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'net-${{ matrix.net }}', path: '${{ runner.temp }}/out', retention-days: 30}
+  together:
+    needs: train
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
+      - {uses: actions/download-artifact@v4, with: {pattern: 'net-*', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {name: haze-held, path: '${{ runner.temp }}/haze-held'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.PICTURES }}', github-token: '${{ github.token }}', name: air-held, path: '${{ runner.temp }}/air-held'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.NETS }}', github-token: '${{ github.token }}', name: one-vision-nets, path: '${{ runner.temp }}/before'}}
+      - name: Average, score, print
+        run: |
+          set +e
+          cd $RUNNER_TEMP; R="$GITHUB_WORKSPACE/$T"; mkdir done
+          for n in new-1 new-2 on-1 on-2; do cp net-$n/net.pt done/$n.pt; cp net-$n/train.log done/$n.log; done
+          python "$R/merge_nets.py" --out done/new-mean.pt done/new-1.pt done/new-2.pt; python "$R/merge_nets.py" --out done/on-mean.pt done/on-1.pt done/on-2.pt
+          for q in done/*.pt before/air-3.pt before/air-first.pt; do for h in haze-held air-held; do
+            echo "SCORE $h $q $(python "$R/train_air.py" --train $h --held $h --out x --score --start $q --threads 4 2>&1 | tail -1)" | tee -a done/scores.log
+          done; done
+          echo "::notice title=Scores::$(cut -c1-500 done/scores.log | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+          python - <<'P'
+          import base64, hashlib, io, lzma, pathlib, torch
+          for p in sorted(pathlib.Path('done').glob('*.pt')):
+              d = torch.load(p, weights_only=True, map_location='cpu')
+              b = io.BytesIO()
+              torch.save({'net': {k: v.half() if v.is_floating_point() else v for k, v in d['net'].items()}, 'steps': d.get('steps')}, b)
+              x = lzma.compress(b.getvalue())
+              text = base64.b85encode(x).decode()
+              print('NET', p.name, hashlib.sha256(x).hexdigest(), len(text))
+              for i in range(0, len(text), 4000):
+                  print('PART', p.name, i // 4000, text[i:i + 4000])
+          P
+      - uses: actions/upload-artifact@v4
+        with: {name: haze-nets, path: '${{ runner.temp }}/done', retention-days: 90}
