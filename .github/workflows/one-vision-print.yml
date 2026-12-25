@@ -12,7 +12,7 @@ permissions:
   actions: read
 env:
   RUN: '51708160185'
-  NETS: 'watch-2 watch-mean'
+  NETS: 'air-first air-1 air-2 air-mean'
 jobs:
   print:
     runs-on: ubuntu-latest
