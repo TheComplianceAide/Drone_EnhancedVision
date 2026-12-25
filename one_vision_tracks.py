@@ -3,8 +3,9 @@
 The net says for every cell how sure it is that something moves over the
 ground there, how fast and how big.  One frame is never enough to report it.
 Each track adds up the evidence for and against it (a log likelihood ratio);
-it is shown once that sum is high, it has been seen several times, and it has
-really travelled over the ground the way its cues said it would.
+it is shown once that sum is high, it has been seen several times, and a line
+through its places over the ground goes somewhere, by much more than the places
+scatter, and the way its cues said it would.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import math
 from collections import deque
 from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 
 CELL = 4
@@ -48,8 +50,8 @@ class Track:
     number: int = 0
     var: float = 4.0            # of the position, pixels squared
     var_v: float = 0.6
-    walked: np.ndarray = field(default_factory=lambda: np.zeros(2))     # over the ground since birth
-    told: np.ndarray = field(default_factory=lambda: np.zeros(2))       # and as the cues' speeds add up to
+    told: np.ndarray = field(default_factory=lambda: np.zeros(2))       # the cues' speeds, added up
+    places: list = field(default_factory=list)      # x, y and time of its last cues, until it is shown
     trail: deque = field(default_factory=lambda: deque(maxlen=60))
 
 
@@ -58,11 +60,7 @@ def peaks(cues, bar, most=80):
     Returns rows x, y, vx, vy, size, sure."""
     p = cues[0]
     h, w = p.shape
-    pad = np.pad(p, 2, constant_values=-1.0)
-    best = np.full_like(p, -1.0)
-    for dy in range(-2, 3):
-        for dx in range(-2, 3):
-            np.maximum(best, pad[2 + dy:2 + dy + h, 2 + dx:2 + dx + w], out=best)
+    best = cv2.dilate(p, np.ones((5, 5), np.uint8))
     y, x = np.nonzero((p >= best) & (p > bar))
     if len(y) == 0:
         return np.zeros((0, 6))
@@ -71,52 +69,62 @@ def peaks(cues, bar, most=80):
     ox, oy, vx, vy, s = (cues[k][y, x].astype(np.float64) for k in range(1, 6))
     out = np.stack([(x + np.clip(ox, -1, 1) + 0.5) * CELL - 0.5, (y + np.clip(oy, -1, 1) + 0.5) * CELL - 0.5, vx, vy,
                     8.0 * np.exp(np.clip(s, -2, 3)), p[y, x].astype(np.float64)], 1)
-    keep = []                   # one thing, one cue: the surest within its own size
+    # One thing, one cue: the surest within its own size.
+    apart = np.hypot(out[:, None, 0] - out[:, 0], out[:, None, 1] - out[:, 1])
+    same = apart <= np.maximum(5.0, 0.45 * np.maximum(out[:, None, 4], out[:, 4]))
+    keep = np.zeros(len(out), bool)
     for i in range(len(out)):
-        if all(math.hypot(*(out[i, :2] - out[j, :2])) > max(5.0, 0.45 * max(out[j, 4], out[i, 4])) for j in keep):
-            keep.append(i)
+        keep[i] = not same[i, keep].any()
     return out[keep]
 
 
 class Tracker:
     LOW, USUAL = 0.10, 0.35         # least certainty of a cue; at which it counts neither way
-    SHOW, DROP, MOST = 6.0, -1.5, 14.0
+    SHOW, DROP, MOST = 3.0, -1.5, 14.0
+    PROOF = 5.0                     # how many times its scatter a thing must have moved
 
     def __init__(self):
-        self.tracks, self.next = [], 1
-        self.at = None
+        self.tracks, self.gone, self.next = [], [], 1
+        self.at, self.clock = None, deque(maxlen=60)    # the times the trails' places belong to
 
     def reset(self):
-        self.tracks, self.at = [], None
+        self.tracks, self.gone, self.at = [], [], None
 
     def update(self, cues, motion, stamp, shape):
         """``cues`` of this frame; ``motion`` maps the last frame's pixels to
         this one, ``None`` if unknown.  Returns the confirmed tracks."""
         h, w = shape
         step = 1.0 if self.at is None else float(np.clip((stamp - self.at) / FRAME, 0.1, 30.0))
-        self.at = stamp
+        before, self.at = self.at, stamp
+        self.clock.append(stamp)
         if motion is None:
-            self.tracks = []
-        for t in self.tracks:
+            self.tracks, self.gone = [], []
+        self.gone = [t for t in self.gone if stamp - t.seen < 3.0 and 0 <= t.x < w and 0 <= t.y < h]
+        for t in self.tracks + self.gone:
             x, y, z = motion @ np.array([t.x, t.y, 1.0])
             J = motion[:2, :2] / z
             t.x, t.y = x / z + t.vx * step, y / z + t.vy * step
             t.vx, t.vy = J @ np.array([t.vx, t.vy])
-            t.walked, t.told = J @ t.walked + np.array([t.vx, t.vy]) * step, J @ t.told
+            t.told = J @ t.told
+            if t.places:
+                way = np.array(t.places)
+                on = way[:, :2] @ motion[:, :2].T + motion[:, 2]
+                t.places = np.column_stack([on[:, :2] / on[:, 2:], way[:, 2]]).tolist()
             t.var += (t.var_v + 0.05) * step ** 2
             t.var_v += 0.02 * step
-            t.trail = deque([(a / c, b / c) for a, b, c in (motion @ np.array([p[0], p[1], 1.0]) for p in t.trail)], maxlen=60)
-        found = peaks(cues, self.LOW)
+            if t.trail:
+                way = np.array(t.trail) @ motion[:, :2].T + motion[:, 2]
+                t.trail = deque(map(tuple, (way[:, :2] / way[:, 2:]).tolist()), maxlen=60)
+        # The rows and columns added to fill up the size are not the picture.
+        found = peaks(cues[:, :(h + CELL - 1) // CELL, :(w + CELL - 1) // CELL], self.LOW)
+        found = found[(found[:, 0] < w) & (found[:, 1] < h)]
         pairs = []
-        for i, t in enumerate(self.tracks):
-            for j, c in enumerate(found):
-                d2 = (c[0] - t.x) ** 2 + (c[1] - t.y) ** 2
-                slack = t.var + 1.5 + (0.12 * max(t.size, c[4])) ** 2
-                dv2 = (c[2] - t.vx) ** 2 + (c[3] - t.vy) ** 2
-                q = d2 / slack + dv2 / (t.var_v + 0.4 + 0.05 * (t.vx ** 2 + t.vy ** 2))
-                if d2 / slack < 12.0 and q < 20.0:
-                    pairs.append((q, i, j))
-        pairs.sort()
+        if self.tracks and len(found):
+            x, y, vx, vy, size, var, var_v = np.array([(t.x, t.y, t.vx, t.vy, t.size, t.var, t.var_v) for t in self.tracks]).T[..., None]
+            far = ((found[:, 0] - x) ** 2 + (found[:, 1] - y) ** 2) / (var + 1.5 + (0.12 * np.maximum(size, found[:, 4])) ** 2)
+            q = far + ((found[:, 2] - vx) ** 2 + (found[:, 3] - vy) ** 2) / (var_v + 0.4 + 0.05 * (vx ** 2 + vy ** 2))
+            i, j = np.nonzero((far < 12.0) & (q < 20.0))
+            pairs = sorted(zip(q[i, j].tolist(), i.tolist(), j.tolist()))
         taken_t, taken_c = set(), set()
         for q, i, j in pairs:
             if i in taken_t or j in taken_c:
@@ -128,7 +136,6 @@ class Tracker:
             k = t.var / (t.var + r)
             move = np.array([c[0] - t.x, c[1] - t.y]) * k
             t.x, t.y = t.x + move[0], t.y + move[1]
-            t.walked = t.walked + move
             t.told = t.told + c[2:4] * step
             t.var *= 1.0 - k
             kv = t.var_v / (t.var_v + 0.25)
@@ -141,16 +148,24 @@ class Tracker:
             t.sure = min(self.MOST, t.sure + min(sure, 3.0) * min(step, 2.0) - 0.05 * q)
             t.hits += 1
             t.seen = stamp
+            t.places = [] if t.number else t.places[-29:] + [[c[0], c[1], stamp / FRAME]]
         for i, t in enumerate(self.tracks):
             inside = 4 <= t.x < w - 4 and 4 <= t.y < h - 4
             if i not in taken_t:
                 t.sure -= (0.7 if inside else 3.0) * step
+                if t.seen == before and len(t.trail) >= 8:      # just lost: on along the line of its last places
+                    way = np.array(t.trail)[-16:]
+                    k = np.array(self.clock)[-1 - len(way):-1] / FRAME
+                    k -= k.mean()
+                    t.vx, t.vy = (k @ way / (k @ k)).tolist()
             t.trail.append((t.x, t.y))
         # Two tracks on one thing: the surer one stays.
         self.tracks.sort(key=lambda t: (-(t.number > 0), -t.sure))
         kept = []
         for t in self.tracks:
             if t.sure < self.DROP or stamp - t.seen > 0.9:
+                if t.number:
+                    self.gone.append(t)     # its number is kept for it for three seconds
                 continue
             if any(math.hypot(t.x - o.x, t.y - o.y) < max(4.0, 0.4 * o.size) for o in kept):
                 continue
@@ -160,19 +175,44 @@ class Tracker:
             if j not in taken_c and c[5] > 0.2 and not any(math.hypot(c[0] - t.x, c[1] - t.y) < max(4.0, 0.4 * t.size) for t in kept):
                 sure = math.log(c[5] / (1 - c[5] + 1e-4)) - math.log(self.USUAL / (1 - self.USUAL))
                 self.tracks.append(Track(c[0], c[1], c[2], c[3], c[4], min(sure, 3.0), stamp, stamp, stamp))
+        for t in list(self.tracks):
+            if not t.number and self._proven(t):
+                old = self._known(t, stamp)
+                if old is None:
+                    t.number, self.next = self.next, self.next + 1
+                else:
+                    t.number, t.born = old.number, old.born
+                    self.tracks, self.gone = ([q for q in x if q is not old] for x in (self.tracks, self.gone))
         out = []
         for t in self.tracks:
-            if not t.number and self._proven(t, stamp):
-                t.number, self.next = self.next, self.next + 1
             if t.number:
                 out.append(Seen(t.number, t.x, t.y, t.size, t.vx / FRAME, t.vy / FRAME, t.sure, stamp - t.seen > 1e-6,
                                 stamp - t.born, tuple(t.trail)))
         return out
 
-    def _proven(self, t, stamp):
-        if t.hits < 4 or t.sure < self.SHOW:
+    def _known(self, t, stamp):
+        """The thing lost lately that ``t`` most likely is, or ``None``."""
+        best, least = None, 1.0
+        for q in self.gone + [q for q in self.tracks if q.number and stamp - q.seen > 0.1]:
+            reach = max(8.0, 0.6 * q.size) + (stamp - q.seen) / FRAME
+            off = math.hypot(q.x - t.x, q.y - t.y) / reach
+            if off < least and 0.4 < t.size / q.size < 2.5 and \
+                    math.hypot(q.vx - t.vx, q.vy - t.vy) < 1.0 + 0.5 * math.hypot(q.vx, q.vy):
+                best, least = q, off
+        return best
+
+    def _proven(self, t):
+        if len(t.places) < 4 or t.sure < self.SHOW:
             return False
-        way, told = float(np.hypot(*t.walked)), float(np.hypot(*t.told))
-        # It got somewhere, and about where its own speed says it should be.
-        return way > max(1.2, 0.08 * t.size) and told > 0.0 and float(t.walked @ t.told) > 0.6 * way * told and \
-            0.4 < way / told < 2.5
+        # A line through its places.  What trembles on the spot gets somewhere
+        # too, now and then, but never by much more than it scatters.  How fast
+        # the cues say it goes is not asked: while the past is short, and for a
+        # faint thing, that is far too little.
+        way = np.array(t.places)
+        when, way = way[:, 2] - way[:, 2].mean(), way[:, :2] - way[:, :2].mean(0)
+        step = when @ way / (when @ when)
+        rest = way - when[:, None] * step
+        scatter = math.sqrt((rest ** 2).sum() / (2 * len(when) - 4) + 0.3 ** 2)
+        fast, told = float(np.hypot(*step)), float(np.hypot(*t.told))
+        return fast * math.sqrt(when @ when) > self.PROOF * scatter and fast * (when[-1] - when[0]) > max(1.2, 0.08 * t.size) \
+            and told > 0.0 and float(step @ t.told) > 0.6 * fast * told

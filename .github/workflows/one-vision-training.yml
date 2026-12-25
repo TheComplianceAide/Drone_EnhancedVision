@@ -1,0 +1,59 @@
+name: One Vision training, trial
+# How fast the makers and the three trainers run on GitHub's own machines.
+# Reads the code and public pictures only: no secrets, no write access, no deploy.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-training.yml']
+permissions:
+  contents: read
+concurrency:
+  group: one-vision-training
+  cancel-in-progress: true
+env:
+  DRONE_VISION_NO_RELAUNCH: '1'
+  OMP_WAIT_POLICY: passive
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {on: ubuntu-latest, device: cpu}
+          - {on: ubuntu-24.04-arm, device: cpu}
+          - {on: macos-latest, device: mps}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 1}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - name: Packages
+        run: |
+          if [ "$(uname)" = Darwin ]; then brew install -q ffmpeg; else sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; fi
+          if [ "$(uname -m)" = x86_64 ]; then python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; fi
+          python -m pip install -q torch numpy opencv-python-headless scipy psutil Pillow
+      - name: Trial
+        run: |
+          set +e
+          cd "$RUNNER_TEMP"; T="$GITHUB_WORKSPACE/tools/one_vision"; J=$(python -c 'import os;print(os.cpu_count())')
+          say() { echo "::notice title=${{ matrix.on }}, $1::$(tail -c 1800 "$2" | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"; }
+          run() { n=$1; shift; s=$(date +%s); "$@" > "$n.log" 2>&1; c=$?; echo "exit $c after $(( $(date +%s) - s )) s" >> "$n.log"; cat "$n.log"; say "$n" "$n.log"; }
+          echo "$J cores" > machine.log; df -h . >> machine.log; (sysctl -n machdep.cpu.brand_string hw.memsize || lscpu | grep -i 'model name\|flags' | cut -c1-900) >> machine.log 2>&1; say machine machine.log
+          run fetch python "$T/fetch_pictures.py" --out pics --every 32 --jobs $J
+          run make_air python "$T/make_air.py" --data pics --out air --count 192 --first 0 --jobs $J
+          run make_clips python "$T/make_clips.py" --pictures pics/pics_train.txt --out clips --count 64 --first 0 --jobs $J
+          run make_zoom python "$T/make_zoom.py" --pictures pics/pics_train.txt --out zoom --count 64 --first 0 --jobs $J
+          O="--hours 0.06 --every 1000000 --device ${{ matrix.device }} --threads $J"
+          run train_air python "$T/train_air.py" --train air --held air --out a.pt $O
+          run train_watch python "$T/train_watch.py" --train clips --held clips --out w.pt $O --rounds 4
+          run train_zoom python "$T/train_zoom.py" --train zoom --held zoom --out z.pt $O
+          grep -q '"step"' train_air.log && grep -q '"step"' train_watch.log && grep -q '"step"' train_zoom.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial-${{ matrix.on }}
+          path: |
+            ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/*.pt

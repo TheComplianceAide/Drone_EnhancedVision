@@ -41,23 +41,38 @@ def cells(x):
     return F.avg_pool2d(F.pad(x, (0, 0, 1, 1), mode='replicate'), 2)
 
 
-def cleared(seen, veil, value, gain=True):
-    """The haze law on an answer: linear light per 2 x 2 pixels of ``seen``."""
-    mean = cells(decode(seen))
-    veil = F.interpolate(veil, mean.shape[-2:], mode='bilinear', align_corners=False).clamp(0.0, 0.97)
+def cleared(seen, veil, value, gain=True, mean=None, part=slice(None)):
+    """The haze law on an answer: linear light per 2 x 2 pixels of ``seen``.
+    ``mean`` is that light when it is known already; ``part`` takes some rows
+    and columns only."""
+    mean = cells(decode(seen)) if mean is None else mean
+    veil = F.interpolate(veil, mean.shape[-2:], mode='bilinear', align_corners=False).clamp(0.0, 0.97)[:, :, part, part]
+    mean = mean[:, :, part, part]
     A = torch.exp(value[:, 0:1]) * torch.exp(torch.cat([value[:, 1:2], torch.zeros_like(value[:, :1]), value[:, 2:3]], 1))
-    gamma = (WAVE[1] / WAVE.to(seen.device).view(1, 3, 1, 1)) ** value[:, 3:4]
+    gamma = (WAVE[1] / WAVE.to(mean.device).view(1, 3, 1, 1)) ** value[:, 3:4]
     t = (1 - veil) ** gamma
     out = (mean - A * (1 - t)) / t
     return out * 2.0 ** value[:, 4:5] if gain else out
 
 
-def guess(seen, maps, value):
+def held_back(seen, maps, value, mean=None):
+    """The light the camera held back, in stops, from the haze itself: an
+    automatic exposure keeps the picture's mean, so it is the mean before over
+    the mean after.  Where much sky is in view its own veil is a guess, and the
+    net's number counts for more."""
+    mean = cells(decode(seen)) if mean is None else mean
+    after = cleared(None, maps[:, :1], value, gain=False, mean=mean)[:, 1:2].clamp_min(0.0)
+    own = torch.log2(mean[:, 1:2].mean((2, 3), keepdim=True) / after.mean((2, 3), keepdim=True).clamp_min(1e-3))
+    share = 0.8 * (1.0 - 2.5 * maps[:, 1:].mean((2, 3), keepdim=True)).clamp(0.0, 1.0)
+    return torch.cat([value[:, :4], value[:, 4:] + share * (own - value[:, 4:])], 1)
+
+
+def guess(seen, maps, value, mean=None):
     """Clear Air's answer as the net is told it: the picture it leads to, its
     two maps and its five numbers.  ``seen``: B x 3 x 270 x 480."""
-    picture = encode(cleared(seen, maps[:, :1], value)).clamp(0.0, 1.0)
+    picture = encode(cleared(seen, maps[:, :1], value, mean=mean)).clamp(0.0, 1.0)
     size = picture.shape[-2:]
-    centre, spread = (torch.tensor(v, device=seen.device).view(1, -1, 1, 1) for v in (CENTRE, SPREAD))
+    centre, spread = (torch.tensor(v, device=picture.device).view(1, -1, 1, 1) for v in (CENTRE, SPREAD))
     return torch.cat([picture * 2 - 1, F.interpolate(maps, size, mode='bilinear', align_corners=False) * 2 - 1,
                       ((value - centre) / spread).clamp(-4.0, 4.0).expand(-1, -1, *size)], 1)
 

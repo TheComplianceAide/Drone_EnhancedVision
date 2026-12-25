@@ -100,4 +100,4 @@ Decision: keep the repair and state the limits in `CLEAR_AIR.md`.
 Open evidence or ground truth: real smoke, real dark flights, the MacBook.
 Next smallest falsifiable experiment: score these 24 cases again with the tone step's lift held to the old code's value. If the far zoom loss stays, the inference above is wrong.
 
-Pictures are made from YouTube-UGC clips (Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); haze was added, two clips were darkened, all were compressed again and processed.
+Pictures are made from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the author and title of each clip are in [this list](../one_vision_20261224/TRAINING_PICTURES.csv)); haze was added, two clips were darkened, all were compressed again and processed.

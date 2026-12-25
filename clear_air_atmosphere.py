@@ -1035,6 +1035,8 @@ class Atmosphere:
             exposure = exposure_change(old[use], new[use])
         for q in (self.state, self.goal):
             q['airlight'] = q['airlight'] * exposure
+            if 'held' in q:
+                q['held'] = q['held'] - math.log2(exposure)
         # What is usual is learned slowly, so nothing would correct a small
         # error repeated in every frame.  It follows clear steps only.
         if self.usual is not None and abs(math.log(exposure)) > 0.02:
@@ -1121,12 +1123,14 @@ class Atmosphere:
         if seen is not None and self.haziest is not None:
             least = np.minimum(seen, self.haziest * exposure)
             # Unless the air itself was measured: then brighter ground is just pale.
-            least = (1.0 - g['lost']) * least + g['lost'] * np.minimum(least, g['airlight'])
+            least = (1.0 - g['lost']) * least + g['lost'] * np.minimum(least, g['airlight'] * g.get('roof', 1.0))
             s['airlight'] = s['airlight'] * max(1.0, float((least / s['airlight']).max()))
         self.haziest = seen
         s['alpha'] = (1 - rate) * s['alpha'] + rate * g['alpha']
         s['plane'] = (1 - rate) * s['plane'] + rate * g['plane']
         s['lost'] = (1 - rate) * s['lost'] + rate * g['lost']
+        if 'held' in g:
+            s['held'] = (1 - rate) * s['held'] + rate * g['held']
         s['error'], s['notes'], s['sky_conf'] = g['error'], g['notes'], g['sky_conf']
         if sky is not None:
             s['sky'] = s['sky'] + 0.6 * (sky - s['sky'])

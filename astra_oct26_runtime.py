@@ -29,6 +29,7 @@ class AstraLiveSource:
         self.lock=threading.Lock()
         self.stop=threading.Event()
         self.frame=None;self.ts=None;self.delivered_ts=None
+        self.times=deque(maxlen=120)    # arrival, the stream's own time, number of the connection
         self.status='connecting'
         self.stats=Counter()
         self.closed_cleanly=False
@@ -53,7 +54,7 @@ class AstraLiveSource:
                 if not cap.isOpened():
                     with self.lock:self.status='waiting for video';self.stats['open_failures']+=1
                     self.stop.wait(.35);continue
-                last_good=time.monotonic()
+                last_good=time.monotonic();paced=False;recent=deque(maxlen=7)
                 while not self.stop.is_set():
                     ok,frame=cap.read()
                     if not ok or frame is None:
@@ -67,8 +68,22 @@ class AstraLiveSource:
                         with self.lock:self.status='reconnecting';self.stats['reconnects']+=1
                         break
                     last_good=time.monotonic()
+                    came=time.time();pos=cap.get(cv2.CAP_PROP_POS_MSEC)/1000.0
+                    if not paced:
+                        # The server first repeats everything since the last key
+                        # frame, as fast as it can.  While the aircraft's link is
+                        # down that is all there is, and it is old: a connection
+                        # counts as live once pictures come at their own pace.
+                        recent.append((last_good,pos))
+                        if len(recent)==recent.maxlen:
+                            took,shown=(b-a for a,b in zip(recent[0],recent[-1]))
+                            paced=took>.5*(shown if 0<shown<3 else .2)
+                        if not paced:
+                            with self.lock:self.stats['catching_up']+=1
+                            continue
                     with self.lock:
-                        self.frame,self.ts=frame,time.time()
+                        self.frame,self.ts=frame,came
+                        self.times.append((came,pos,self.stats['open_attempts']))
                         self.status='live';self.stats['decoded']+=1
             except Exception as exc:
                 with self.lock:self.status=f'capture error: {exc}';self.stats['capture_errors']+=1

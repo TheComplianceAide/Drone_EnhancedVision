@@ -1297,7 +1297,8 @@ class Recorder:
         self.path = Path(path)
         self.size = (int(size[0]) // 2 * 2, int(size[1]) // 2 * 2)
         self.frames, self.fps = 0, float(fps)
-        self.began = self.shown = None
+        self.began = self.shown = self.error = self.thread = None
+        self.waiting = queue.Queue(maxsize=8)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         command = ['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo',
                    '-pix_fmt', 'bgr24', '-s', '%dx%d' % self.size, '-r', '%.6f' % fps, '-i', 'pipe:0',
@@ -1315,9 +1316,32 @@ class Recorder:
         """Record what the window shows at wall time ``now``.
 
         The recording keeps the pace of the clock: a picture that stood still
-        for three seconds stands still for three seconds in the recording."""
-        if self.began is None:
+        for three seconds stands still for three seconds in the recording.
+        The encoder is fed by a thread of its own, so that a slow or broken
+        recording never holds up the window; a picture it has no room for is
+        left out and its time filled with the one before.  ``canvas`` must not
+        be drawn on afterwards.  ``error`` says why a recording ended early."""
+        if self.thread is None:
             self.began = now
+            self.thread = threading.Thread(target=self._work, daemon=True, name='window-recording')
+            self.thread.start()
+        while True:
+            try:
+                return self.waiting.put_nowait((canvas, now))
+            except queue.Full:
+                try:
+                    self.waiting.get_nowait()
+                except queue.Empty:
+                    pass
+
+    def _work(self):
+        try:
+            for canvas, now in iter(self.waiting.get, None):
+                self._keep_pace(canvas, now)
+        except Exception as exc:
+            self.error = exc
+
+    def _keep_pace(self, canvas, now):
         due = int((now - self.began) * self.fps) + 1
         while self.shown is not None and self.frames < due - 1:
             self.write(self.shown)
@@ -1326,11 +1350,20 @@ class Recorder:
         self.shown = canvas
 
     def close(self):
-        self.process.stdin.close()
+        while self.thread is not None and self.thread.is_alive():
+            try:
+                self.waiting.put(None, timeout=0.2)
+                self.thread.join()
+            except queue.Full:
+                pass
+        try:
+            self.process.stdin.close()
+        except OSError:                                 # the encoder is gone; its own words follow
+            pass
         error = self.process.stderr.read().decode(errors='replace')
         code = self.process.wait(timeout=120)
-        if code:
-            raise RuntimeError('recording failed: ' + error[-400:])
+        if code or self.error is not None:
+            raise RuntimeError('recording failed: ' + (error[-400:] or 'encoder ended with %s, %s' % (code, self.error)))
         return self.frames
 
 

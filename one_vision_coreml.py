@@ -2,7 +2,9 @@
 
 Runs on any machine; checking the result needs a Mac (``--check``).  Every
 model has fixed sizes and half precision, and only operations the Neural
-Engine has.
+Engine has.  What a net is given is packed before (``pack``), in full
+precision: eight times the difference of two frames loses its last digits when
+the frames are cut to half precision first.
 """
 import argparse
 import json
@@ -24,14 +26,18 @@ WINDOW = 320                    # the zoom window, in pixels of the live picture
 
 
 class Watch(nn.Module):
-    """The watch net with its inputs packed by itself."""
+    """The watch net with its inputs packed, and the cue as a certainty."""
+    pack = staticmethod(watch.pack)
 
     def __init__(self, net):
         super().__init__()
         self.net = net
 
     def forward(self, luma, chroma):
-        cue, share = self.net(watch.pack(luma, chroma))
+        return self.decide(self.pack(luma, chroma))
+
+    def decide(self, x):
+        cue, share = self.net(x)
         return torch.cat([torch.sigmoid(cue[:, :1]), cue[:, 1:]], 1), share
 
 
@@ -39,7 +45,8 @@ NAMES = ('air', 'watch', 'watch_720', 'zoom')
 
 
 def parts(folder=None, names=NAMES):
-    """name -> (module, example inputs, input names, output names)"""
+    """name -> (module, example inputs, input names, output names).  A module
+    with a ``pack`` has one input in Core ML: what ``pack`` makes of the inputs."""
     def load(net, name):
         path = None if folder is None else Path(folder) / f'{name}.pt'
         if path is not None:
@@ -49,13 +56,13 @@ def parts(folder=None, names=NAMES):
 
     def watching(h, w):
         return (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
-                ('luma', 'chroma'), ('cues', 'shares'))
+                ('seen',), ('cues', 'shares'))
     made = {
         'air': lambda: (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT), 2 * torch.rand(1, *air.GUESS) - 1), ('picture', 'guess'), ('maps', 'numbers')),
         'watch': lambda: watching(*FRAME),
         'watch_720': lambda: watching(*SMALLER),
-        'zoom': lambda: (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * WINDOW, 2 * WINDOW), torch.rand(1, 2 * n, WINDOW, WINDOW)),
-                 ('stack', 'phase'), ('shares', 'taps')),
+        'zoom': lambda: (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * WINDOW, 2 * WINDOW), torch.rand(1, 4 * n, WINDOW, WINDOW)),
+                 ('seen',), ('shares', 'taps')),
     }
     return {n: made[n]() for n in names}
 
@@ -129,43 +136,42 @@ class Builder:
         y = self.run(self.cat(self.twice(y, e2), e2), net.up2)
         y = self.run(self.cat(self.twice(y, e1), e1), net.up1)
         y = self.run(self.cat(self.twice(y, e0), e0), net.up0)
-        numbers = mb.mul(x=self.run(whole, net.globals), y=net.spread.numpy(), name='numbers')
-        return mb.identity(x=self.run(y, net.maps), name='maps'), numbers
+        numbers = mb.mul(x=self.run(whole, net.globals), y=net.spread.numpy())
+        return self.run(y, net.maps), numbers
 
-    def watch(self, module, luma, chroma):
+    def watch(self, module, x):
         mb, net = self.mb, module.net
-        now, old = self.channels(luma, 0, 1), self.channels(luma, 1, len(watch.LAGS) - 1)
-        y = self.cat(self.scaled(now, 2.0, -1.0), self.scaled(mb.sub(x=old, y=now), 8.0))
-        c = self.cat(self.scaled(self.channels(chroma, 0, 2), 4.0), self.scaled(self.channels(chroma, 2, 4), 16.0))
-        x = self.cat(mb.pixel_unshuffle(x=y, downscale_factor=np.uint32(4)), mb.pixel_unshuffle(x=c, downscale_factor=np.uint32(2)))
-        x = mb.clip(x=x, alpha=-4.0, beta=4.0)
         e0 = self.run(x, net.stem)
         e1 = self.run(e0, net.down1)
         e2 = self.run(e1, net.down2)
         y = self.run(self.cat(self.twice(e2), e1), net.up1)
         y = self.run(self.cat(self.twice(y), e0), net.up0)
         cue = self.run(y, net.cue)
-        cues = mb.concat(values=[mb.sigmoid(x=self.channels(cue, 0, 1)), self.channels(cue, 1, 5)], axis=1, name='cues')
-        return cues, mb.identity(x=self.run(y, net.share), name='shares')
+        cues = mb.concat(values=[mb.sigmoid(x=self.channels(cue, 0, 1)), self.channels(cue, 1, 5)], axis=1)
+        return cues, self.run(y, net.share)
 
-    def zoom(self, net, stack, phase):
-        mb, n = self.mb, len(zoom.LAGS)
-        now, old = self.channels(stack, 0, 1), self.channels(stack, 1, n - 1)
-        x = self.cat(self.scaled(now, 2.0, -1.0), self.scaled(mb.sub(x=old, y=now), 8.0))
-        x = mb.pixel_unshuffle(x=mb.clip(x=x, alpha=-4.0, beta=4.0), downscale_factor=np.uint32(2))
-        x = self.run(self.run(self.cat(x, phase), net.stem), net.body)
+    def zoom(self, net, x):
+        mb = self.mb
+        x = self.run(self.run(x, net.stem), net.body)
         x = self.run(self.run(self.cat(x, self.twice(self.run(x, net.down))), net.up), net.tail)
-        return mb.identity(x=self.run(x, net.share), name='shares'), mb.identity(x=self.run(x, net.taps), name='taps')
+        return self.run(x, net.share), self.run(x, net.taps)
+
+
+def packed(module, inputs):
+    """What the Core ML form of ``module`` is given for these inputs."""
+    return (module.pack(*inputs),) if hasattr(module, 'pack') else tuple(inputs)
 
 
 def convert(name, module, inputs, names, results):
     import coremltools as ct
-    from coremltools.converters.mil.mil import Function, Program
+    from coremltools.converters.mil.mil import Function, Program, types
     build = Builder()
-    kinds = {n: build.mb.placeholder(shape=tuple(x.shape)) for n, x in zip(names, inputs)}
+    kinds = {n: build.mb.placeholder(shape=tuple(x.shape), dtype=types.fp16) for n, x in zip(names, packed(module, inputs))}
     program = Program()
     with Function(kinds, opset_version=ct.target.macOS15) as body:
-        body.set_outputs(list(getattr(build, name.split('_')[0])(module, *(body.inputs[n] for n in names))))
+        made = getattr(build, name.split('_')[0])(module, *(build.mb.cast(x=body.inputs[n], dtype='fp32') for n in names))
+        # In and out in half precision, the Neural Engine's own.
+        body.set_outputs([build.mb.cast(x=v, dtype='fp16', name=n) for n, v in zip(results, made)])
         program.add_function('main', body)
     return ct.convert(program, convert_to='mlprogram', compute_precision=ct.precision.FLOAT16,
                       minimum_deployment_target=ct.target.macOS15)
@@ -174,9 +180,11 @@ def convert(name, module, inputs, names, results):
 def check(path, module, inputs, names, results, units):
     """Time on each processor, and the largest difference from PyTorch."""
     import coremltools as ct
+    from one_vision_run import likely
+    inputs = likely(inputs)                 # as at the start of the app: soft shapes with grain, not white noise
     with torch.no_grad():
         truth = [t.numpy() for t in module(*inputs)]
-    feed = {n: x.numpy().astype(np.float32) for n, x in zip(names, inputs)}
+    feed = {n: x.numpy().astype(np.float32) for n, x in zip(names, packed(module, inputs))}
     out = {}
     for unit in units:
         model = ct.models.MLModel(str(path), compute_units=getattr(ct.ComputeUnit, unit))
@@ -203,6 +211,10 @@ def main():
     torch.manual_seed(0)
     report = {}
     for name, (module, inputs, names, results) in parts(a.weights, a.only.split(',')).items():
+        if a.weights is None:           # some layers start at nothing, and nothing always agrees with nothing
+            for layer in module.modules():
+                if isinstance(layer, nn.Conv2d) and not layer.weight.any():
+                    nn.init.normal_(layer.weight, 0, 0.02)
         path = out / f'one_vision_{name}.mlpackage'
         t = time.time()
         convert(name, module, inputs, names, results).save(str(path))
@@ -211,7 +223,10 @@ def main():
             report[name]['run'] = check(path, module, inputs, names, results, ('CPU_ONLY', 'CPU_AND_GPU', 'CPU_AND_NE'))
         print(name, json.dumps(report[name]), flush=True)
     (out / 'report.json').write_text(json.dumps(report, indent=1))
-    return 0
+    wrong = [f'{name} on {unit}: {result} {off:.3f}' for name, r in report.items() for unit, u in r.get('run', {}).items()
+             for result, off in u['largest_difference'].items() if not off <= 0.03]
+    print('answers that differ by more than 3 %:', '; '.join(wrong) or 'none')
+    return 1 if wrong else 0
 
 
 if __name__ == '__main__':

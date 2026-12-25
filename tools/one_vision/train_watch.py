@@ -1,9 +1,6 @@
 """Train the watch net on the clips of ``make_clips.py``."""
-import argparse
-import json
 import math
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -12,15 +9,25 @@ import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
+from fit import fit, halves, moved, options         # noqa: E402
 from make_clips import H, LAGS, W                   # noqa: E402
 from one_vision_watch import CELL, WatchNet, blend, pack    # noqa: E402
 
 
+FAINT = 8.0         # change of the picture by a mover, over the noise there: below it one in fifteen is found
+
+
 class Clips:
-    def __init__(self, folder, seed):
+    def __init__(self, folder, seed, gaps=0.1, often=0.7):
+        self.gaps = gaps            # share of pieces with a short or gappy past, as after a start
         d = Path(folder)
         self.seen, self.true = (np.load(d / f'{n}.npy', mmap_mode='r') for n in ('seen', 'true'))
         self.movers, self.mats = np.load(d / 'movers.npy'), np.load(d / 'mats.npy')
+        # How much each mover changes the picture (``make_clips.py --weigh``), beside its place, step and size.
+        self.strength = np.load(d / 'strength.npy')
+        # Fast flight over relief is where movers are missed: more often than it was drawn.
+        often = 1.0 + often * (np.load(d / 'speed.npy') > 3.0)
+        self.odds = often / often.sum()
         self.rng = np.random.default_rng(seed)
 
     def batch(self, b, size):
@@ -28,9 +35,8 @@ class Clips:
         luma = torch.empty(b, n, size, size)
         colour = torch.empty(b, 6, size // 2, size // 2)
         clean = torch.empty(b, 1, size, size)
-        inside = torch.empty(b, n, size, size)
-        movers = np.full((b, self.movers.shape[2], 5), np.nan, np.float32)
-        order = np.sort(r.integers(0, len(self.seen), b))
+        movers = np.full((b, self.movers.shape[2], 6), np.nan, np.float32)
+        order = np.sort(r.choice(len(self.seen), b, p=self.odds))
         for i, c in enumerate(order):
             m = int(r.integers(2))
             f = m * n
@@ -43,46 +49,59 @@ class Clips:
                 x, y = r.uniform(0, W - size), r.uniform(0, H - size)
             x, y = int(np.clip(x, 0, W - size)) // 4 * 4, int(np.clip(y, 0, H - size)) // 4 * 4
             yuv = self.seen[c, f:f + n]
-            Y, U, V = (yuv[:, :H].reshape(n, 1, H, W), yuv[:, H:H + H // 4].reshape(n, 1, H // 2, W // 2),
-                       yuv[:, H + H // 4:].reshape(n, 1, H // 2, W // 2))
-            Y, U, V = (torch.from_numpy(v.copy()).float() / 255.0 for v in (Y, U, V))
-            # Where a pixel of the picture now lies in each earlier one; the
-            # measured camera motion is never exact.
-            grids, half = [], []
-            gy, gx = np.mgrid[y:y + size, x:x + size].astype(np.float64)
-            hy, hx = np.mgrid[y // 2:(y + size) // 2, x // 2:(x + size) // 2].astype(np.float64) * 2 + 0.5
-            slip = math.exp(r.uniform(math.log(0.03), math.log(0.5)))
+            gy, gx = np.mgrid[y:y + size, x:x + size].astype(np.float32)
+            hy, hx = np.mgrid[y // 2:(y + size) // 2, x // 2:(x + size) // 2].astype(np.float32) * 2 + 0.5
+            uv = []
+            # The app's own error: median 0.07 pixel, 0.2 in the worst tenth; and now and then more.
+            slip = math.exp(r.uniform(math.log(0.03), math.log(0.25 if r.random() < 0.75 else 0.5)))
             for k in range(n):
+                # Where a pixel of the picture now lies in each earlier one; the
+                # measured camera motion is never exact.
                 P = np.linalg.inv(self.mats[c, f + k]) @ self.mats[c, f]
                 off = np.zeros(2) if k == 0 else r.normal(0, slip, 2)
                 lean = np.zeros((2, 2)) if k == 0 else r.normal(0, 0.6 * slip / W, (2, 2))
-                for px, py, out in ((gx, gy, grids), (hx, hy, half)):
-                    z = P[2, 0] * px + P[2, 1] * py + P[2, 2]
-                    sx = (P[0, 0] * px + P[0, 1] * py + P[0, 2]) / z + off[0] + lean[0, 0] * (px - W / 2) + lean[0, 1] * (py - H / 2)
-                    sy = (P[1, 0] * px + P[1, 1] * py + P[1, 2]) / z + off[1] + lean[1, 0] * (px - W / 2) + lean[1, 1] * (py - H / 2)
-                    out.append(np.stack([(2 * sx + 1) / W - 1, (2 * sy + 1) / H - 1], -1))
-            g = torch.from_numpy(np.stack(grids)).float()
-            o = torch.from_numpy(np.stack(half)).float()
-            ok = (g.abs().amax(-1) <= 1).float()
-            v = F.grid_sample(Y, g, mode='bicubic', padding_mode='border', align_corners=False)[:, 0].clamp(0, 1)
-            luma[i] = v * ok + v[:1] * (1 - ok)
-            inside[i] = ok
-            near = (o.abs().amax(-1) <= 1).float()
-            uv = [F.grid_sample(p, o, mode='bilinear', padding_mode='border', align_corners=False)[:, 0] - 0.5 for p in (U, V)]
-            uv = [p * near + p[:1] * (1 - near) for p in uv]
-            colour[i] = torch.stack([uv[0][0], uv[1][0], uv[0][2] - uv[0][0], uv[1][2] - uv[1][0], uv[0][4] - uv[0][0], uv[1][4] - uv[1][0]])
+                P = P / P[2, 2]
+                L = np.array([[lean[0, 0], lean[0, 1], off[0] - lean[0, 0] * W / 2 - lean[0, 1] * H / 2],
+                              [lean[1, 0], lean[1, 1], off[1] - lean[1, 0] * W / 2 - lean[1, 1] * H / 2]])
+
+                def laid(plane, px, py, scale, mode):
+                    """The piece of ``plane`` under these places, and which of them it shows."""
+                    z = np.float32(P[2, 0]) * px + np.float32(P[2, 1]) * py + 1.0
+                    at = [(np.float32(P[q, 0]) * px + np.float32(P[q, 1]) * py + np.float32(P[q, 2])) / z +
+                          np.float32(L[q, 0]) * px + np.float32(L[q, 1]) * py + np.float32(L[q, 2]) for q in (0, 1)]
+                    h, w = plane.shape
+                    at = [(v + 0.5) / scale - 0.5 for v in at]
+                    ok = (at[0] >= -0.5) & (at[0] <= w - 0.5) & (at[1] >= -0.5) & (at[1] <= h - 0.5)
+                    xa, ya = (int(np.clip(math.floor(v.min()) - 3, 0, m - 8)) for v, m in ((at[0], w), (at[1], h)))
+                    xb, yb = (int(np.clip(math.ceil(v.max()) + 4, q + 8, m)) for v, m, q in ((at[0], w, xa), (at[1], h, ya)))
+                    part = torch.from_numpy(plane[ya:yb, xa:xb].astype(np.float32))[None, None] / 255.0
+                    g = np.stack([(2 * (at[0] - xa) + 1) / (xb - xa) - 1, (2 * (at[1] - ya) + 1) / (yb - ya) - 1], -1)
+                    v = F.grid_sample(part, torch.from_numpy(g)[None], mode=mode, padding_mode='border', align_corners=False)
+                    return v[0, 0], torch.from_numpy(ok)
+
+                v, ok = laid(yuv[k, :H], gx, gy, 1, 'bicubic')
+                luma[i, k] = v.clamp(0, 1) if k == 0 else torch.where(ok, v.clamp(0, 1), luma[i, 0])
+                pair = [laid(yuv[k, at:at + H // 4].reshape(H // 2, W // 2), hx, hy, 2, 'bilinear') for at in (H, H + H // 4)]
+                uv.append(torch.stack([v - 0.5 if k == 0 else torch.where(ok, v - 0.5, uv[0][q]) for q, (v, ok) in enumerate(pair)]))
+            # After a start, or with pictures missed, the app gives a place the
+            # nearest picture there is (``History.pick``).
+            if self.gaps and r.random() < self.gaps:
+                known = int(r.integers(1, n - 1))
+                have = [min(k, known) for k in range(n)] if r.random() < 0.67 else [0, 2, 2, 3, 4]
+                luma[i], uv = luma[i, have].clone(), [uv[k] for k in have]
+            colour[i] = torch.cat([uv[0], uv[2] - uv[0], uv[4] - uv[0]])
             clean[i, 0] = torch.from_numpy(self.true[c, m, y:y + size, x:x + size].copy()).float() / 255.0
-            t = q.copy()
+            t = np.concatenate([q, self.strength[c, m][:, None]], 1)
             t[:, 0] -= x
             t[:, 1] -= y
             if r.random() < 0.5:
-                luma[i], colour[i], clean[i], inside[i] = (v.flip(-1) for v in (luma[i], colour[i], clean[i], inside[i]))
+                luma[i], colour[i], clean[i] = (v.flip(-1) for v in (luma[i], colour[i], clean[i]))
                 t[:, 0], t[:, 2] = size - 1 - t[:, 0], -t[:, 2]
             if r.random() < 0.5:
-                luma[i], colour[i], clean[i], inside[i] = (v.transpose(-1, -2).clone() for v in (luma[i], colour[i], clean[i], inside[i]))
-                t = t[:, [1, 0, 3, 2, 4]]
+                luma[i], colour[i], clean[i] = (v.transpose(-1, -2).clone() for v in (luma[i], colour[i], clean[i]))
+                t = t[:, [1, 0, 3, 2, 4, 5]]
             movers[i] = t
-        return luma, colour, clean, inside, movers
+        return (luma, colour, clean, *target(movers, luma, clean, size))
 
 
 def target(movers, luma, clean, size):
@@ -93,18 +112,19 @@ def target(movers, luma, clean, size):
     skip = np.zeros((b, 1, n, n), np.float32)
     cy, cx = np.mgrid[:n, :n]
     for i in range(b):
-        for x, y, vx, vy, s in movers[i]:
+        for x, y, vx, vy, s, much in movers[i]:
             if not np.isfinite(x) or not (-8 < x < size + 8 and -8 < y < size + 8):
                 continue
             px, py = (x + 0.5) / CELL - 0.5, (y + 0.5) / CELL - 0.5
             spread = max(0.8, 0.14 * s / CELL + 0.6)
             g = np.exp(-((cx - px) ** 2 + (cy - py) ** 2) / (2 * spread ** 2))
             ix, iy = int(round(px)), int(round(py))
-            # Things that cannot be told from the ground, or that hardly
+            # Things that cannot be told from the noise, or that hardly
             # creep, are neither asked for nor held against the net.
             r = int(max(2, s / 2 + 1))
             xa, xb, ya, yb = max(0, int(x) - r), min(size, int(x) + r + 1), max(0, int(y) - r), min(size, int(y) + r + 1)
-            faint = xb > xa and yb > ya and float(clean[i, 0, ya:yb, xa:xb].std()) < 0.8 / 255
+            off = 255 * float((luma[i, 0, ya:yb, xa:xb] - clean[i, 0, ya:yb, xa:xb]).square().mean().sqrt()) if xb > xa and yb > ya else 1.0
+            faint = much < FAINT * max(off, 1.0)
             if faint or math.hypot(vx, vy) < 0.18 or not (0 <= ix < n and 0 <= iy < n):
                 skip[i, 0] = np.maximum(skip[i, 0], (g > 0.02))
                 continue
@@ -121,13 +141,12 @@ def target(movers, luma, clean, size):
     return tuple(torch.from_numpy(v) for v in (heat, value, there, skip))
 
 
-def losses(net, data, size):
-    luma, colour, clean, inside, movers = data
+def losses(net, data):
+    luma, colour, clean, heat, value, there, skip = data
     x = pack(luma, colour)
-    with torch.autocast('cpu', torch.bfloat16):
+    with halves(luma.device.type):
         cue, share = net(x.to(memory_format=torch.channels_last))
     cue, share = cue.float(), share.float()
-    heat, value, there, skip = target(movers, luma, clean, size)
     p = torch.sigmoid(cue[:, :1]).clamp(1e-5, 1 - 1e-5)
     peak = (heat > 0.999).float()
     plus = -((1 - p) ** 2 * torch.log(p) * peak)
@@ -135,7 +154,7 @@ def losses(net, data, size):
     count = peak.sum().clamp_min(1.0)
     find = (plus.sum() + minus.sum()) / count
     on = (there > 0.3).float()
-    e = F.smooth_l1_loss(cue[:, 1:] * torch.tensor([1, 1, 1, 1, 1.0]).view(1, 5, 1, 1), value, reduction='none', beta=0.2)
+    e = F.smooth_l1_loss(cue[:, 1:], value, reduction='none', beta=0.2)
     where = (e[:, :2] * on).sum() / on.sum().clamp_min(1)
     step = (e[:, 2:4] * on).sum() / on.sum().clamp_min(1)
     big = (e[:, 4:] * on).sum() / on.sum().clamp_min(1)
@@ -145,14 +164,14 @@ def losses(net, data, size):
     calm = ((out - clean).abs() * weight).mean()
     now = ((luma[:, :1] - clean).abs() * weight).mean()
     total = find + 0.5 * where + 0.3 * step + 0.1 * big + 6.0 * calm
-    return total, {'find': find.item(), 'where': where.item(), 'step': step.item(), 'calm': (calm / now).item()}, (p, heat, skip)
+    return total, {'find': find.detach(), 'where': where.detach(), 'step': step.detach(), 'calm': (calm / now).detach()}, (p, heat, skip)
 
 
 def curve(rows):
     """Share of movers found when one false cue per ten megapixels, and one per
     megapixel, are allowed."""
     hits, false, asked, pixels = [], [], 0, 0
-    for p, heat, skip in rows:
+    for p, heat, skip in ([v.cpu() for v in r] for r in rows):
         top = (p == F.max_pool2d(p, 5, 1, 2)) & (p > 0.02)
         close = F.max_pool2d((heat > 0.999).float(), 5, 1, 2) > 0
         asked += int((heat > 0.999).sum())
@@ -161,7 +180,7 @@ def curve(rows):
         pixels += p.numel() * CELL ** 2
     false = np.sort(false)[::-1]
     out = {}
-    for name, per in (('at 0.1 per megapixel', 0.1), ('at 1 per megapixel', 1.0)):
+    for name, per in (('at 0.1 per megapixel', 0.1), ('at 0.3 per megapixel', 0.3), ('at 1 per megapixel', 1.0)):
         k = int(per * pixels / 1e6)
         bar = false[k] if k < len(false) else 0.02
         out[name] = round(float(np.mean(np.array(hits) > bar)), 3)
@@ -169,58 +188,23 @@ def curve(rows):
     return out | {'asked': asked}
 
 
+def source(a, seed):
+    return Clips(a.train, seed), a.batch, a.size
+
+
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument('--train', required=True)
-    p.add_argument('--held', required=True)
-    p.add_argument('--out', required=True)
-    p.add_argument('--hours', type=float, default=1.0)
-    p.add_argument('--batch', type=int, default=16)
+    p = options(1.5e-3, 16)
     p.add_argument('--size', type=int, default=192)
-    p.add_argument('--rate', type=float, default=1.5e-3)
-    p.add_argument('--start')
+    p.add_argument('--rounds', type=int, default=60, help='scoring: eight pieces of 352 x 352 each')
     a = p.parse_args()
-    torch.set_num_threads(4)
-    torch.manual_seed(2)
-    train, held = Clips(a.train, 1), Clips(a.held, 2)
-    fixed = [held.batch(16, a.size) for _ in range(20)]
-    net = WatchNet().to(memory_format=torch.channels_last)
-    if a.start:
-        net.load_state_dict(torch.load(a.start, weights_only=True)['net'])
-    print('numbers in the net', sum(q.numel() for q in net.parameters()), 'clips', len(train.seen), flush=True)
-    opt = torch.optim.AdamW(net.parameters(), lr=a.rate, weight_decay=1e-4)
-    average = {k: v.clone() for k, v in net.state_dict().items()}
-    start, step, best, run = time.time(), 0, 1e9, {}
-    while (share := (time.time() - start) / (3600 * a.hours)) < 1:
-        for q in opt.param_groups:
-            q['lr'] = a.rate * min(1.0, (step + 1) / 200) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * share)))
-        net.train()
-        loss, part, _ = losses(net, train.batch(a.batch, a.size), a.size)
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), 2.0)
-        opt.step()
+
+    def score(net):
+        held = Clips(a.held, 2, gaps=0.0, often=0.0)        # with a full past, and the same pieces every time
         with torch.no_grad():
-            k = min(0.998, (step + 1) / (step + 10))
-            for n, v in net.state_dict().items():
-                average[n] = average[n] * k + v * (1 - k) if v.is_floating_point() else v.clone()
-        for n, v in part.items():
-            run[n] = run.get(n, v) * 0.98 + 0.02 * v
-        step += 1
-        if step % 300 == 0:
-            now = {k: v.clone() for k, v in net.state_dict().items()}
-            net.load_state_dict(average)
-            net.eval()
-            with torch.no_grad():
-                rows = [losses(net, f, a.size) for f in fixed]
-            score = {n: round(float(np.mean([r[1][n] for r in rows])), 4) for n in rows[0][1]}
-            total = float(np.mean([float(r[0]) for r in rows]))
-            print(json.dumps({'step': step, 'minutes': round((time.time() - start) / 60, 1), 'train': {n: round(v, 4) for n, v in run.items()},
-                              'held': score, 'loss': round(total, 4), 'found': curve([r[2] for r in rows])}), flush=True)
-            if total < best:
-                best = total
-                torch.save({'net': net.state_dict(), 'step': step, 'held': score}, a.out)
-            net.load_state_dict(now)
+            rows = [losses(net, moved(held.batch(8, 352), a.device)) for _ in range(a.rounds)]
+        got = {n: round(float(np.mean([float(r[1][n]) for r in rows])), 4) for n in rows[0][1]}
+        return float(np.mean([float(r[0]) for r in rows])), got | {'found': curve([r[2] for r in rows])}
+    fit(WatchNet(), source, lambda net, d, step: losses(net, d)[:2], score, a, 1e-4, 2.0)
 
 
 if __name__ == '__main__':

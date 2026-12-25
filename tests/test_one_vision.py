@@ -7,7 +7,10 @@ come from the arithmetic around them.
 import math
 import sys
 import tempfile
+import threading
+import time
 import unittest
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -27,7 +30,7 @@ import one_vision_coreml as coreml                              # noqa: E402
 import one_vision_run as run                                    # noqa: E402
 import one_vision_watch as watch                                # noqa: E402
 import one_vision_zoom as zoom                                  # noqa: E402
-from one_vision_align import Fitter, History, scaled            # noqa: E402
+from one_vision_align import Camera, Fitter, History, scaled            # noqa: E402
 from one_vision_ops import Plain                                # noqa: E402
 import one_vision_ops as kernels                                # noqa: E402
 from one_vision_engine import OneVision                         # noqa: E402
@@ -94,10 +97,10 @@ class Arithmetic(unittest.TestCase):
 
     def test_the_zoom_invents_no_brightness(self):
         torch.manual_seed(2)
-        stack, share, taps = torch.rand(1, 8, 64, 64), 5 * torch.randn(1, 32, 32, 32), 3 * torch.randn(1, 4 * zoom.TAPS, 32, 32)
+        stack, share, taps = torch.rand(1, 8, 64, 64), 5 * torch.randn(1, 32, 32, 32), 3 * torch.randn(1, 8 * zoom.TAPS, 32, 32)
         flat = zoom.merge(stack, share)
         self.assertTrue((flat <= stack.amax(1, keepdim=True) + 1e-5).all() and (flat >= stack.amin(1, keepdim=True) - 1e-5).all())
-        out = zoom.filtered(flat, taps)
+        out = zoom.filtered(flat, taps, stack[:, :1])
         around = torch.nn.functional.unfold(torch.nn.functional.pad(flat, (2,) * 4, mode='replicate'), 5).view(1, 25, 64, 64)
         low, high = around.amin(1, keepdim=True), around.amax(1, keepdim=True)
         room = zoom.ROOM * (high - low) + 1e-5
@@ -110,20 +113,28 @@ class Arithmetic(unittest.TestCase):
         net = zoom.ZoomNet().eval()
         stack = torch.rand(1, 8, 32, 32)
         with torch.no_grad():
-            share, taps = net(stack, torch.zeros(1, 16, 16, 16))
+            share, taps = net(stack, torch.zeros(1, 32, 16, 16))
             self.assertLess(float((zoom.make(stack, share, taps) - zoom.merge(stack, share)).abs().max()), 1e-6)
+
+    def test_packed_outside_or_inside_is_the_same(self):
+        """Core ML gets the packed input; PyTorch gets the frames."""
+        for name, x in (('watch', (torch.rand(1, 5, 64, 96), torch.rand(1, 6, 32, 48))), ('zoom', (torch.rand(1, 8, 64, 64), torch.rand(1, 32, 32, 32)))):
+            module = coreml.parts(None, (name,))[name][0]
+            with torch.no_grad():
+                for a, b in zip(module(*x), module.decide(*coreml.packed(module, x))):
+                    self.assertTrue(torch.equal(a, b))
 
     def test_sizes_of_the_answers(self):
         for name, (net, x, _, results) in coreml.parts().items():
             if name.startswith('watch'):
                 x = torch.rand(1, 5, 64, 96), torch.rand(1, 6, 32, 48)
             if name == 'zoom':
-                x = torch.rand(1, 8, 64, 64), torch.rand(1, 16, 32, 32)
+                x = torch.rand(1, 8, 64, 64), torch.rand(1, 32, 32, 32)
             with torch.no_grad():
                 out = net(*x)
             self.assertEqual(len(out), len(results))
             want = {'air': [(1, 2, 68, 120), (1, 5, 1, 1)], 'watch': [(1, 6, 16, 24), (1, 20, 16, 24)],
-                    'zoom': [(1, 32, 32, 32), (1, 100, 32, 32)]}[name.split('_')[0]]
+                    'zoom': [(1, 32, 32, 32), (1, 200, 32, 32)]}[name.split('_')[0]]
             self.assertEqual([tuple(o.shape) for o in out], want)
 
 
@@ -148,6 +159,21 @@ class Alignment(unittest.TestCase):
             self.assertGreater(self.error(np.eye(3), E), 0.4)
             self.assertLess(self.error(scaled(back, 0.25), E), 0.12)
 
+    def test_grain_alone_is_no_camera_motion(self):
+        rng, camera = np.random.default_rng(3), Camera()
+        for i in range(12):
+            r = camera.update(np.clip(rng.normal(90, 1.5, (540, 960)), 0, 255).astype(np.uint8))
+            self.assertFalse(r.ok and r.shift_px > 12.0, (i, r.model, r.shift_px))
+
+    def test_faint_ground_moving_fast_stays_followed(self):
+        rng, camera = np.random.default_rng(4), Camera()
+        ground = 90.0 + 0.012 * (cv2.GaussianBlur(rng.normal(0, 1, (560, 1300)), (0, 0), 3.0) * 600.0)
+        right = 0
+        for i in range(12):
+            r = camera.update(np.clip(ground[:540, 20 * i:960 + 20 * i] + rng.normal(0, 0.4, (540, 960)), 0, 255).astype(np.uint8))
+            right += r.ok and abs(abs(r.H[0, 2]) - 20.0) < 4.0
+        self.assertGreaterEqual(right, 9)
+
     def test_an_exposure_change_is_told_from_a_move(self):
         # Exactly on a whole pixel, and off it.
         for E in (np.eye(3), np.array([[1, 0, 0.7], [0, 1, 0.4], [0, 0, 1.0]])):
@@ -161,12 +187,14 @@ class Alignment(unittest.TestCase):
         self.assertAlmostEqual(gain, 0.9, delta=0.01)
         self.assertAlmostEqual(more, 6.0, delta=1.5)
 
-    def test_a_worse_fit_is_not_taken(self):
-        now, _ = self.shifted(np.eye(3))
-        other = torch.from_numpy(texture(360, 640, seed=9)).float()[None, None]
-        pool = lambda v, _: kernels.coarse(v)
-        (back,), _ = Fitter(Plain(CPU)).fit(pool(now, 4), [pool(other, 4)], [np.eye(3)])
-        self.assertLess(self.error(scaled(back, 0.25), np.eye(3)), 6.0)
+    def test_a_fit_never_ends_worse_than_it_began(self):
+        ops = Plain(CPU)
+        cost = lambda a, b, back, light: float(ops.fit_round(ops.fit_start(a), b, [back], [light], None)[0][0, 11])
+        now = kernels.coarse(torch.from_numpy(texture(360, 640)).float()[None, None])
+        for seed in range(3, 9):                    # pictures of somewhere else: nothing to be found
+            other = kernels.coarse(torch.from_numpy(texture(360, 640, seed=seed)).float()[None, None])
+            (back,), (light,) = Fitter(ops).fit(now, [other], [np.eye(3)])
+            self.assertLessEqual(cost(now, other, back, light), cost(now, other, np.eye(3), (1.0, 0.0)) + 1e-6)
 
     def test_the_past_is_dropped_when_the_camera_is_lost(self):
         h = History(Plain(CPU))
@@ -214,11 +242,19 @@ class Tracking(unittest.TestCase):
         self.assertAlmostEqual(last.vx, 60, delta=12)
 
     def test_something_that_trembles_on_the_spot_is_not_reported(self):
-        t, rng = Tracker(), np.random.default_rng(1)
-        for i in range(90):
-            way = rng.uniform(0, 6.3)
-            thing = (100 + rng.normal(0, 1), 90 + rng.normal(0, 1), 1.5 * math.cos(way), 1.5 * math.sin(way), 10, 0.6)
-            self.assertEqual(t.update(cues([thing]), np.eye(3), i / 30.0, self.SHAPE), [])
+        for seed in range(20):
+            t, rng = Tracker(), np.random.default_rng(seed)
+            for i in range(90):
+                way = rng.uniform(0, 6.3)
+                thing = (100 + rng.normal(0, 1), 90 + rng.normal(0, 1), 1.5 * math.cos(way), 1.5 * math.sin(way), 10, 0.6)
+                self.assertEqual(t.update(cues([thing]), np.eye(3), i / 30.0, self.SHAPE), [])
+
+    def test_a_late_frame_does_not_slow_a_coasting_track(self):
+        t = Tracker()
+        for i in range(30):
+            t.update(cues([(60 + 2 * i, 80, 2, 0, 10, 0.8)]), np.eye(3), i / 30.0, self.SHAPE)
+        r = t.update(cues([]), np.eye(3), 33 / 30.0, self.SHAPE)
+        self.assertAlmostEqual(r[0].vx, 60, delta=6)
 
     def test_single_flashes_are_not_reported(self):
         t, rng = Tracker(), np.random.default_rng(2)
@@ -297,6 +333,8 @@ class Engine(SmallExamples):
             e.process(wide[:, 30 * i:30 * i + 640], i / 30.0)
         self.assertEqual(len(e.history.past), 6)
         e.process(255 - picture(seed=8), 6 / 30.0)
+        self.assertEqual(len(e.history.past), 6)            # it might be a damaged picture
+        e.process(255 - picture(seed=8), 7 / 30.0)
         self.assertTrue(e.cut)
         self.assertEqual(len(e.history.past), 1)
 
@@ -312,8 +350,8 @@ class Engine(SmallExamples):
         e.look_at(300, 200)
         for i in range(1, 6):
             r = e.process(wide[50:434, 100 + 6 * i:740 + 6 * i], i / 30.0)
-        self.assertAlmostEqual(e.where[0], 300 - 24, delta=1.0)
-        self.assertAlmostEqual(r.zoom.x, 300 - 24, delta=1.5)
+        self.assertAlmostEqual(e.where[0], 300 - 30, delta=1.0)
+        self.assertAlmostEqual(r.zoom.x, 300 - 30, delta=1.5)
         self.assertEqual(r.zoom.image.shape, (640, 640, 3))
 
     def test_the_window_shows_the_chosen_place(self):
@@ -355,10 +393,154 @@ class Engine(SmallExamples):
             e.follow(4)
             self.assertFalse(e.process(picture(), 0.0).zoom.lost)
             seen = []
-            r = e.process(picture(), 0.034)
+            r = e.process(np.roll(picture(), 1, 1), 0.034)
         self.assertTrue(r.zoom.lost)
         self.assertEqual(r.zoom.note, 'TARGET LOST')
         self.assertAlmostEqual(r.zoom.x, 300, delta=1.5)
+
+    def test_the_haze_net_cannot_take_out_more_than_the_dark_ground_shows(self):
+        from one_vision_engine import SeeingAir
+        frame = picture()
+        frame[np.arange(len(frame)) % 8 < 3] //= 20         # something nearly black everywhere
+
+        def liar(seen, told):                       # "thick air everywhere", whatever it is shown
+            return torch.full((1, 2, *air.GRID), 9.0) * torch.tensor([1.0, -1.0]).view(1, 2, 1, 1), torch.zeros(1, 5, 1, 1)
+        eyes = SeeingAir(liar, 'cpu', steady=False)
+        self.addCleanup(eyes.close)
+        for i in range(2):
+            veil = eyes.process(frame, i / 30.0).air.veil
+        self.assertLess(float(np.percentile(veil, 95)), 0.1)
+
+    def test_averaging_off_shows_this_frame_alone(self):
+        e = self.engine(look='night')
+        e.calm = False
+        for i in range(4):
+            f = np.clip(picture() + np.random.default_rng(i).normal(0, 6, (384, 640, 3)), 0, 255).astype(np.uint8)
+            r = e.process(f, i / 30.0)
+        self.assertEqual(r.looks, 1.0)
+        self.assertTrue(torch.equal(e.calmed[0], e.history.past[0].y))
+
+    def test_night_lifts_a_dark_picture_and_leaves_a_bright_one(self):
+        e = self.engine(look='night')
+        for f, low, high in ((picture() // 10, 1.8, 9.0), (picture(), 0.9, 1.35)):
+            e.reset()
+            for i in range(3):
+                r = e.process(f, i / 30.0)
+            self.assertGreater(r.image.mean() / f.mean(), low)
+            self.assertLess(r.image.mean() / f.mean(), high)
+
+    def test_the_nets_are_given_what_they_were_trained_on(self):
+        """``make_clips`` and ``make_zoom`` keep video-range planes of 0..255; the training divides by 255."""
+        e, got = self.engine(look='natural'), {}
+        for name in ('watch', 'zoom'):
+            ask = e.nets[name]
+            e.nets[name] = mock.Mock(side_effect=lambda *x, n=name, a=ask: (got.__setitem__(n, [v.clone() for v in x]), a(*x))[1], used='')
+        f = picture()
+        f[100:200, 100:200] = (40, 60, 220)
+        e.look_at(150, 150)
+        e.process(f, 0.0)
+        yuv = cv2.cvtColor(f, cv2.COLOR_BGR2YUV_I420).astype(np.float32) / 255.0
+        h, w = f.shape[:2]
+        colour = yuv[h:].reshape(2, h // 2, w // 2) - 0.5
+        luma, chroma = (v.numpy()[0] for v in got['watch'])
+        grey = np.ones((h, w), bool)
+        grey[96:204, 96:204] = False            # the app weighs strong colours a little differently
+        self.assertLess(float(np.abs(luma[0] - yuv[:h])[grey].max()), 2.5 / 255)
+        self.assertLess(float(np.abs(chroma[:2] - colour).mean()), 1.5 / 255)
+        self.assertLess(float(np.abs(chroma[2:]).max()), 1e-3)          # nothing has changed yet
+        stack = got['zoom'][0].numpy()[0, 0]
+        x0, y0 = (int(math.floor(v - 160)) for v in (np.clip(150, 160, w - 161), np.clip(150, 160, h - 161)))
+        small = cv2.resize(stack, (320, 320), interpolation=cv2.INTER_AREA)
+        d = np.abs(small - yuv[y0:y0 + 320, x0:x0 + 320])[grey[y0:y0 + 320, x0:x0 + 320]]
+        self.assertLess(float(d.mean()), 2.0 / 255)
+
+    def test_a_followed_mover_stays_sharp_in_the_close_view(self):
+        e = self.engine(look='natural', detect=True)
+        ground = picture(seed=5) // 4 + 40
+        at = lambda i: (250.0 + 3 * i, 200.0 - 2 * i)
+        now = [0]
+        seen = lambda *a: [Seen(1, *at(now[0]), 9.0, 90.0, -60.0, 9.0, False, 1.0)]
+        with mock.patch.object(e.tracker, 'update', side_effect=seen):
+            e.follow(1)
+            for i in range(18):
+                now[0] = i
+                f = ground.copy()
+                x, y = map(int, at(i))
+                f[y - 4:y + 5, x - 4:x + 5] = 240
+                z = e.process(f, i / 30.0).zoom
+        x, y = (int(round(2 * (a - b) + 320)) for a, b in zip(at(17), (z.x, z.y)))
+        self.assertGreater(float(z.image[y - 4:y + 5, x - 4:x + 5].mean()), 225)
+
+    def test_the_close_view_shows_the_place_even_in_a_corner(self):
+        for x, y in ((30, 30), (610, 30), (30, 354), (610, 354)):
+            f = picture() // 4
+            f[y - 3:y + 4, x - 3:x + 4] = 255
+            for width in app.CLOSE:
+                e = self.engine(look='natural')
+                e.width = width
+                e.look_at(x, y)
+                z = e.process(f, 0.0).zoom
+                self.assertEqual(z.raw.shape[:2], (2 * min(width, 320),) * 2)
+                self.assertGreater(int(z.raw.max()), 200, (x, y, width))
+                self.assertLess(abs(x - z.x), z.width / 2)
+
+    def test_the_night_close_view_is_as_bright_as_the_picture(self):
+        """With a feed of the size of the picture and with a larger one."""
+        rng = np.random.default_rng(8)
+        dark = 14.0 + 0.10 * cv2.GaussianBlur(picture(seed=8), (0, 0), 4.0)
+        for limit in (640, 320):
+            e = self.engine(look='night')
+            e.clear.max_width = limit
+            e.look_at(0.45 * limit, 0.5 * limit * 0.6)
+            for i in range(6):
+                r = e.process(np.clip(dark + rng.normal(0, 3, dark.shape), 0, 255).astype(np.uint8), i / 30.0)
+            z, k = r.zoom, 640 / r.image.shape[1]
+            half = z.width / 2
+            x0, y0 = z.x + 0.5 - half, z.y + 0.5 - half
+            m = np.array([[1 / (2 * k), 0, x0 + 0.5 / (2 * k) - 0.5], [0, 1 / (2 * k), y0 + 0.5 / (2 * k) - 0.5]])
+            same = cv2.warpAffine(r.image, m, z.image.shape[1::-1], flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+            a, b = (cv2.GaussianBlur(v.astype(np.float32), (0, 0), 8.0)[40:-40, 40:-40] for v in (z.image, same))
+            self.assertGreater(float(b.mean()), 1.5 * float(dark.mean()))
+            self.assertLess(float(np.sqrt(((a - b) ** 2).mean())), 4.0, limit)
+
+    def test_the_night_picture_stays_as_bright_when_the_camera_opens_up(self):
+        rng = np.random.default_rng(9)
+        light = lambda i, ramp: 2.0 ** (0.7 * float(np.clip((i - 12) / (20.0 if ramp else 1.0), 0.0, 1.0)))
+        scene = (0.02 + 0.10 * (picture(seed=9) / 255.0) ** 2.2)            # in light, not in code values
+        for ramp in (False, True):
+            e, shown = self.engine(look='night'), []
+            for i in range(36):
+                f = 255.0 * np.clip(scene * light(i, ramp), 0, 1) ** (1 / 2.2)
+                r = e.process(np.clip(f + rng.normal(0, 1.5, f.shape), 0, 255).astype(np.uint8), i / 30.0)
+                shown.append(float(np.median(r.image)))
+            off = np.abs(np.log2(np.array(shown[11:]) / shown[11]) * 2.2)
+            self.assertLess(float(off.max()), 0.25, ramp)
+
+    def test_night_may_follow_natural_at_any_frame(self):
+        e = self.engine(look='natural')
+        e.process(picture(), 0.0)
+        e.look = 'night'
+        self.assertEqual(e.process(np.roll(picture(), 2, 1), 0.033).image.shape, (384, 640, 3))
+
+    def test_a_click_on_an_older_picture_finds_its_ground(self):
+        """While the next picture is made the pilot still clicks on the last one."""
+        e, wide = self.engine(look='natural'), picture(500, 1200, seed=4)
+        for i in range(4):
+            r = e.process(wide[50:434, 100 + 6 * i:740 + 6 * i], i / 30.0)
+            seen = r.stamp if i == 2 else seen if i else None
+        e.look_at(300, 200, seen)
+        e.process(wide[50:434, 124:764], 4 / 30.0)
+        self.assertAlmostEqual(e.where[0], 300 - 12, delta=1.0)
+
+    def test_a_lost_mover_is_taken_up_again_only_when_it_is_that_one(self):
+        e = self.engine(look='natural')
+        e.size, e.where, e.held = (1080, 1920, 3), (500.0, 400.0), (1.0, 150.0, 0.0, 20.0)
+        def seen(n, x, vx, size=20.0, age=0.5):
+            return Seen(n, x, 400.0, size, vx, 0.0, 9.0, False, age)
+        self.assertEqual(e._again([seen(5, 650, 150)], 2.0).id, 5)
+        for others in ([seen(5, 650, -150)], [seen(5, 650, 150, 60.0)], [seen(5, 650, 150, age=0.2)], [seen(5, 650, 150, age=1.5)],
+                       [seen(5, 800, 150)], [seen(5, 660, 150), seen(6, 630, 150)]):
+            self.assertIsNone(e._again(others, 2.0))
 
     def test_wrong_input_is_refused(self):
         with self.assertRaises(ValueError):
@@ -370,15 +552,30 @@ class Running(SmallExamples):
         with tempfile.TemporaryDirectory() as empty, self.assertRaises(FileNotFoundError):
             Net('air', 'cpu', empty)
 
+    def test_the_inputs_live_until_core_ml_lets_go(self):
+        gone, theirs = [], []
+
+        class Model:
+            def predict(self, feed):
+                theirs.append(list(feed.values()))
+                return {'maps': np.zeros((1, 2, 68, 120), np.float32), 'numbers': np.zeros((1, 5, 1, 1), np.float32)}
+        net = Net('air', 'cpu', Folder.get(), try_coreml=False)
+        x = [torch.rand(s, dtype=torch.float64) for s in net.shapes]
+        for i in range(3):
+            net._coreml(Model(), x)
+            weakref.finalize(theirs[-1][0], lambda i=i: gone.append((i, threading.current_thread() is threading.main_thread())))
+        t = threading.Thread(target=theirs.clear)       # as Core ML does it, some time later
+        t.start()
+        t.join()
+        self.assertEqual(gone, [])
+        net._coreml(Model(), x)
+        self.assertEqual(sorted(gone), [(0, True), (1, True), (2, True)])
+        self.assertEqual(len(net.held.feeds), 1)
+
     def test_a_processor_with_another_answer_is_refused(self):
         class Model:
             def __init__(self, path, compute_units):
                 self.wrong = compute_units == 'CPU_AND_NE'
-
-            def get_compiled_model_path(self):
-                made = Path(home) / 'made.mlmodelc'
-                made.mkdir(exist_ok=True)
-                return str(made)
 
             def predict(self, feed):
                 with torch.no_grad():
@@ -387,7 +584,7 @@ class Running(SmallExamples):
         truth = coreml.parts(Folder.get(), ('air',))['air'][0]
         (Folder.get() / 'one_vision_air.mlpackage').mkdir(exist_ok=True)
         self.addCleanup((Folder.get() / 'one_vision_air.mlpackage').rmdir)
-        fake = SimpleNamespace(models=SimpleNamespace(MLModel=Model, CompiledMLModel=Model),
+        fake = SimpleNamespace(models=SimpleNamespace(CompiledMLModel=Model, utils=SimpleNamespace(compile_model=lambda a, b: Path(b).mkdir())),
                                ComputeUnit=SimpleNamespace(CPU_AND_NE='CPU_AND_NE', CPU_AND_GPU='CPU_AND_GPU'))
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(sys.modules, coremltools=fake), \
                 mock.patch.object(run, 'CACHE', Path(home) / 'kept'):
@@ -396,6 +593,44 @@ class Running(SmallExamples):
         self.assertEqual(net.report['neural engine']['not used'], 'its answer differs')
         self.assertNotEqual(net.kind, 'neural engine')
         self.assertNotIn('not used', net.report['gpu (Core ML)'])
+
+    def test_the_neural_engine_is_named_only_when_it_is_used(self):
+        truth = coreml.parts(Folder.get(), ('air',))['air'][0]
+        for where, wanted in (('CPU', False), ('NeuralEngine', True)):
+            model = SimpleNamespace(predict=lambda feed: dict(zip(('maps', 'numbers'), (
+                v.detach().numpy() for v in truth(*map(torch.from_numpy, feed.values()))))))
+            (Folder.get() / 'one_vision_air.mlpackage').mkdir(exist_ok=True)
+            with mock.patch.dict(sys.modules, coremltools=SimpleNamespace()), mock.patch.object(run, 'NEARLY', 1e6), \
+                    mock.patch.object(run, 'load', lambda ct, package, unit: (model, package)), \
+                    mock.patch.object(run, 'planned', lambda ct, compiled, unit: {where: 1.0}):
+                net = Net('air', 'cpu', Folder.get())
+            (Folder.get() / 'one_vision_air.mlpackage').rmdir()
+            self.assertEqual(net.kind == 'neural engine', wanted)
+            self.assertEqual('not used' in net.report['neural engine'], not wanted)
+
+    def test_shared_memory_is_used_only_when_it_answers_the_same_and_faster(self):
+        truth = coreml.parts(Folder.get(), ('air',))['air'][0]
+
+        class Slow:
+            def predict(self, feed):
+                time.sleep(0.05)
+                return dict(zip(('maps', 'numbers'), (v.detach().numpy() for v in truth(*map(torch.from_numpy, feed.values())))))
+
+        class Shared:
+            def __init__(self, *_):
+                pass
+
+            def run(self, x, device, more=0.0):
+                return [v + self.more for v in truth(*x)]
+        (Folder.get() / 'one_vision_air.mlpackage').mkdir(exist_ok=True)
+        for more, wanted in ((0.0, True), (0.3, False)):
+            Shared.more = more
+            with mock.patch.dict(sys.modules, coremltools=SimpleNamespace()), mock.patch.object(run, 'NEARLY', 1e6), \
+                    mock.patch.object(run, 'Direct', Shared), mock.patch.object(run, 'planned', lambda *_: {}), \
+                    mock.patch.object(run, 'load', lambda ct, package, unit: (Slow(), package)):
+                net = Net('air', 'cpu', Folder.get())
+            self.assertEqual(isinstance(net.model, Shared), wanted, net.report)
+        (Folder.get() / 'one_vision_air.mlpackage').rmdir()
 
 
 class GpuSteps(unittest.TestCase):
@@ -423,7 +658,8 @@ class GpuSteps(unittest.TestCase):
             class Broken:
                 def __getattr__(self, k, real=self.library):
                     run = getattr(real, k)
-                    return lambda *a, threads: run(*a, threads=threads * 3 // 4 if k == name else threads)
+                    fewer = lambda t: t * 3 // 4 if isinstance(t, int) else (*t[:-1], t[-1] * 3 // 4)
+                    return lambda *a, threads: run(*a, threads=fewer(threads) if k == name else threads)
             with self.assertRaises(RuntimeError, msg=name):
                 kernels.verify(kernels.Fused(CPU, Broken()))
 
@@ -507,6 +743,48 @@ class Window(SmallExamples):
         self.assertEqual(s.wish[-1][0], 'look_at')
         self.assertAlmostEqual(s.wish[-1][1], 400, delta=1)
 
+    def test_the_saved_raw_picture_is_the_decoded_frame(self):
+        s, _ = self.session()
+        s.engine.clear.max_width = 320              # made smaller to stay live
+        f = picture()
+        s.process(f, 0.0)
+        with mock.patch.object(s.saver, 'request', return_value=True) as asked:
+            s.save()
+        self.assertTrue(np.array_equal(asked.call_args[0][0]['raw'], f))
+
+    def test_nothing_chosen_the_zoom_button_opens_the_middle_and_then_goes_round(self):
+        s, v = self.session()
+        c = app.Controls(s, v)
+        s.process(picture(), 0.0)
+        start = s.close_width
+        c.act('zoom')
+        s.process(picture(), 0.033)
+        self.assertEqual((s.engine.target[0], s.close_width), ('point', start))
+        self.assertAlmostEqual(s.shown.result.zoom.x, 319.5, delta=1.0)
+        seen = [start]
+        for _ in app.CLOSE:
+            c.act('zoom')
+            seen.append(s.close_width)
+        self.assertEqual((set(seen), seen[-1]), (set(app.CLOSE), start))
+        for name, end in (('closer', min(app.CLOSE)), ('wider', max(app.CLOSE))):       # the keys stop at the ends
+            for _ in range(9):
+                c.act(name)
+            self.assertEqual(s.close_width, end)
+
+    def test_a_gap_or_a_failure_leaves_a_followed_thing_marked_lost(self):
+        for trouble in ('gap', 'failure'):
+            s, v = self.session()
+            s.process(picture(), 0.0)
+            s.engine.target, s.engine.where = ('track', 7), (300.0, 200.0)
+            if trouble == 'failure':
+                with mock.patch.object(s.engine, 'process', side_effect=RuntimeError('out of memory')), mock.patch('sys.stderr'):
+                    s.process(picture(), 0.03)
+            s.process(picture(), 1.6)
+            z = s.shown.result.zoom
+            self.assertEqual((z.lost, z.note), (True, 'TARGET LOST'))
+            self.assertLess(math.hypot(z.x - 300, z.y - 200), 2.0)
+            v.render(s, (1600, 960), self.SOURCE)
+
     def test_a_failure_shows_the_untouched_picture_and_says_so(self):
         s, v = self.session()
         s.process(picture(), 0.0)
@@ -530,6 +808,33 @@ class Window(SmallExamples):
         s.process(picture(), 0.0)
         s.process(picture(), 0.0)
         self.assertEqual(s.frames, 1)
+
+    def test_a_frozen_feed_is_not_called_live(self):
+        s, _ = self.session()
+        live = SimpleNamespace(live=True, name='x', status='live', ended=False)
+        s.process(picture(), 0.0)
+        at = s.shown.at
+        for i in range(1, 50):
+            s.process(picture(), i / 30)
+        self.assertEqual((s.shown.at, len(s.engine.history.past)), (at, 1))
+        with mock.patch('clear_air_app.time.monotonic', return_value=at + 3.0), mock.patch.object(app.time, 'monotonic', return_value=at + 3.0):
+            self.assertIn('FROZEN', app.feed_state(s, live)[0])
+        s.process(np.roll(picture(), 1, 1), 50 / 30)
+        self.assertEqual(app.feed_state(s, live)[0], 'LIVE')
+
+    def test_the_engine_gets_the_stream_clock_only_while_it_runs(self):
+        came = [0.1 * (i // 3) + 0.004 * (i % 3) for i in range(90)]                # three at a time
+        for clock, even in ((lambda i: i / 30, True), (lambda i: 0.0, False), (lambda i: i // 2 / 15, False)):
+            s = SimpleNamespace(clock=None, source=SimpleNamespace(inner=SimpleNamespace(times=[])))
+            got = []
+            for i, a in enumerate(came):
+                s.source.inner.times.append((a, clock(i), 1))
+                got.append(app.Session._taken(s, a))
+            steps = np.diff(got)
+            self.assertGreater(float(steps.min()), 0.0)
+            self.assertAlmostEqual(got[-1], came[-1], delta=0.1)
+            if even:
+                self.assertLess(float(np.abs(steps - 1 / 30).max()), 1e-6)
 
 
 if __name__ == '__main__':

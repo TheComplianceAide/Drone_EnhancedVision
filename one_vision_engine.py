@@ -32,17 +32,20 @@ import one_vision_ops as kernels
 import one_vision_watch as watch
 import one_vision_zoom as zoom
 from clear_air_atmosphere import AirEstimate, Atmosphere, WAVELENGTH_BGR, _dilate, _erode
-from clear_air_engine import ClearAir, Tone
+from clear_air_engine import SHADE_DOUBT, ClearAir, Tone
+from clear_air_memory import SceneMemory
 from clear_air_ops import box, control_block, linear, padded
-from fable_view_registration import EgoMotion
 from one_vision_air import GRID, SIZE, corrected, guess
-from one_vision_align import History, scaled
+from one_vision_align import Camera, History, nearby, scaled
 from one_vision_run import WEIGHTS, Net
 from one_vision_tracks import Tracker
 
 LOOKS = ('natural', 'clear', 'night')
 WINDOW = 320                    # live pixels the zoom net sees at once
 VIDEO = 219.0 / 255.0           # range of the link's brightness, of ours
+NIGHT_DOUBT = 1.5               # as SHADE_DOUBT, where no air was taken out
+DEEPER = 1.1                    # share of the haze taken out: the net's answer is on the careful side
+GRAIN = 30.0                    # how many times the coding noise of daylight a dark picture may differ, squared
 
 
 # -- the air ----------------------------------------------------------------
@@ -79,29 +82,77 @@ class AirReader:
 
 class NetAtmosphere(Atmosphere):
     """Takes the net's answers in place of the measurements; everything that
-    follows the camera and the time stays as it is in Clear Air."""
+    follows the camera and the time stays as it is in Clear Air.
 
-    def __init__(self, reader, every=1, cap=True, **options):
+    Reading the air is the longest thing the processor does for a picture, and
+    air changes slowly.  So every ``every``-th picture is read, beside the
+    pictures that follow (``beside``), and what was read is used at the next
+    reading, moved with the camera and scaled with its exposure.  Which picture
+    uses which reading does not depend on the clock."""
+
+    def __init__(self, reader, every=2, cap=True, beside=True, **options):
         self.reader, self.cap = reader, cap
-        self.seen = None
+        self.helper = ThreadPoolExecutor(max_workers=1, thread_name_prefix='one-vision-air') if beside else None
         super().__init__(every=every, **options)
 
-    def _globals(self, cells):
+    def reset(self):
+        super().reset()
+        self.used = self.asked = self.new = None        # each reading: what was read, camera and exposure since then
+        self.frame_shape = None
+
+    def close(self):
+        if self.helper is not None:
+            self.helper.shutdown(wait=True)
+
+    def _read(self, cells):
         veil, sky, value = self.reader.read(cells)
+        veil = (1.0 - (1.0 - np.clip(veil, 0.0, 0.985)) ** DEEPER).astype(np.float32)
         h, w = cells.shape
-        self.seen = cv2.resize(veil, (w, h), interpolation=cv2.INTER_LINEAR)
+        veil = cv2.resize(veil, (w, h), interpolation=cv2.INTER_LINEAR)
         sky = np.clip(cv2.resize(sky, (w, h), interpolation=cv2.INTER_LINEAR) * 1.1 - 0.05, 0.0, 1.0).astype(np.float32)
         if (sky > 0.5).mean() < 0.01:
             sky[:] = 0.0
         light = math.exp(value[0]) * np.exp(np.array([value[1], 0.0, value[2]], np.float64))
-        return dict(airlight=np.maximum(light, 0.01), alpha=float(np.clip(value[3], 0.0, 2.5)),
-                    plane=np.array([50.0, 0.0, 0.0]), error=0.0, sky=sky, sky_conf=float(sky.any()), notes=[],
-                    trusted=1.0, lost=0.0, held=float(value[4]))
+        return veil, dict(airlight=np.maximum(light, 0.01), alpha=float(np.clip(value[3], 0.0, 2.5)),
+                          plane=np.array([50.0, 0.0, 0.0]), error=0.0, sky=sky, sky_conf=float(sky.any()), notes=[],
+                          trusted=1.0, lost=1.0, roof=1.07, held=float(value[4]))
+
+    def _globals(self, cells):
+        first = self.last is None
+        if self.helper is None or first:
+            read = self._read(cells)
+            now = [lambda: read, np.eye(3) if first else None, 1.0]
+        else:
+            now = [self.helper.submit(self._read, cells).result, None, 1.0]
+        self.used, self.asked = now if self.helper is None or first else self.asked, now
+        new = dict(self.used[0]()[1])
+        self.new = None if first else new               # brought to this picture in ``_follow_camera``
+        return new
+
+    def _follow_camera(self, cells, motion, frame_shape):
+        out = super()._follow_camera(cells, motion, frame_shape)
+        self.frame_shape = frame_shape
+        for reading in (self.used,) if self.used is self.asked else (self.used, self.asked):
+            if reading[1] is None:                      # of this very picture
+                reading[1] = np.eye(3)
+                continue
+            if motion is not None:
+                reading[1] = motion @ reading[1]
+            reading[2] *= out[3]
+        if self.new is not None:
+            self.new['sky'] = self._since(self.new['sky'], self.used)
+            self.new['airlight'] = self.new['airlight'] * self.used[2]
+            self.new['held'] = self.new['held'] - math.log2(self.used[2])
+            self.new = None
+        return out
+
+    def _since(self, plane, reading):
+        return plane if self.frame_shape is None else self._carry(plane, reading[1], self.frame_shape)[0]
 
     def _veil(self, cells, s):
         gamma = ((WAVELENGTH_BGR[1] / WAVELENGTH_BGR) ** s['alpha']).astype(np.float32)
         A = np.asarray(s['airlight'], np.float32)
-        veil = self.seen
+        veil = self._since(self.used[0]()[0], self.used)
         fraction = np.clip(cells.dark / A, 0.0, 0.985)
         most = 1.0 - np.exp(-(-np.log1p(-fraction) / gamma).min(-1))
         if self.cap:
@@ -140,6 +191,7 @@ class ZoomView:
     looks: float                # frames that went into it, on average
     lost: bool = False
     note: str = ''
+    rest: tuple = (0.0, 0.0)    # the chosen place minus the middle, in live pixels; for showing without a tremble
 
 
 @dataclass
@@ -154,6 +206,7 @@ class Vision:
     cues: np.ndarray            # rows x, y, certainty of this frame alone
     ms: dict = field(default_factory=dict)
     settings: dict = field(default_factory=dict)
+    stamp: float = 0.0          # as given to the engine
 
 
 class OneVision:
@@ -165,47 +218,88 @@ class OneVision:
             self.smaller = Net('watch_720', self.device, folder)
         self.clear = SeeingAir(self.nets['air'], self.device, steady=False)
         self.ops = self.clear.ops
+        self.dark = SceneMemory(self.ops)       # the night look averages as long as the ground stays the same
+        self.fine = self.dark.first, self.dark.most
         self.warning = self.clear.warning
         self.fast, note = kernels.best(self.device)
         if note and not self.warning:
             self.warning = note
-        self.motion, self.history, self.tracker = EgoMotion(), History(self.fast), Tracker()
+        why = self.nets['watch'].report.get('Core ML', {}).get('not used')
+        if why and not self.warning:
+            self.warning = 'The nets run on the GPU, not on the Neural Engine: ' + why
+        self.motion, self.history, self.tracker = Camera(), History(self.fast), Tracker()
         self.grids = G.GridCache(self.device)
         self.helper = ThreadPoolExecutor(max_workers=2, thread_name_prefix='one-vision')
         self.look, self.detect, self.calm = look, detect, True
+        self.repeated = False                           # the last picture given was the one before it again
+        self.where = self.held = None                   # its place now; a followed thing when last seen: stamp, vx, vy, size
         self.target, self.width = None, WINDOW          # ('point', x, y) in the present frame, or ('track', id)
-        self.fresh = True
         self.reset()
 
-    def reset(self):
-        self.motion.reset()
+    def reset(self, camera=True):
+        if camera:
+            self.motion.reset()
         self.clear.reset()
-        self.stamp = self.size = self.coarse = None
-        self.frames = 0
+        self.stamp = self.size = self.coarse = self.last = None
+        self.frames, self.suspect = 0, False
+        self.aired = -1                 # the last frame whose air was measured
         self._forget()
 
     def _forget(self):
         """Everything that belongs to the scene."""
         self.history.reset()
+        self.dark.reset()
+        self.dark.noise = None                  # another scene has its own grain
+        self.lit, self.light = 0.0, {}          # exposure so far, in stops, by time
         self.tracker.reset()
         self.clear.tone = self.night = None
-        # A chosen place stays where it is on the screen; a followed thing is gone.
-        self.where = self.target[1:] if self.target is not None and self.target[0] == 'point' else None
-        self.fresh = True
+        # What was chosen stays: a place where it is on the screen, a followed
+        # thing where it was last seen, and there it is said to be lost.
 
     def close(self):
         self.helper.shutdown(wait=True)
+        self.clear.atmosphere.close()
         self.clear.close()
 
     # -- what to look at -----------------------------------------------------
-    def look_at(self, x, y):
-        self.target, self.where, self.fresh = ('point', float(x), float(y)), (float(x), float(y)), True
+    def look_at(self, x, y, stamp=None):
+        """A place in the picture of time ``stamp``; without it, in the last one."""
+        p = next((p for p in self.history.past if p.stamp == stamp), None)
+        if p is not None:                               # a picture or two may have been made since the click
+            x, y, z = np.linalg.solve(p.back, (x, y, 1.0))
+            x, y = x / z, y / z
+        self.target, self.where = ('point', float(x), float(y)), (float(x), float(y))      # in the last picture shown
 
     def follow(self, number):
-        self.target, self.where = ('track', int(number)), None
+        self.target, self.where, self.held = ('track', int(number)), None, None
 
     def release(self):
         self.target = self.where = None
+
+    def _resize(self, k):
+        """The picture comes ``k`` times as large: what was chosen stays where it is in it."""
+        if self.where is not None:
+            self.where = tuple((v + 0.5) * k - 0.5 for v in self.where)
+        if self.target is not None and self.target[0] == 'point':
+            self.target = ('point', *self.where)
+        if self.held is not None:
+            self.held = (self.held[0], *(v * k for v in self.held[1:]))
+
+    def _again(self, tracks, stamp):
+        """The followed thing under a new number: a track that began after it was
+        last seen, where it must be by now, as fast and as large.  With a second
+        one like it near, or before all around have been found again, none."""
+        since, vx, vy, size = self.held
+        gap, speed = stamp - since, math.hypot(vx, vy)
+        if gap > 2.5:
+            return None
+        reach = max(2.0 * size, 0.02 * self.size[1]) + 0.2 * speed * gap
+        like = sorted((math.hypot(t.x - self.where[0] - vx * gap, t.y - self.where[1] - vy * gap), t.id, t) for t in tracks
+                      if not t.coasting and stamp - t.age > since - 1e-6 and 0.6 < t.size / size < 1.6
+                      and math.hypot(t.vx - vx, t.vy - vy) < 0.3 * speed + 12.0)
+        if not like or like[0][0] > reach or like[0][2].age < 0.4 or (like[1:] and like[1][0] < 2.0 * like[0][0] + size):
+            return None
+        return like[0][2]
 
     # -- one frame -------------------------------------------------------------
     def process(self, frame, stamp=None):
@@ -225,16 +319,24 @@ class OneVision:
             frame = cv2.resize(frame, (self.clear.max_width, max(1, round(frame.shape[0] * k))), interpolation=cv2.INTER_AREA)
         stamp = (0.0 if self.stamp is None else self.stamp + 1.0 / 30.0) if stamp is None else float(stamp)
         cut = self.size is not None and self.size != frame.shape
+        # A frozen feed repeats its last picture.  That is no new evidence, and
+        # after a second of it the scene starts over, as after any gap.
+        old = None if cut or self.last is None else self.last[1]
+        self.repeated = old is not None and np.array_equal(frame[::7, ::7], old.raw[::7, ::7]) and np.array_equal(frame, old.raw)
+        if self.repeated and self.last[0] == (self.look, self.calm, self.width, self.target):
+            return replace(old, raw=frame, image=frame if old.image is old.raw else old.image, ms={})
         if self.stamp is not None and not 0.0 < stamp - self.stamp <= 1.0:
             cut = True
         now = cv2.resize(frame, (32, 18), interpolation=cv2.INTER_AREA).astype(np.float32)
         changed = False
         if cut:
-            self.reset()
+            if self.size != frame.shape:
+                self._resize(frame.shape[1] / self.size[1])
+            gap = self.size == frame.shape              # the camera can often be followed across it
+            self.reset(not gap)
         elif self.coarse is not None:
             light = float(np.clip(np.median((now + 1.0) / (self.coarse + 1.0)), 0.75, 1.33))
             changed = float(np.abs(now - light * self.coarse).mean()) > 18.0
-        self.coarse, self.stamp, self.size = now, stamp, frame.shape
 
         crop = frame.shape[:2]
         # The nets halve the picture up to three times after a cell of four.
@@ -242,28 +344,47 @@ class OneVision:
         h, w = (h + 31) // 32 * 32, (w + 31) // 32 * 32
         whole = frame if (h, w) == crop else cv2.copyMakeBorder(frame, 0, h - crop[0], 0, w - crop[1], cv2.BORDER_REPLICATE)
         whole = np.ascontiguousarray(whole)
+        kept = dict(self.motion.__dict__)
         moved = self.helper.submit(self.motion.update, whole)
+        if changed and not self.suspect and self._new_scene(moved.result()):
+            # A damaged picture and the first of a new scene look alike.  This
+            # one is shown as it came and changes nothing; the next one tells.
+            self.motion.__dict__.update(kept)
+            self.suspect = True
+            return Vision(frame, frame, [], None, self.clear.atmosphere.last, 1.0, False, np.zeros((0, 3)),
+                          {'total': 1000.0 * (time.perf_counter() - start)}, {'look': self.look, 'odd': True})
+        self.coarse, self.stamp, self.size = now, stamp, frame.shape
         air = None
-        if self.look == 'clear' or (self.look == 'night' and self.frames % 8 == 0):
+        if self.look == 'clear':
             air = self.helper.submit(self._air, whole, stamp, moved, changed)
         with torch.no_grad():
             y, c = self.ops.split(whole)
         found = moved.result()
         motion = found.H if found.ok else None
         self.cut = cut
+        if cut:
+            if gap and motion is not None and not self._new_scene(found):
+                self._carry(motion)
+            elif gap:
+                self.held = None                        # nobody knows where it is by now
+            motion = None
         if changed and self._new_scene(found):
             self._forget()
+            self.motion._gain = None                    # a black picture must not leave the next ones overexposed
             self.cut, motion = True, None
+        self.suspect = motion is None                   # only after a picture that could be followed is one called odd
+        self.history.real = crop
         self.history.add(full, y, c, stamp, motion)
         mark('camera')
         with torch.no_grad():
             y, c, looks, cues = self._watch(y, c)
+            cues = cues[:, :(crop[0] + 3) // 4, :(crop[1] + 3) // 4]     # nothing moves below the picture
         mark('watch')
         tracks = []
         if self.detect:
             tracks = self.tracker.update(cues, motion, stamp, crop)
         mark('tracks')
-        image, mean = self._picture(frame, whole, y, c, looks, None if air is None else air.result(), stamp, crop)
+        image, mean = self._picture(frame, whole, y, c, looks, None if air is None else air.result(), stamp, crop, motion)
         mark('picture')
         view = self._zoom(full, frame, image, motion, tracks)
         mark('zoom')
@@ -271,10 +392,12 @@ class OneVision:
         ms['total'] = 1000.0 * (time.perf_counter() - start)
         p = cues[0]
         at = np.argwhere(p > 0.3)[:200]
-        return Vision(image, frame, tracks, view, self.clear.atmosphere.last, mean, motion is not None,
+        seen = Vision(image, frame, tracks, view, self.clear.atmosphere.last, mean, motion is not None,
                       np.array([[4 * x + 1.5, 4 * yy + 1.5, p[yy, x]] for yy, x in at]).reshape(-1, 3), ms,
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),
-                       'nets': {n: net.used for n, net in self.nets.items()} | {'watch': self.watched_on}})
+                       'nets': {n: net.used for n, net in self.nets.items()} | {'watch': self.watched_on}}, stamp)
+        self.last = (self.look, self.calm, self.width, self.target), seen
+        return seen
 
     @staticmethod
     def _new_scene(found):
@@ -286,7 +409,11 @@ class OneVision:
         def motion():
             r = moved.result()
             return r.H if r.ok else None
-        cut = changed and self._new_scene(moved.result())
+        # Another look was on: what is remembered did not follow the camera.
+        late, self.aired = self.aired != self.frames - 1, self.frames
+        if late:
+            self.clear.tone = None
+        cut = late or (changed and self._new_scene(moved.result()))
         return self.clear.atmosphere.update(whole, stamp, cut, None, motion)
 
     def _watch(self, y, c):
@@ -309,67 +436,131 @@ class OneVision:
         else:
             looks = torch.ones_like(c[:, :1])
         self.calmed = y, c
-        return y, c, looks, cue[0].float().cpu().numpy()
+        cue = cue[0].float().cpu().numpy()
+        if not np.isfinite(cue.sum()):
+            raise RuntimeError('the movement net gave invalid numbers on the %s' % self.watched_on)
+        return y, c, looks, cue
 
     # -- the picture -------------------------------------------------------------
-    def _picture(self, frame, whole, y, c, looks, air, stamp, crop):
-        e, mean = self.clear, float(looks.mean())
+    def _picture(self, frame, whole, y, c, looks, air, stamp, crop, motion):
+        e, mean = self.clear, looks.mean()
+        if self.look != 'night':
+            self.dark.reset()                   # its pose would go stale while it is not fed
+        if not math.isfinite(mean):
+            raise RuntimeError('the movement net gave invalid shares on the %s' % self.watched_on)
         if self.look == 'natural':
             self.night = None
-            return frame, mean
+            return frame, float(mean)
         if self.look == 'clear':
             tone = e._measure_tone(air, e.atmosphere.cells.mean, stamp)
+            e.crisp, e.shade, step, pose = 1.0, SHADE_DOUBT, None, None
         else:
-            air = e.atmosphere.last if air is None else air
-            air, tone = self._night(air, whole, stamp)
+            change = self._brighter()
+            air, tone = self._night(whole, stamp, change)
+            # Grain is not to be made crisp, and no air was taken out whose
+            # colour could be wrong.
+            e.crisp, e.shade = 0.0, NIGHT_DOUBT
+            step = pose = None
+            if self.calm:
+                # Only as much grain is allowed for as the picture is dark: in better light it would smear water and leaves.
+                grain = GRAIN ** float(np.clip((tone.pivot_out - tone.pivot_in) / 1.5, 0.0, 1.0))
+                self.dark.first, self.dark.most = (v * grain for v in self.fine)
+                step, pose = self.dark.plan(motion, *y.shape[-2:])
+            else:
+                self.dark.reset()
         coef = e._coefficients(air)
         with torch.no_grad():
-            self.ops.set_control(control_block(air.airlight, air.gamma, e.strength, coef), coef.shape)
+            self.ops.set_control(control_block(air.airlight, air.gamma, e.strength, coef, pose), coef.shape)
+            if step is not None:
+                now = self.history.past[0]
+                y, c, looks = self.dark.update(now.y, now.c, step, 2.0 ** change)
+                mean = looks.mean()
+            self.calmed = y, c
             develop, gain, proven, power = e.render(y, c, air, tone, looks, crop)
+            told = torch.stack([gain.mean(), mean])     # every number read makes the processor wait, so both at once
             if self.look == 'clear' and self.frames % 6 == 0:
                 e._read_softness(e._softness_tiles(power).cpu().numpy())
             image = develop()
-        if not np.isfinite(float(gain.mean())):
+        gain, mean = told.tolist()
+        if not np.isfinite(gain):
             raise RuntimeError('the picture arithmetic produced invalid numbers on %s' % self.device)
         return image, mean
 
-    def _night(self, air, whole, stamp):
+    def _brighter(self):
+        """How much brighter the camera shows the same ground than one frame
+        ago, in stops.  A step is read against the last frame.  A slow change
+        is less than a code value a frame and is read over a quarter of a second."""
+        past = self.history.past
+        level = float(past[0].small[..., ::4, ::4].median())
+        stops = lambda v: math.log2(float(linear(torch.tensor(max(v, 1.0) / 255.0))))
+
+        def since(p):
+            then = p.light[0] * level + p.light[1]
+            return 0.0 if abs(then - level) < 0.8 else stops(level) - stops(then)
+        change = since(past[1]) if len(past) > 1 else 0.0
+        if change == 0.0:
+            old = self.history.pick((8,))[0]
+            if old is not past[0] and old is not past[1] and old.stamp in self.light:
+                total = since(old)
+                if total != 0.0:
+                    change = float(np.clip(0.5 * (total - (self.lit - self.light[old.stamp])), -0.1, 0.1))
+        change = float(np.clip(change, -2.0, 2.0))
+        self.lit += change
+        self.light[past[0].stamp] = self.lit
+        while len(self.light) > 40:
+            self.light.pop(next(iter(self.light)))
+        return change
+
+    def _night(self, whole, stamp, change=0.0):
         """The same arithmetic with no air to take out: only the exposure, as
-        far up as a dark picture needs, and no further than about four stops."""
+        far up as a dark picture needs, and no further than three stops."""
         small = cv2.resize(whole, (160, 90), interpolation=cv2.INTER_AREA)
         light = linear(torch.from_numpy(small).float() / 255.0).numpy()
         level = np.log2(np.maximum(light @ np.array([0.0722, 0.7152, 0.2126], np.float32), 1.0e-3))
         mid, top = np.percentile(level, (50, 99))
-        lift = float(np.clip(math.log2(0.10) - mid, 0.0, 4.0))
+        lift = float(np.clip(math.log2(0.10) - mid, 0.0, 3.0))
         slope = float(np.clip((math.log2(0.8) - mid - lift) / max(top - mid, 0.5), 0.5, 1.0))
         goal = Tone(float(mid), float(mid + lift), slope, 0.0)
         if self.night is None:
             self.night = goal
         else:
+            # What the camera's own exposure does is taken out at once.
+            self.night.pivot_in += change
+            k = 1.0 - math.exp(-float(np.clip(stamp - self.toned, 0.0, 1.0)) / 0.8)
             for name in ('pivot_in', 'pivot_out', 'slope'):
-                setattr(self.night, name, 0.96 * getattr(self.night, name) + 0.04 * getattr(goal, name))
-        return replace(air, veil=np.zeros_like(air.veil), tint=np.zeros_like(air.tint), sky=np.zeros_like(air.sky),
-                       sky_fraction=0.0), self.night
+                setattr(self.night, name, (1.0 - k) * getattr(self.night, name) + k * getattr(goal, name))
+        self.toned = stamp
+        none = np.zeros(((whole.shape[0] + 7) // 8, (whole.shape[1] + 7) // 8), np.float32)
+        return AirEstimate(np.ones(3), 0.0, np.ones(3), np.zeros(3), none, none, none, np.zeros((*none.shape, 3), np.float32)), self.night
 
     # -- the zoom ----------------------------------------------------------------
     def _zoom(self, full, frame, image, motion, tracks):
         if self.target is None:
             return None
-        lost, note, step = False, '', np.zeros(2)
+        lost, note, step, reach, places = False, '', np.zeros(2), 128.0, ()
         if self.target[0] == 'track':
             t = next((t for t in tracks if t.id == self.target[1]), None)
+            if t is None:
+                self._carry(motion)
+                t = None if self.held is None else self._again(tracks, self.stamp)
             if t is not None:
-                self.where, step = (t.x, t.y), np.array([t.vx, t.vy])
+                self.target, self.where, step = ('track', t.id), (t.x, t.y), np.array([t.vx, t.vy])
+                reach, places = 1.3 * t.size * full.shape[1] / frame.shape[1], t.trail
+                if not t.coasting:
+                    self.held = self.stamp, t.vx, t.vy, t.size
             elif self.where is None:
                 self.target = None
                 return None
             else:
                 lost, note = True, 'TARGET LOST'
-                self._carry(motion)
         else:
-            if not self.fresh:
-                self._carry(motion)
-        self.fresh = False
+            self._carry(motion)
+            h, w = frame.shape[:2]
+            if not (-0.5 <= self.where[0] < w and -0.5 <= self.where[1] < h):
+                lost, note = True, 'OUT OF VIEW'
+            if max(abs(self.where[0] / w - 0.5), abs(self.where[1] / h - 0.5)) > 1.5:
+                self.release()                          # too far out to be found again
+                return None
         k = full.shape[1] / frame.shape[1]              # live pixels per pixel of the picture
         side = WINDOW
         hh, ww = full.shape[:2]
@@ -381,7 +572,7 @@ class OneVision:
         x0, y0 = math.floor(cx - side / 2), math.floor(cy - side / 2)
         dense = np.array([[0.5, 0, x0 - 0.25], [0, 0.5, y0 - 0.25], [0, 0, 1.0]])
         chosen = self.history.pick(zoom.LAGS)
-        self.history.settle([p for p in chosen if p.light == (1.0, 0.0)])
+        self.history.settle([p for p in chosen if p.fitted is None])
         stamp = chosen[0].stamp
         with torch.no_grad():
             pieces, maps = [], []
@@ -389,7 +580,10 @@ class OneVision:
             for p in chosen:
                 back = scaled(p.back, 1.0 / k)
                 move = np.eye(3)
-                move[:2, 2] = -step * k * (stamp - p.stamp)     # a followed thing was elsewhere then
+                # A followed thing was elsewhere then: where its trail says, or
+                # as far back as its speed says if it was not followed yet.
+                n = next(i for i, q in enumerate(self.history.past) if q is p)
+                move[:2, 2] = k * (np.subtract(places[-1 - n], places[-1]) if n < len(places) else -step * (stamp - p.stamp))
                 m = back @ move @ dense
                 m /= m[2, 2]
                 maps.append(m)
@@ -403,27 +597,46 @@ class OneVision:
                 xb, yb = np.minimum(np.ceil(q.max(1)).astype(int) + margin, (ww, hh)) // 2 * 2
                 if xb - xa < 32 or yb - ya < 32:
                     pieces.append(pieces[0])                    # it did not show the place
+                    maps[-1] = maps[0]
                     continue
                 y, c = self.ops.split(np.ascontiguousarray(p.frame[ya:yb, xa:xb]))
                 pieces.append((y, c, np.array([[1, 0, -xa], [0, 1, -ya], [0, 0, 1.0]]) @ m, p.light))
-            ys, cs = self.fast.window(pieces, side)
+            # What stands up or moves is not where the ground's motion puts it.
+            half, margin = int(np.clip(reach, 24, 128)) // 4 * 2, 24
+            live = np.array([[1, 0, round(cx) - half - margin], [0, 1, round(cy) - half - margin], [0, 0, 1.0]])
+            back = np.linalg.inv(dense)
+            laid, _ = self.fast.window([(y, c, m @ back @ live, light) for y, c, m, light in pieces], half + margin, self.history.real if k == 1.0 else None)
+            off, level = nearby(laid[:, 0].cpu().numpy(), margin, [30.0 * (stamp - p.stamp) for p in chosen])
+            for i, (d, up) in enumerate(zip(off, level)):
+                if d.any() or up:
+                    move = back @ np.array([[1, 0, d[0]], [0, 1, d[1]], [0, 0, 1.0]]) @ dense
+                    y, c, m, (a, b) = pieces[i]
+                    pieces[i], maps[i] = (y, c, m @ move, (a, b + a * float(np.clip(up, -12, 12)))), maps[i] @ move
+            ys, cs = self.fast.window(pieces, side, self.history.real if k == 1.0 else None)
             luma = ((ys * VIDEO + 16.0) / 255.0).clamp(0.0, 1.0).transpose(0, 1).contiguous()
             share, taps = self.nets['zoom'](luma, self.fast.phase(maps, side))
-            made, colour, looks = self.fast.zoomed(luma, cs, share.float(), taps.float())
-            looks = float(looks)
+            made, colour, looks = self.fast.zoomed(luma, cs, zoom.agree(luma, share.float()), taps.float())
             grey = (made * 255.0 - 16.0) / VIDEO
-            shown, raw = self._coat(grey, colour, dense, k, frame, image), self._coat(ys[:1], cs[:1], dense, k, frame, frame)
-        width = min(float(self.width), side)
-        inset = int(round((side - width)))              # of the double grid, on each side
-        if inset:
-            shown, raw = shown[inset:-inset, inset:-inset], raw[inset:-inset, inset:-inset]
-        return ZoomView(shown, raw, (x0 + side / 2 + 0.5) / k - 0.5, (y0 + side / 2 + 0.5) / k - 0.5, width / k, looks, lost, note)
+            both = torch.cat([self._coat(grey, colour, dense, k, frame, image), self._coat(ys[:1], cs[:1], dense, k, frame, frame)], 3)
+            shown, raw = np.split(G.download_bgr(both), 2, axis=1)
+            looks, level = torch.stack([looks.reshape(()), made.mean()]).tolist()
+            if not (math.isfinite(looks) and math.isfinite(level)):
+                raise RuntimeError('the zoom net gave invalid numbers on the %s' % self.nets['zoom'].used)
+        width = int(round(min(float(self.width), side)))
+        spare = 2 * (side - width)                      # of the double grid, in all
+        # The net's window stops at the edge of the frame; the part shown goes on to the place itself.
+        u, v = (int(np.clip(round(2 * ((p + 0.5) * k - 0.5 - o) + 1 - width), 0, spare))
+                for p, o in ((self.where[0], x0), (self.where[1], y0)))
+        shown, raw = (p[v:v + 2 * width, u:u + 2 * width] for p in (shown, raw))
+        return ZoomView(shown, raw, (x0 + (u + width) / 2) / k - 0.5, (y0 + (v + width) / 2) / k - 0.5, width / k, looks, lost, note,
+                        (cx - (x0 + (u + width) / 2), cy - (y0 + (v + width) / 2)))
 
     def _carry(self, motion):
         if motion is None or self.where is None:
             return
         x, y, z = motion @ np.array([*self.where, 1.0])
-        self.where = x / z, y / z
+        z = max(z, 0.1)                                 # behind the camera: far out, not back from the other side
+        self.where = float(np.clip(x / z, -1e5, 1e5)), float(np.clip(y / z, -1e5, 1e5))
         if self.target[0] == 'point':
             self.target = ('point', *self.where)
 
@@ -431,6 +644,16 @@ class OneVision:
         """The window in the look of the picture: what the picture did to
         brightness and colour around each place, applied to the zoom."""
         x = self.ops.bgr(torch.cat([y, c], 1)).clamp(0.0, 1.0)
+        if before is not after and self.look == 'night':
+            # No air to take out: the picture's own exposure and colour, read where the window lies.
+            exposure, change = self.clear.placed
+            m = dense.copy()
+            m[:2] /= k
+            m = np.array([[1, 0, 0.5 / k - 0.5], [0, 1, 0.5 / k - 0.5], [0, 0, 1.0]]) @ m
+            m = np.array([[0.25, 0, -0.375], [0, 0.25, -0.375], [0, 0, 1.0]]) @ m
+            grid, _ = self.grids.grid(m, x.shape[-2:], exposure.shape[-2:])
+            x = self.ops.finish(x.contiguous(), G.sample(exposure, grid, 'bilinear')) + G.sample(change, grid, 'bilinear')
+            return x
         if before is not after:
             h, w = before.shape[:2]
             x0, y0 = (dense[0, 2] + 0.25) / k, (dense[1, 2] + 0.25) / k
@@ -438,8 +661,8 @@ class OneVision:
             r = 24
             xa, ya = max(0, int(x0) - r), max(0, int(y0) - r)
             xb, yb = min(w, int(x0 + span) + r), min(h, int(y0 + span) + r)
-            piece = lambda v: torch.from_numpy(np.ascontiguousarray(v[ya:yb, xa:xb])).to(self.device).permute(2, 0, 1)[None].float() / 255.0
-            a, b = F.avg_pool2d(piece(before), 2), F.avg_pool2d(piece(after), 2)
+            pair = torch.from_numpy(np.stack([v[ya:yb, xa:xb] for v in (before, after)])).to(self.device)
+            a, b = F.avg_pool2d(pair.permute(0, 3, 1, 2).float() / 255.0, 2).split(1)
             n = 6
             ma, mb = box(a, n), box(b, n)
             slope = ((box(a * b, n) - ma * mb).sum(1, keepdim=True) /
@@ -452,4 +675,4 @@ class OneVision:
                 [[1, 0, 0.5 / k - 0.5], [0, 1, 0.5 / k - 0.5], [0, 0, 1.0]]) @ m
             grid, _ = self.grids.grid(local, x.shape[-2:], slope.shape[-2:])
             x = x * G.sample(slope, grid) + G.sample(rest, grid)
-        return G.download_bgr(x)
+        return x

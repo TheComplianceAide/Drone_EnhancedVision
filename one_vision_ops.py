@@ -73,11 +73,14 @@ class Plain:
         return torch.stack(systems).cpu().numpy().astype(np.float64)
 
     # -- the past on the present -----------------------------------------------
-    def lay(self, y, c, past):
+    def lay(self, y, c, past, real=None):
         """``past``: (y, c, back, light) per frame, ``None`` for the present
         one.  K x 1 x H x W and K x 2 x H/2 x W/2; what an earlier frame did
-        not show is taken from the present one."""
+        not show is taken from the present one.  ``real``: rows and columns
+        that were decoded; what was added behind them shows nothing."""
         h, w = y.shape[-2:]
+        real = (h, w) if real is None else real
+        part = tuple((v + 1) // 2 for v in real)
         ys, cs = [], []
         for p in past:
             if p is None:
@@ -85,9 +88,11 @@ class Plain:
                 cs.append(c)
                 continue
             py, pc, back, (a, b) = p
-            grid, valid = self.grids.grid(back, (h, w), (h, w))
+            grid, _ = self.grids.grid(back, (h, w), (h, w))
+            _, valid = self.grids.grid(back, (h, w), real)
             ys.append(torch.where(valid > 0.5, (G.sample(py, grid, 'bicubic') - b) / a, y))
-            half, near = self.grids.grid(COLOUR @ back @ np.linalg.inv(COLOUR), (h // 2, w // 2), (h // 2, w // 2))
+            half, _ = self.grids.grid(COLOUR @ back @ np.linalg.inv(COLOUR), (h // 2, w // 2), (h // 2, w // 2))
+            _, near = self.grids.grid(COLOUR @ back @ np.linalg.inv(COLOUR), (h // 2, w // 2), part)
             cs.append(torch.where(near > 0.5, G.sample(pc, half, 'bilinear') / a, c))
         return torch.cat(ys), torch.cat(cs)
 
@@ -100,13 +105,14 @@ class Plain:
         return (ys * full).sum(0, keepdim=True), (cs * s).sum(0, keepdim=True), 1.0 / (s * s).sum(0, keepdim=True)
 
     # -- the zoom window -----------------------------------------------------------
-    def window(self, past, side):
+    def window(self, past, side, real=None):
         """Frames on the double grid, the present one first: (y, c, matrix,
         light) each.  n x 1 x S x S and n x 2 x S x S, S = 2 * side."""
         S = 2 * side
         ys, cs = [], []
         for k, (y, c, m, (a, b)) in enumerate(past):
-            grid, valid = self.grids.grid(m, (S, S), y.shape[-2:])
+            grid, _ = self.grids.grid(m, (S, S), y.shape[-2:])
+            _, valid = self.grids.grid(m, (S, S), real or y.shape[-2:])
             half, _ = self.grids.grid(COLOUR @ m, (S, S), c.shape[-2:])
             v, u = (G.sample(y, grid, 'bicubic') - b) / a, G.sample(c, half, 'bilinear') / a
             ys.append(v if k == 0 else torch.where(valid > 0.5, v, ys[0]))
@@ -115,13 +121,14 @@ class Plain:
 
     def phase(self, maps, side):
         """Where the pixels of every frame lie, seen from every second pixel
-        of the double grid: 1 x 2n x side x side."""
+        of the double grid: 1 x 4n x side x side, sine and cosine."""
         ax = torch.arange(side, device=self.device, dtype=torch.float32) * 2.0
         yy, xx = torch.meshgrid(ax, ax, indexing='ij')
         out = []
         for m in map(whole_off, maps):
             z = m[2, 0] * xx + m[2, 1] * yy + m[2, 2]
-            out += [torch.sin(2 * math.pi * (m[k, 0] * xx + m[k, 1] * yy + m[k, 2]) / z) for k in (0, 1)]
+            turns = [2 * math.pi * (m[k, 0] * xx + m[k, 1] * yy + m[k, 2]) / z for k in (0, 1)]
+            out += [torch.sin(v) for v in turns] + [torch.cos(v) for v in turns]
         return torch.stack(out)[None]
 
     def zoomed(self, luma, cs, share, taps):
@@ -169,9 +176,9 @@ inline float take(device const float *p, Tap t) {
     float top = p[t.a] + (p[t.b] - p[t.a]) * t.fx, low = p[t.c] + (p[t.d] - p[t.c]) * t.fx;
     return top + (low - top) * t.fy;
 }
-inline float2 through(device const float *m, float x, float y) {
-    float d = m[6] * x + m[7] * y + m[8];
-    return float2((m[0] * x + m[1] * y + m[2]) / d, (m[3] * x + m[4] * y + m[5]) / d);
+inline float2 through(constant float *m, float x, float y) {
+    float d = 1.0f / (m[6] * x + m[7] * y + m[8]);
+    return float2((m[0] * x + m[1] * y + m[2]) * d, (m[3] * x + m[4] * y + m[5]) * d);
 }
 inline bool within(float2 p, uint w, uint h) {
     return p.x >= -0.001f && p.x <= float(w - 1) + 0.001f && p.y >= -0.001f && p.y <= float(h - 1) + 0.001f;
@@ -204,14 +211,14 @@ inline float sharp(device const float *p, float2 at, int w, int h) {
 }
 
 // Difference between an earlier picture laid on the present one and that one.
-kernel void fit_residual(device const float *others, device const float *calm, device float *out, device const float *K,
-                         constant uint &w, constant uint &h, uint i [[thread_position_in_grid]]) {
-    uint size = w * h, plane = i / size, k = i %% size, x = k %% w, y = k / w;
-    device const float *m = K + 11 * plane;
+kernel void fit_residual(device const float *others, device const float *calm, device float *out, constant float *K,
+                         constant uint &w, constant uint &h, uint3 g [[thread_position_in_grid]]) {
+    uint size = w * h, plane = g.z, x = g.x, y = g.y, k = y * w + x, i = plane * size + k;
+    constant float *m = K + 11 * plane;
     device const float *from = others + plane * size;
     float2 p = through(m, float(x), float(y));
     if (x < 3 || y < 3 || x + 3 >= w || y + 3 >= h || !within(p, w, h)) out[i] = AWAY;
-    else out[i] = (soft(from, p, w, h) - m[10]) / m[9] - calm[k];
+    else out[i] = (soft(from, p, w, h) - m[10]) * m[9] - calm[k];
 }
 // The rest goes over pieces of a row: long enough to add up, short enough to
 // keep the whole GPU busy.
@@ -224,7 +231,7 @@ kernel void fit_level(device const float *r, device float *out, constant uint &w
     }
     out[2 * i] = sum; out[2 * i + 1] = count;
 }
-kernel void fit_spread(device const float *r, device const float *mean, device float *out, constant uint &w, constant uint &h,
+kernel void fit_spread(device const float *r, constant float *mean, device float *out, constant uint &w, constant uint &h,
                        uint i [[thread_position_in_grid]]) {
     uint pieces = (w + 31) / 32, row = i / pieces, x0 = (i %% pieces) * 32;
     float sum = 0.0f, middle = mean[row / h];
@@ -236,7 +243,7 @@ kernel void fit_spread(device const float *r, device const float *mean, device f
 }
 // One piece's part of the normal equations: 55 numbers of the matrix, 10 of
 // the right side, the cost, the count, and how far the rest differs.
-kernel void fit_sums(device const float *r, device const float *calm, device const float *mean, device const float *spread,
+kernel void fit_sums(device const float *r, device const float *calm, constant float *mean, constant float *spread,
                      device float *out, constant uint &w, constant uint &h, uint i [[thread_position_in_grid]]) {
     uint pieces = (w + 31) / 32, row = i / pieces, x0 = (i %% pieces) * 32, plane = row / h, y = row %% h;
     float s[68], J[10];
@@ -268,27 +275,28 @@ kernel void fit_sums(device const float *r, device const float *calm, device con
 
 // Brightness of an earlier frame where the present one (or the window) has its
 // pixels.  ``open``: also beyond the border, with the border repeated.
-kernel void lay_luma(device const float *from, device const float *base, device float *out, device const float *K,
-                     constant uint &at, constant uint &open, constant uint &w, constant uint &h, constant uint &ow, constant uint &oh,
-                     uint i [[thread_position_in_grid]]) {
-    device const float *m = K + 11 * at;
-    float2 p = through(m, float(i %% ow), float(i / ow));
-    out[at * ow * oh + i] = (open != 0 || within(p, w, h)) ? (sharp(from, p, int(w), int(h)) - m[10]) / m[9] : base[i];
+kernel void lay_luma(device const float *from, device const float *base, device float *out, constant float *K,
+                     constant uint &at, constant uint &open, constant uint &w, constant uint &h, constant uint &ow, constant uint &oh, constant uint &rw, constant uint &rh,
+                     uint2 g [[thread_position_in_grid]]) {
+    constant float *m = K + 11 * at;
+    uint i = g.y * ow + g.x;
+    float2 p = through(m, float(g.x), float(g.y));
+    out[at * ow * oh + i] = (open != 0 || within(p, rw, rh)) ? (sharp(from, p, int(w), int(h)) - m[10]) * m[9] : base[i];
 }
 // Colour, from the half-size planes; ``K`` maps to their pixels.
-kernel void lay_colour(device const float *from, device const float *base, device float *out, device const float *K,
-                       device const float *whole, constant uint &at, constant uint &open, constant uint &w, constant uint &h,
-                       constant uint &ow, constant uint &oh, constant uint &fw, constant uint &fh, uint i [[thread_position_in_grid]]) {
-    uint size = ow * oh, plane = i / size, k = i %% size;
-    float x = float(k %% ow), y = float(k / ow);
-    device const float *m = K + 11 * at;
+kernel void lay_colour(device const float *from, device const float *base, device float *out, constant float *K,
+                       constant float *whole, constant uint &at, constant uint &open, constant uint &w, constant uint &h,
+                       constant uint &ow, constant uint &oh, constant uint &fw, constant uint &fh, uint3 g [[thread_position_in_grid]]) {
+    uint size = ow * oh, plane = g.z, i = plane * size + g.y * ow + g.x;
+    float x = float(g.x), y = float(g.y);
+    constant float *m = K + 11 * at;
     bool there = open != 0 || within(through(whole + 11 * at, x, y), fw, fh);
-    out[2 * at * size + i] = there ? soft(from + plane * w * h, through(m, x, y), w, h) / m[9] : base[i];
+    out[2 * at * size + i] = there ? soft(from + plane * w * h, through(m, x, y), w, h) * m[9] : base[i];
 }
 
 kernel void blend_colour(device const float *cs, device const float *share, device float *s, device float *c, device float *looks,
-                         constant uint &n, constant uint &hw, constant uint &hh, uint i [[thread_position_in_grid]]) {
-    uint x = i %% hw, y = i / hw, size = hw * hh, cells = size / 4, cell = (y / 2) * (hw / 2) + x / 2, sub = 2 * (y %% 2) + x %% 2;
+                         constant uint &n, constant uint &hw, constant uint &hh, uint2 g [[thread_position_in_grid]]) {
+    uint x = g.x, y = g.y, i = y * hw + x, size = hw * hh, cells = size / 4, cell = (y / 2) * (hw / 2) + x / 2, sub = 2 * (y %% 2) + x %% 2;
     float top = -1.0e9f, sum = 0.0f, u = 0.0f, v = 0.0f, q = 0.0f, e[16];
     for (uint k = 0; k < n; ++k) { e[k] = share[(4 * k + sub) * cells + cell]; top = max(top, e[k]); }
     for (uint k = 0; k < n; ++k) { e[k] = exp(e[k] - top); sum += e[k]; }
@@ -302,36 +310,41 @@ kernel void blend_colour(device const float *cs, device const float *share, devi
     c[i] = u; c[size + i] = v; looks[i] = 1.0f / q;
 }
 kernel void blend_luma(device const float *ys, device const float *s, device float *y, constant uint &n, constant uint &w,
-                       constant uint &h, uint i [[thread_position_in_grid]]) {
-    Tap t = halfway(i %% w, i / w, w / 2, h / 2);
+                       constant uint &h, uint2 g [[thread_position_in_grid]]) {
+    uint i = g.y * w + g.x;
+    Tap t = halfway(g.x, g.y, w / 2, h / 2);
     float sum = 0.0f;
     for (uint k = 0; k < n; ++k) sum += ys[k * w * h + i] * take(s + k * (w / 2) * (h / 2), t);
     y[i] = sum;
 }
 
-kernel void window_phase(device const float *K, device float *out, constant uint &side, uint i [[thread_position_in_grid]]) {
-    uint size = side * side, plane = i / size, k = i %% size;
-    float2 p = through(K + 11 * (plane / 2), 2.0f * float(k %% side), 2.0f * float(k / side));
+kernel void window_phase(constant float *K, device float *out, constant uint &side, uint3 g [[thread_position_in_grid]]) {
+    uint plane = g.z, i = (plane * side + g.y) * side + g.x;
+    float2 p = through(K + 11 * (plane / 4), 2.0f * float(g.x), 2.0f * float(g.y));
     float v = plane %% 2 == 0 ? p.x : p.y;
-    out[i] = sin(6.283185307179586f * (v - floor(v)));
+    v = 6.283185307179586f * (v - floor(v));
+    out[i] = plane %% 4 < 2 ? sin(v) : cos(v);
 }
-kernel void window_filter(device const float *flat, device const float *taps, device float *out, constant uint &wide,
-                          uint i [[thread_position_in_grid]]) {
-    int S = int(wide), x = int(i %% wide), y = int(i / wide);
+kernel void window_filter(device const float *flat, device const float *now, device const float *taps, device float *out, constant uint &wide,
+                          uint2 g [[thread_position_in_grid]]) {
+    int S = int(wide), x = int(g.x), y = int(g.y);
+    uint i = g.y * wide + g.x;
     uint cells = wide * wide / 4, cell = uint(y / 2) * (wide / 2) + uint(x / 2), sub = 2 * uint(y %% 2) + uint(x %% 2);
-    float mean = 0.0f, sum = 0.0f, low = 1.0e9f, high = -1.0e9f, all = 0.0f;
+    float mean = 0.0f, sum = 0.0f, low = 1.0e9f, high = -1.0e9f, all = 0.0f, mean2 = 0.0f, all2 = 0.0f;
     uint k = 0;
     for (int dy = -%(reach)d; dy <= %(reach)d; ++dy) {
         int row = clamp(y + dy, 0, S - 1) * S;
         for (int dx = -%(reach)d; dx <= %(reach)d; ++dx) {
-            float v = flat[row + clamp(x + dx, 0, S - 1)], g = taps[(4 * k + sub) * cells + cell];
-            sum += v * g; mean += g; all += v;
+            int at = row + clamp(x + dx, 0, S - 1);
+            float v = flat[at], g = taps[(4 * k + sub) * cells + cell];
+            float v2 = now[at], g2 = taps[(4 * (k + %(taps)d) + sub) * cells + cell];
+            sum += v * g + v2 * g2; mean += g; all += v; mean2 += g2; all2 += v2;
             low = min(low, v); high = max(high, v);
             ++k;
         }
     }
     // The weights are brought to a sum of nothing, and the pixel itself added.
-    float v = flat[i] + sum - mean / %(taps)d.0f * all, room = %(room)sf * (high - low);
+    float v = flat[i] + sum - (mean * all + mean2 * all2) / %(taps)d.0f, room = %(room)sf * (high - low);
     out[i] = clamp(v, low - room, high + room);
 }
 """ % dict(reach=zoom.REACH, taps=zoom.TAPS, room=float(zoom.ROOM))
@@ -348,18 +361,21 @@ class Fused(Plain):
         return torch.empty(shape, dtype=torch.float32, device=self.device)
 
     def _maps(self, maps, lights):
-        rows = [np.append((np.asarray(m, np.float64) / m[2][2]).ravel(), light) for m, light in zip(maps, lights)]
-        return torch.tensor(np.array(rows), dtype=torch.float32, device=self.device)
+        """Plain numbers, which travel inside the command.  A tensor made here
+        would be a blocking upload: it waits for everything given to the GPU so far."""
+        rows = [np.append((np.asarray(m, np.float64) / m[2][2]).ravel(), (1.0 / a, b)) for m, (a, b) in zip(maps, lights)]
+        return np.concatenate(rows).tolist()
 
     def fit_start(self, now):
         return now.contiguous()
 
-    def fit_round(self, calm, others, backs, lights, rough=None):
-        h, w = calm.shape[-2:]
-        n, rows = len(backs), h * ((w + 31) // 32)
+    def _sums(self, calm, others, K, mean=None, spread=None):
+        """The sums of one round, n x 68, and the mean difference; all on the GPU."""
+        n, h, w = len(others), *calm.shape[-2:]
+        rows = h * ((w + 31) // 32)
         r, sums = self._new(n, h, w), self._new(n, rows, 68)
-        self.lib.fit_residual(others.contiguous(), calm, r, self._maps(backs, lights), w, h, threads=n * h * w)
-        if rough is None:
+        self.lib.fit_residual(others, calm, r, K, w, h, threads=(w, h, n))
+        if mean is None:
             level, far = self._new(n, rows, 2), self._new(n, rows)
             self.lib.fit_level(r, level, w, threads=n * rows)
             level = level.sum(1)
@@ -367,20 +383,26 @@ class Fused(Plain):
             mean = (level[:, 0] / count).contiguous()
             self.lib.fit_spread(r, mean, far, w, h, threads=n * rows)
             spread = (1.5 + 2.0 * far.sum(1) / count).contiguous()
-        else:
-            mean, spread = (torch.tensor(v, dtype=torch.float32, device=self.device) for v in (rough[0], [1.5 + 2.0 * v for v in rough[1]]))
         self.lib.fit_sums(r, calm, mean, spread, sums, w, h, threads=n * rows)
-        got = torch.cat([sums.sum(1), mean[:, None]], 1).cpu().numpy().astype(np.float64)
+        return sums.sum(1).contiguous(), mean
+
+    def fit_round(self, calm, others, backs, lights, rough=None):
+        n = len(backs)
+        known = () if rough is None else ([float(v) for v in rough[0]], [1.5 + 2.0 * float(v) for v in rough[1]])
+        got, mean = self._sums(calm, others.contiguous(), self._maps(backs, lights), *known)
+        got = (torch.cat([got, mean[:, None]], 1) if rough is None else got).cpu().numpy().astype(np.float64)
+        middle = got[:, 68] if rough is None else np.array(rough[0], np.float64)
         out = np.zeros((n, 10, 14))
         a, b = np.triu_indices(10)
         out[:, a, b] = out[:, b, a] = got[:, :55]
         count = np.maximum(got[:, 66], 1.0)
         out[:, :, 10] = got[:, 55:65]
-        out[:, :, 11], out[:, :, 12], out[:, :, 13] = (v[:, None] for v in (got[:, 65] / count, got[:, 68], got[:, 67] / count))
+        out[:, :, 11], out[:, :, 12], out[:, :, 13] = (v[:, None] for v in (got[:, 65] / count, middle, got[:, 67] / count))
         return out
 
-    def lay(self, y, c, past):
+    def lay(self, y, c, past, real=None):
         h, w = y.shape[-2:]
+        rh, rw = (h, w) if real is None else real
         n, hh, hw = len(past), h // 2, w // 2
         ys, cs = self._new(n, 1, h, w), self._new(n, 2, hh, hw)
         eye = np.eye(3)
@@ -392,40 +414,41 @@ class Fused(Plain):
             if p is None:
                 ys[k], cs[k] = y[0], c[0]
                 continue
-            self.lib.lay_luma(p[0], y, ys, K, k, 0, w, h, w, h, threads=h * w)
-            self.lib.lay_colour(p[1], c, cs, half, half, k, 0, hw, hh, hw, hh, hw, hh, threads=2 * hh * hw)
+            self.lib.lay_luma(p[0], y, ys, K, k, 0, w, h, w, h, rw, rh, threads=(w, h))
+            self.lib.lay_colour(p[1], c, cs, half, half, k, 0, hw, hh, hw, hh, (rw + 1) // 2, (rh + 1) // 2, threads=(hw, hh, 2))
         return ys, cs
 
     def blend(self, ys, cs, share):
         n, h, w = len(ys), ys.shape[-2], ys.shape[-1]
         s, c, looks, y = self._new(n, 1, h // 2, w // 2), self._new(1, 2, h // 2, w // 2), self._new(1, 1, h // 2, w // 2), self._new(1, 1, h, w)
-        self.lib.blend_colour(cs.contiguous(), share.contiguous(), s, c, looks, n, w // 2, h // 2, threads=h * w // 4)
-        self.lib.blend_luma(ys.contiguous(), s, y, n, w, h, threads=h * w)
+        self.lib.blend_colour(cs.contiguous(), share.contiguous(), s, c, looks, n, w // 2, h // 2, threads=(w // 2, h // 2))
+        self.lib.blend_luma(ys.contiguous(), s, y, n, w, h, threads=(w, h))
         return y, c, looks
 
-    def window(self, past, side):
+    def window(self, past, side, real=None):
         S, n = 2 * side, len(past)
         ys, cs = self._new(n, 1, S, S), self._new(n, 2, S, S)
         lights = [p[3] for p in past]
         K, half = self._maps([p[2] for p in past], lights), self._maps([COLOUR @ p[2] for p in past], lights)
         for k, (y, c, _, _) in enumerate(past):
             h, w = y.shape[-2:]
-            self.lib.lay_luma(y.contiguous(), ys, ys, K, k, int(k == 0), w, h, S, S, threads=S * S)
-            self.lib.lay_colour(c.contiguous(), cs, cs, half, K, k, int(k == 0), w // 2, h // 2, S, S, w, h, threads=2 * S * S)
+            rh, rw = real or (h, w)
+            self.lib.lay_luma(y.contiguous(), ys, ys, K, k, int(k == 0), w, h, S, S, rw, rh, threads=(S, S))
+            self.lib.lay_colour(c.contiguous(), cs, cs, half, K, k, int(k == 0), w // 2, h // 2, S, S, rw, rh, threads=(S, S, 2))
         return ys, cs
 
     def phase(self, maps, side):
-        out = self._new(1, 2 * len(maps), side, side)
+        out = self._new(1, 4 * len(maps), side, side)
         K = self._maps([whole_off(m) for m in maps], [(1.0, 0.0)] * len(maps))
-        self.lib.window_phase(K, out, side, threads=out.numel())
+        self.lib.window_phase(K, out, side, threads=(side, side, 4 * len(maps)))
         return out
 
     def zoomed(self, luma, cs, share, taps):
         n, S = len(cs), luma.shape[-1]
         s, c, looks, made = self._new(n, 1, S, S), self._new(1, 2, S, S), self._new(1, 1, S, S), self._new(1, 1, S, S)
-        self.lib.blend_colour(cs.contiguous(), share.contiguous(), s, c, looks, n, S, S, threads=S * S)
+        self.lib.blend_colour(cs.contiguous(), share.contiguous(), s, c, looks, n, S, S, threads=(S, S))
         flat = (luma.transpose(0, 1) * s).sum(0, keepdim=True).contiguous()
-        self.lib.window_filter(flat, taps.contiguous(), made, S, threads=S * S)
+        self.lib.window_filter(flat, luma[:, :1].contiguous(), taps.contiguous(), made, S, threads=(S, S))
         return made, c, looks.mean()
 
 
@@ -439,7 +462,8 @@ def verify(ops, seed=5):
     def same(name, a, b, limit, share=1.0):
         a, b = (torch.as_tensor(v).cpu().double() for v in (a, b))
         worst = math.inf
-        if a.shape == b.shape:
+        # A pixel on the border may fall on either side of it; none may be garbage or no number.
+        if a.shape == b.shape and float((a - b).abs().max()) < 1000.0:
             d = (a - b).abs().flatten()
             worst = float(d.max() if share >= 1.0 else d.kthvalue(int(share * d.numel())).values)
         found[name] = worst
@@ -462,8 +486,8 @@ def verify(ops, seed=5):
         same(name + ', cost', ra[:, :, 11:], rb[:, :, 11:], 0.02)
     past = [None] + [(y[k:k + 1], c[k:k + 1], b, l) for k, b, l in zip((1, 2, 3), backs, lights)]
     there = [None if p is None else (to(p[0]), to(p[1]), p[2], p[3]) for p in past]
-    ys, cs = ref.lay(y[:1], c[:1], past)
-    for name, p, q, limit in zip(('brightness of the past', 'colour of the past'), (ys, cs), ops.lay(to(y[:1]), to(c[:1]), there), (0.05, 0.05)):
+    ys, cs = ref.lay(y[:1], c[:1], past, (h - 8, w))
+    for name, p, q, limit in zip(('brightness of the past', 'colour of the past'), (ys, cs), ops.lay(to(y[:1]), to(c[:1]), there, (h - 8, w)), (0.05, 0.05)):
         same(name, p, q, limit, 0.998)               # a pixel exactly on the border may fall on either side
     share = 2 * torch.randn(1, 16, h // 4, w // 4, generator=torch.Generator().manual_seed(seed))
     for name, p, q in zip(('mean, brightness', 'mean, colour', 'mean, frames'), ref.blend(ys, cs, share), ops.blend(to(ys), to(cs), to(share))):
@@ -473,11 +497,11 @@ def verify(ops, seed=5):
     maps = [dense(130, 0)] + [b @ dense(130, 0) for b in backs]
     past = [(y[k:k + 1], c[k:k + 1], m, l) for k, (m, l) in enumerate(zip(maps, [(1.0, 0.0)] + lights))]
     there = [(to(p[0]), to(p[1]), p[2], p[3]) for p in past]
-    ys, cs = ref.window(past, side)
-    for name, p, q in zip(('window, brightness', 'window, colour'), (ys, cs), ops.window(there, side)):
+    ys, cs = ref.window(past, side, (h - 8, w))
+    for name, p, q in zip(('window, brightness', 'window, colour'), (ys, cs), ops.window(there, side, (h - 8, w))):
         same(name, p, q, 0.05, 0.998)
     same('window, phase', ref.phase(maps, side), ops.phase(maps, side), 2e-3)
-    share, taps = (s * torch.randn(1, k, side, side, generator=torch.Generator().manual_seed(seed + k)) for s, k in ((2, 16), (0.2, 4 * zoom.TAPS)))
+    share, taps = (s * torch.randn(1, k, side, side, generator=torch.Generator().manual_seed(seed + k)) for s, k in ((2, 16), (0.2, 8 * zoom.TAPS)))
     luma = (ys / 255).clamp(0, 1).transpose(0, 1)
     for name, p, q, limit in zip(('zoom, brightness', 'zoom, colour', 'zoom, frames'), ref.zoomed(luma, cs, share, taps),
                                  ops.zoomed(to(luma), to(cs), to(share), to(taps)), (2e-4, 0.01, 0.01)):

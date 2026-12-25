@@ -12,8 +12,11 @@ reported for some chips and some convolutions (Apple feedback FB25067476).
 """
 from __future__ import annotations
 
+import ctypes
 import hashlib
+import math
 import shutil
+import sys
 import threading
 import time
 from pathlib import Path
@@ -21,7 +24,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from one_vision_coreml import parts
+from one_vision_coreml import packed, parts
+from one_vision_direct import Direct
 
 WEIGHTS = Path(__file__).resolve().parent / 'one_vision_weights'
 NEARLY = 1.4                    # the Neural Engine may take this many times as long
@@ -46,7 +50,9 @@ def likely(example):
 
 
 def load(ct, package, unit):
-    """The model, compiled once per version of the file and then kept."""
+    """The model, compiled once per version of the file and then kept.  It is never
+    loaded from anywhere else: what the system makes of it for the Neural Engine
+    is remembered by the place of the compiled model."""
     mark = hashlib.sha256(b''.join(p.read_bytes() for p in sorted(Path(package).rglob('*')) if p.is_file())).hexdigest()[:12]
     kept = CACHE / mark / (Path(package).stem + '.mlmodelc')
     units = getattr(ct.ComputeUnit, unit)
@@ -56,10 +62,30 @@ def load(ct, package, unit):
         except Exception as exc:                        # a damaged or outdated copy: made again below
             print('One Vision: kept model not usable (%s), compiling again' % exc, flush=True)
             shutil.rmtree(kept)
-    model = ct.models.MLModel(str(package), compute_units=units)
     kept.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(model.get_compiled_model_path(), kept, dirs_exist_ok=True)
-    return model, kept
+    ct.models.utils.compile_model(str(package), str(kept))
+    return ct.models.CompiledMLModel(str(kept), compute_units=units), kept
+
+
+class Held:
+    """What was handed to Core ML, held until Core ML has let go of it.
+
+    coremltools 9.0 gives Core ML the memory of a numpy array, and Core ML gives
+    it back later, on a thread of its own, without Python's lock.  If that was the
+    last hold, the array is taken apart there and Python can crash, seconds
+    after the net was used (apple/coremltools #2827; mended after 9.0, #2829).
+    So the last hold is always dropped here."""
+
+    def __init__(self):
+        self.feeds = []
+
+    def add(self, feed):
+        # Only read, never through Python, which would change the number.
+        def free(at):
+            return all(ctypes.c_ssize_t.from_address(a).value <= 1 for a in at)
+        self.feeds = [(f, at) for f, at in self.feeds if not free(at)]
+        self.feeds.append((feed, [id(v) for v in feed.values()]))
+        return dict(feed)                           # coremltools writes into the one it gets
 
 
 def planned(ct, compiled, unit):
@@ -80,6 +106,7 @@ class Net:
 
     def __init__(self, name, device, folder=WEIGHTS, shapes=None, try_coreml=True, module=None):
         self.name, self.device, self.report, self.lock = name, torch.device(device), {}, threading.Lock()
+        self.held = Held()
         found = parts(folder, (name,))[name] if module is None else module
         self.module, example, self.inputs, self.outputs = found
         self.module = self.module.to(self.device)
@@ -105,6 +132,16 @@ class Net:
             try:
                 model, compiled = load(ct, package, unit)
                 ms, got = self._time(lambda *x: self._coreml(model, x), example)
+                try:                                # the same without copies, if it answers the same and is faster
+                    there = Direct(compiled, unit, {n: v.shape for n, v in zip(self.inputs, packed(self.module, example))},
+                                   {n: v.shape for n, v in zip(self.outputs, truth)})
+                    quick, same = self._time(lambda *x: self._coreml(there, x), example)
+                    apart = max(float((a - b).abs().max() / b.abs().max().clamp_min(1e-3)) for a, b in zip(same, got))
+                    self.report[kind + ', shared memory'] = {'ms': quick, 'difference': round(apart, 5)}
+                    if apart < 0.002 and quick < ms:
+                        model, ms, got = there, quick, same
+                except Exception as exc:            # without PyObjC, or not taken: through coremltools, slower
+                    self.report[kind + ', shared memory'] = {'not used': f'{type(exc).__name__}: {exc}'[:200]}
             except Exception as exc:                    # said in the report; the others still count
                 self.report[kind] = {'not used': f'{type(exc).__name__}: {exc}'[:300]}
                 continue
@@ -114,6 +151,12 @@ class Net:
                 self.report[kind]['planned'] = planned(ct, compiled, unit)
             except Exception as exc:                    # only a read-out; older systems lack it
                 self.report[kind]['planned'] = f'not known: {type(exc).__name__}'
+            share = self.report[kind]['planned']
+            there = {'neural engine': 'NeuralEngine', 'gpu (Core ML)': 'GPU'}[kind]
+            if isinstance(share, dict) and share and share.get(there, 0.0) < 0.5 * sum(share.values()):
+                # Core ML says nothing when it cannot: it runs the net on the processor.
+                self.report[kind]['not used'] = 'Core ML would run it on the processor'
+                continue
             if off > SAME:
                 self.report[kind]['not used'] = 'its answer differs'
                 continue
@@ -137,10 +180,19 @@ class Net:
     def _torch(self, *x):
         return list(self.module(*x))
 
+    @torch.inference_mode()
     def _coreml(self, model, x):
-        feed = {n: v.detach().float().cpu().numpy() for n, v in zip(self.inputs, x)}
-        got = model.predict(feed)
-        return [torch.from_numpy(np.array(got[n], np.float32)).to(self.device) for n in self.outputs]
+        if isinstance(model, Direct):
+            got = model.run(packed(self.module, x), self.device)
+            if not math.isfinite(sum(v.sum() for v in got).item()):
+                raise ValueError('it gave invalid numbers')
+            return got
+        feed = {n: v.detach().float().cpu().numpy() for n, v in zip(self.inputs, packed(self.module, x))}
+        got = model.predict(self.held.add(feed))
+        got = [np.asarray(got[n], np.float32) for n in self.outputs]
+        if not all(np.isfinite(v.sum()) for v in got):
+            raise ValueError('it gave invalid numbers')
+        return [torch.from_numpy(v).to(self.device) for v in got]
 
     def __call__(self, *x):
         """Any size; Core ML has one fixed size, other sizes go to PyTorch."""
@@ -148,5 +200,13 @@ class Net:
             fits = self.model is not None and [tuple(v.shape) for v in x] == self.shapes
             self.used = self.kind if fits else self.plain
             if fits:
-                return self._coreml(self.model, x)
+                try:
+                    return self._coreml(self.model, x)
+                except Exception as exc:
+                    why = f'{type(exc).__name__}: {exc}'[:200]
+                # Said here, in the receipt and under More; PyTorch goes on.
+                print('One Vision: %s net stopped on the %s (%s), goes on on the %s' % (self.name, self.kind, why, self.plain),
+                      file=sys.stderr, flush=True)
+                self.report.setdefault(self.kind, {})['not used'] = 'stopped while running: ' + why
+                self.model, self.kind, self.used = None, self.plain, self.plain
             return self._torch(*[v.to(self.device) for v in x])

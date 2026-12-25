@@ -239,7 +239,7 @@ def oracle(frame, t, A):
     return np.clip(encode_transfer(J) * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
-def make_methods(device, require_mps, names):
+def make_methods(device, require_mps, names, weights=None):
     out = {}
     if 'decoded' in names:
         out['decoded'] = lambda f, s: f
@@ -265,11 +265,10 @@ def make_methods(device, require_mps, names):
         out['clear_air'] = lambda f, s: engine.process(f, s).image
         out['_engine'] = engine
     if 'one_vision' in names:
-        import fable_view_gpu as G
-        from one_vision_engine import SeeingAir
-        from one_vision_run import Net
-        eyes = SeeingAir(Net('air', G.select_device(device, require_mps)), device)
-        out['one_vision'] = lambda f, s: eyes.process(f, s).image
+        # The app itself: its own averaging of frames, and every frame of the stream.
+        from one_vision_engine import WEIGHTS, OneVision
+        whole = OneVision(device, require_mps, folder=weights or WEIGHTS, look='clear', detect=False)
+        out['one_vision'] = lambda f, s: whole.process(f, s).image
     return out
 
 
@@ -394,7 +393,7 @@ def run_case(job):
     if view == 'zoom':
         truth, decoded, light, skies = ([np.ascontiguousarray(f[part]) for f in v] for v in (truth, decoded, light, skies))
     h, w = truth[0].shape[:2]
-    methods = make_methods(args.device, args.require_mps, names)
+    methods = make_methods(args.device, args.require_mps, names, args.weights)
     engine = methods.pop('_engine', None)
     picks = set(np.linspace(min(20, n - 4), n - 1, args.samples).astype(int).tolist())
     rows, timing, air_error, sheet = {m: [] for m in methods}, {m: [] for m in methods}, [], None
@@ -402,7 +401,7 @@ def run_case(job):
     for i in range(n):
         shots = {}
         for name, call in methods.items():
-            stateful = name in ('clear_air', 'landscape', 'imagescout')
+            stateful = name in ('clear_air', 'one_vision', 'landscape', 'imagescout')
             if not stateful and i not in picks and i + 1 not in picks:
                 continue
             t0 = time.perf_counter()
@@ -430,7 +429,7 @@ def run_case(job):
             air_error.append([float(np.sqrt(np.mean((est.veil - true_veil)[g] ** 2))),
                               float(np.max(np.abs(est.airlight / A - 1.0))), est.alpha - alpha])
         if sheet is None or i == max(picks):
-            order = ['decoded', 'clahe', 'dark_channel', 'imagescout', 'landscape', 'clear_air', 'oracle']
+            order = ['decoded', 'clahe', 'dark_channel', 'imagescout', 'landscape', 'clear_air', 'one_vision', 'oracle']
             cells = [label(cv2.resize(shots[k], (960, round(960 * h / w)), interpolation=cv2.INTER_AREA), k)
                      for k in order if k in shots]
             cells.append(label(cv2.resize(truth[i], (960, round(960 * h / w)), interpolation=cv2.INTER_AREA), 'truth'))
@@ -501,6 +500,20 @@ def hover_case(spec, args, work):
             'mover_kept': dict(zip(names, np.round(share, 2).tolist()))}
 
 
+def against(cases, method, other, key='psnr_as_shown', tries=10000):
+    """Paired difference over all zones but the edge, with its 95 % interval
+    over places: the cases of one place are not independent of each other."""
+    d = {}
+    for c in cases:
+        a, b = c['scores'].get(method, {}), c['scores'].get(other, {})
+        d.setdefault(c['clip'], []).extend(a[z][key] - b[z][key] for z in a if z in b and z != 'edge')
+    total = np.array([[sum(v), len(v)] for v in d.values() if v])
+    drawn = total[np.random.default_rng(0).integers(0, len(total), (tries, len(total)))].sum(1)
+    low, high = np.percentile(drawn[:, 0] / drawn[:, 1], (2.5, 97.5))
+    return {'mean': round(float(total[:, 0].sum() / total[:, 1].sum()), 2), 'low': round(float(low), 2), 'high': round(float(high), 2),
+            'places': len(total), 'places_behind': int((total[:, 0] < 0).sum())}
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--clear', action='append', required=True, metavar='FILE[@SECONDS]',
@@ -516,6 +529,7 @@ def main(argv=None):
     p.add_argument('--jobs', type=int, default=1, help='cases run side by side (CPU only)')
     p.add_argument('--device', default='auto')
     p.add_argument('--require-mps', action='store_true')
+    p.add_argument('--weights', help='folder with the nets of One Vision')
     p.add_argument('--output-dir', required=True)
     args = p.parse_args(argv)
     out = Path(args.output_dir)
@@ -548,6 +562,13 @@ def main(argv=None):
             print(f'  {m:13s}' + '  '.join(
                 f"{z}: {r['psnr_as_shown']:5.2f} dB as shown {r['psnr']:5.2f} dB {r['ssim']:.3f} dE {r['colour_error']:4.1f} "
                 f"c {np.mean(r['contrast']):.2f} r {np.mean(r['correlation']):.2f}" for z, r in mean.items()))
+    pairs = {}
+    for m in cases[0]['scores']:
+        for other in ('decoded', 'clear_air'):
+            if m not in (other, 'oracle') and other in cases[0]['scores']:
+                q = pairs[f'{m} minus {other}'] = against(cases, m, other)
+                print(f"{m} minus {other}: {q['mean']:+.2f} dB as shown, 95 % interval {q['low']:+.2f} to {q['high']:+.2f} "
+                      f"over {q['places']} places, behind in {q['places_behind']}")
     hovers = [hover_case(v, args, out) for v in args.hover]
     for r in hovers:
         print(f"\nhover {r['clip']}@{r['start_seconds']:.0f}: {r['looks']} frames agree, shimmer " +
@@ -555,10 +576,16 @@ def main(argv=None):
         for name, v in r['mover_kept'].items():
             print(f'  kept {v:5.2f}  {name}')
     code = ['clear_air_atmosphere.py', 'clear_air_engine.py', 'clear_air_memory.py', 'clear_air_ops.py', 'clear_air_validation.py']
+    if 'one_vision' in names:
+        from one_vision_engine import WEIGHTS
+        code += [f'one_vision_{k}.py' for k in ('air', 'align', 'engine', 'ops', 'run', 'watch')]
+        nets = {q.name: sha256(q) for q in sorted(Path(args.weights or WEIGHTS).glob('*.pt'))}
+    else:
+        nets = {}
     report = {'command': ' '.join([Path(sys.argv[0]).name, *(argv or sys.argv[1:])]), 'machine': platform.platform(),
-              'python': platform.python_version(), 'opencv': cv2.__version__, 'device': args.device,
+              'python': platform.python_version(), 'paired': pairs, 'opencv': cv2.__version__, 'device': args.device,
               'atmospheres': {k: ATMOSPHERES[k] for k in args.air.split(',')},
-              'code_sha256': {c: sha256(ROOT / c) for c in code}, 'means': means, 'cases': cases, 'hovers': hovers}
+              'code_sha256': {c: sha256(ROOT / c) for c in code}, 'weights_sha256': nets, 'means': means, 'cases': cases, 'hovers': hovers}
     (out / 'scores.json').write_text(json.dumps(report, indent=1))
     print('\nwrote', out / 'scores.json')
     return 0

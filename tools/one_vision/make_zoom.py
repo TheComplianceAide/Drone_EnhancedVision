@@ -18,7 +18,9 @@ KEEP = [m - g for m in MOMENTS for g in LAGS]
 
 
 def one(job):
-    seed, files = job
+    """``job``: seed, picture files, and True for softer lenses too: for the
+    training only, the scenes that are scored stay as they were."""
+    seed, files, *softer = job
     cv2.setNumThreads(1)
     rng = np.random.default_rng(seed)
     pick = lambda: cv2.imread(files[int(rng.integers(len(files)))])
@@ -48,6 +50,8 @@ def one(job):
         movers.append((C.sprite(rng, size, other), np.array([rng.uniform(0, W), rng.uniform(0, H)]), v * np.array([math.cos(way), math.sin(way)])))
     X, Y = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
     blur = rng.uniform(0.45, 1.25)              # lens, motion and scaler, sigma in sharp pixels
+    if softer and rng.random() < 0.4:
+        blur = rng.uniform(1.25, 2.6)
     noise = rng.uniform(0, 2.0) if rng.random() < 0.75 else rng.uniform(2.0, 9.0)
     light = 1.0 if rng.random() < 0.8 else rng.uniform(0.25, 0.8)
     sharp, seen = [], []
@@ -66,14 +70,17 @@ def one(job):
         half = cv2.resize(soft, (W // 2, H // 2), interpolation=cv2.INTER_AREA)
         seen.append(np.clip(half + rng.normal(0, noise, half.shape) + 0.5, 0, 255).astype(np.uint8))
     rate = math.exp(rng.uniform(math.log(3), math.log(18))) * 1000 * (W // 2) * (H // 2) / (1920 * 1080)
+    gop = str(int(rng.choice([15, 30, 60])))
+    # The scoring keeps every frame, and scores a stream from its start.
+    order = C.running(rng, T) if len(KEEP) < T else list(range(T))
     out = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-s', f'{W // 2}x{H // 2}', '-pix_fmt', 'bgr24', '-r', '30',
                           '-i', '-', '-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast', '-tune', 'zerolatency',
-                          '-profile:v', 'main', '-g', str(int(rng.choice([15, 30, 60]))), '-b:v', f'{rate:.0f}k', '-maxrate',
+                          '-profile:v', 'main', '-g', gop, '-b:v', f'{rate:.0f}k', '-maxrate',
                           f'{1.2 * rate:.0f}k', '-bufsize', f'{rate:.0f}k', '-pix_fmt', 'yuv420p', '-f', 'h264', '-'],
-                         input=b''.join(f.tobytes() for f in seen), capture_output=True, check=True).stdout
+                         input=b''.join(seen[k].tobytes() for k in order), capture_output=True, check=True).stdout
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-threads', '1', '-f', 'h264', '-i', '-', '-f', 'rawvideo', '-pix_fmt',
                           'yuv420p', '-'], input=out, capture_output=True, check=True).stdout
-    yuv = np.frombuffer(raw, np.uint8).reshape(T, H // 2 * 3 // 2, W // 2)
+    yuv = np.frombuffer(raw, np.uint8).reshape(-1, H // 2 * 3 // 2, W // 2)[-T:]
     true = np.stack([cv2.cvtColor(np.clip(sharp[m] + 0.5, 0, 255).astype(np.uint8), cv2.COLOR_BGR2YUV_I420)[:H] for m in MOMENTS])
     return yuv[KEEP][:, :H // 2], true, np.stack([mats[k] for k in KEEP]).astype(np.float64)
 
@@ -93,7 +100,7 @@ def main():
     seen, true = make('seen', (len(KEEP), H // 2, W // 2), np.uint8), make('true', (len(MOMENTS), H, W), np.uint8)
     mats = make('mats', (len(KEEP), 3, 3), np.float64)
     with mp.get_context('spawn').Pool(a.jobs) as pool:
-        for i, r in enumerate(pool.imap(one, ((a.first + k, files) for k in range(a.count)), 4)):
+        for i, r in enumerate(pool.imap(one, ((a.first + k, files, True) for k in range(a.count)), 4)):
             seen[i], true[i], mats[i] = r
             if i % 200 == 0:
                 print(i, flush=True)

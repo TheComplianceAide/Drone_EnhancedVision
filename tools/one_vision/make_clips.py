@@ -25,6 +25,16 @@ KEEP = [m - g for m in MOMENTS for g in LAGS]
 MOST = 6                        # movers per clip
 
 
+def running(rng, count):
+    """Which frames to code so that the last ``count`` come out of a running
+    stream.  An encoder starts badly: the first frames of a stream carry up to
+    twice the error of later ones, and the app hardly ever sees them.  So the
+    same frames go in front, played backwards and forwards, for one to three
+    seconds; that also puts the key frames anywhere."""
+    lead = int(rng.integers(count - 1, count + 60))
+    return [abs((i + count - 1) % (2 * count - 2) - (count - 1)) for i in range(-lead, count)]
+
+
 def encode(x):
     return np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.maximum(x, 0.0031308) ** (1 / 2.4) - 0.055)
 
@@ -105,9 +115,10 @@ def paste(image, thing, x, y):
     part += a[cut] * (c[cut] - part)
 
 
-def one(job):
+def one(job, weigh=False):
     """``job``: seed, picture files, and for scoring whether things move and the
-    camera's path; then every frame is returned and no noise-free one."""
+    camera's path; then every frame is returned and no noise-free one.
+    ``weigh``: only how much every mover changes the picture."""
     seed, files, *scoring = job
     moving, path_of = scoring or (True, camera)
     cv2.setNumThreads(1)
@@ -160,7 +171,10 @@ def one(job):
     noise = rng.uniform(0, 1.5) if light == 1.0 else rng.uniform(1.0, 9.0)
     meter = None
     seen, clean, truth = [], [], np.full((T, MOST, 5), np.nan, np.float32)
+    strength = np.zeros((len(MOMENTS), MOST), np.float32)
     for i, M in enumerate(mats):
+        if weigh and i and i not in MOMENTS:
+            continue
         den = M[2, 0] * X + M[2, 1] * Y + M[2, 2]
         sx = ((M[0, 0] * X + M[0, 1] * Y + M[0, 2]) / den).astype(np.float32)
         sy = ((M[1, 0] * X + M[1, 1] * Y + M[1, 2]) / den).astype(np.float32)
@@ -184,12 +198,16 @@ def one(job):
         see = lambda q: (lambda h: h[:2] / h[2])(back @ np.array([q[0], q[1], 1.0]))
         for thing, at in still:
             paste(image, thing, *see(at))
+        bare, marks = image.copy() if i in MOMENTS else None, {}
         for j, m in enumerate(movers):
             k = i - m['when']
             c, s = math.cos(m['bend'] * k), math.sin(m['bend'] * k)
             at = m['at'] + k * np.array([[c, -s], [s, c]]) @ m['v']
             x, y = see(at)
+            before = None if bare is None else image.copy()
             paste(image, m['thing'], x, y)
+            if bare is not None:
+                marks[j] = np.abs(image - before).max(2) > 0
             # Its own movement over the ground, seen in this frame.
             nx, ny = see(at + np.array([[c, -s], [s, c]]) @ m['v'])
             truth[i, j] = x, y, nx - x, ny - y, m['size']
@@ -199,23 +217,38 @@ def one(job):
             meter = min(1.0, 0.45 * float(LUT[ground][..., 1].mean() + 0.1) / float(linear[..., 1].mean() * 0.45 + 0.02)) if tau.any() else 1.0
         linear = linear * (meter * light)
         shown = encode(np.minimum(linear, 1.0)) * 255
+        if marks:
+            plain = (LUT[np.clip(bare, 0, 255).astype(np.uint8)] * t + A.astype(np.float32) * (1 - t)) * (meter * light)
+            step = (shown - encode(np.minimum(plain, 1.0)) * 255) @ np.array([0.098, 0.504, 0.257], np.float32)
+            for j, on in marks.items():
+                strength[MOMENTS.index(i), j] = math.sqrt(float((step[on] ** 2).sum()))
+        if weigh:
+            continue
         clean.append(shown)
         grain = rng.normal(0, noise, shown.shape).astype(np.float32)
         seen.append(np.clip(shown + grain + 0.5, 0, 255).astype(np.uint8))
+    if weigh:
+        return strength
     rate = math.exp(rng.uniform(math.log(2.5), math.log(14))) * 1000 * W * H / (1920 * 1080)
+    gop = str(int(rng.choice([15, 30, 60])))
+    order = list(range(T)) if scoring else running(rng, T)      # a scored stream is scored from its start
     size = ['-f', 'rawvideo', '-s', f'{W}x{H}']
     out = subprocess.run(['ffmpeg', '-v', 'error', *size, '-pix_fmt', 'bgr24', '-r', '30', '-i', '-', '-c:v', 'libx264',
                           '-threads', '1', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'main', '-g',
-                          str(int(rng.choice([15, 30, 60]))), '-b:v', f'{rate:.0f}k', '-maxrate', f'{1.2 * rate:.0f}k',
+                          gop, '-b:v', f'{rate:.0f}k', '-maxrate', f'{1.2 * rate:.0f}k',
                           '-bufsize', f'{rate:.0f}k', '-pix_fmt', 'yuv420p', '-f', 'h264', '-'],
-                         input=b''.join(f.tobytes() for f in seen), capture_output=True, check=True).stdout
+                         input=b''.join(seen[k].tobytes() for k in order), capture_output=True, check=True).stdout
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-threads', '1', '-f', 'h264', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'],
                          input=out, capture_output=True, check=True).stdout
-    yuv = np.frombuffer(raw, np.uint8).reshape(T, H * 3 // 2, W)
+    yuv = np.frombuffer(raw, np.uint8).reshape(-1, H * 3 // 2, W)[-T:]
     if scoring:
         return yuv, truth, speed
     true = np.stack([cv2.cvtColor(np.clip(clean[m] + 0.5, 0, 255).astype(np.uint8), cv2.COLOR_BGR2YUV_I420) for m in MOMENTS])
-    return yuv[KEEP], true, truth[KEEP], np.stack([mats[k] for k in KEEP]).astype(np.float64), speed
+    return yuv[KEEP], true, truth[KEEP], np.stack([mats[k] for k in KEEP]).astype(np.float64), speed, strength
+
+
+def weigh(job):
+    return one(job, True)
 
 
 def main():
@@ -225,18 +258,23 @@ def main():
     p.add_argument('--count', type=int, default=3000)
     p.add_argument('--first', type=int, default=0)
     p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--weigh', action='store_true', help='add strength.npy to clips made before, with the same --pictures, --count and --first')
     a = p.parse_args()
     files = Path(a.pictures).read_text().split()
     out = Path(a.out)
+    if a.weigh:
+        with mp.get_context('spawn').Pool(a.jobs) as pool:
+            np.save(out / 'strength.npy', np.stack(list(pool.imap(weigh, ((a.first + k, files) for k in range(a.count)), 8))))
+        return
     out.mkdir(parents=True, exist_ok=False)
     n = len(KEEP)
     make = lambda name, shape, kind: np.lib.format.open_memmap(out / f'{name}.npy', 'w+', kind, (a.count, *shape))
     seen, true = make('seen', (n, H * 3 // 2, W), np.uint8), make('true', (len(MOMENTS), H * 3 // 2, W), np.uint8)
     truth, mats = make('movers', (n, MOST, 5), np.float32), make('mats', (n, 3, 3), np.float64)
-    speed = make('speed', (), np.float32)
+    speed, strength = make('speed', (), np.float32), make('strength', (len(MOMENTS), MOST), np.float32)
     with mp.get_context('spawn').Pool(a.jobs) as pool:
         for i, r in enumerate(pool.imap(one, ((a.first + k, files) for k in range(a.count)), 4)):
-            seen[i], true[i], truth[i], mats[i], speed[i] = r
+            seen[i], true[i], truth[i], mats[i], speed[i], strength[i] = r
             if i % 200 == 0:
                 print(i, flush=True)
     print('done', a.count, flush=True)

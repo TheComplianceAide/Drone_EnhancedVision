@@ -84,6 +84,7 @@ class ClearAir:
         self.device = device if isinstance(device, torch.device) else select_device(device, require_mps)
         self.strength, self.crisp, self.brighten = float(strength), float(crisp), float(brighten)
         self.max_width = int(max_width)
+        self.shade = SHADE_DOUBT        # how much colour of dark places has to prove itself
         self.ops, self.warning = (ops, '') if ops is not None else best_ops(self.device)
         self.atmosphere = Atmosphere(settle=settle)
         self.memory = SceneMemory(self.ops) if steady else None
@@ -271,6 +272,7 @@ class ClearAir:
         z = up(z4, z3) + bands[2] * up(keep[3], z3)
         z = up(z, z2) + bands[1] * up(keep[2], z2)
         change = self._settle_colour(ops.finish(ops.bgr(z).clamp(0.0, 1.0), exposure), gain)
+        self.placed = exposure, change          # the close view takes the same
         z = up(z, z1) + bands[0] * up(keep[1], z1)
         image = lambda: ops.develop(y, half, z, keep[0], exposure, change, crop)
         return image, gain, proven, power
@@ -302,7 +304,7 @@ class ClearAir:
         kept = c - rest * step / (power + step)
         broad = box(kept, 2)
         dark = ((SHADE_TOP - y) / SHADE_SPAN).clamp(0.0, 1.0)
-        doubt = SHADE_DOUBT * step * dark
+        doubt = self.shade * step * dark
         kept = kept * (1.0 - doubt / ((broad * broad).sum(1, keepdim=True) + doubt + 1e-6))
         return self.ops.bgr(torch.cat([torch.zeros_like(y), kept - c], 1))
 

@@ -44,6 +44,7 @@ class Shown:
     at: float
     frozen: bool = False
     failed: str = ''
+    decoded: np.ndarray = None              # as it came; ``frame`` is what was worked on and may be smaller
 
 
 class Session:
@@ -59,10 +60,11 @@ class Session:
         self.look, self.marks, self.calm = look, True, True
         self.wipe, self.wipe_goal, self.wipe_rate = 0.5, 0.5, 0.0
         self.more, self.large = False, False
-        self.close_width = CLOSE[0]
-        self.shown = self.first_pts = None
+        self.close_width = CLOSE[2]             # about 3x; wider would shrink what the net made
+        self.shown = self.first_pts = self.source = self.clock = None
         self.wish = deque()                     # what the pilot asked for, carried out between two frames
         self.frames, self.governed, self.slow_since = 0, True, None
+        self.widest = None                      # working width before it was made smaller
         self.times, self.finished = deque(maxlen=600), deque(maxlen=60)
         self.stages = {}
         self.numbers, self.most = set(), 0
@@ -89,16 +91,17 @@ class Session:
 
     def process(self, frame, pts):
         engine = self.engine
-        if self.shown is not None and pts <= self.shown.pts:
+        if self.shown is not None and pts == self.shown.pts:
             return                              # the same picture again: nothing new was seen
         engine.look, engine.calm, engine.width = self.look, self.calm, self.close_width
         while self.wish:
             name, *what = self.wish.popleft()
             getattr(engine, name)(*what)
+        held = engine.target
         t0 = time.perf_counter()
         failed = ''
         try:
-            result = engine.process(frame, pts)
+            result = engine.process(frame, self._taken(pts))
         except Exception as exc:
             if self.shown is None:
                 raise                           # it never worked: stop visibly
@@ -109,6 +112,8 @@ class Session:
             engine.reset()
             old = self.shown.result
             result = type(old)(frame.copy(), frame, [], None, None, 1.0, False, np.zeros((0, 3)), {}, {'failed': failed})
+        if held is not None and engine.target is None:
+            self.notice('TARGET LOST, choose again', 6)
         self.times.append(1000.0 * (time.perf_counter() - t0))
         for name, ms in result.ms.items():
             self.stages.setdefault(name, deque(maxlen=300)).append(ms)
@@ -125,9 +130,29 @@ class Session:
             self.lost_since = pts if self.lost_since is None else self.lost_since
         else:
             self.lost_since = None
-        self.shown = Shown(result.raw, result, pts, time.monotonic(), False, failed)
+        still = not failed and engine.repeated and self.shown is not None       # nothing new was seen
+        self.shown = Shown(result.raw, result, pts, self.shown.at if still else time.monotonic(), still, failed, frame)
         self.frames += 1
         self._govern()
+
+    def _taken(self, came):
+        """The time for the engine: it goes on by the steps of the stream's own
+        clock, because a network delivers in bunches; by those of the arrival
+        when the stream's clock stands still, runs back or runs at another pace."""
+        times = list(getattr(getattr(self.source, 'inner', None), 'times', ()))
+        at = next((i for i in range(len(times) - 1, -1, -1) if times[i][0] == came), None)
+        now = None if at is None else times[at]
+        last, taken = self.clock, came
+        if last is not None:
+            real = step = came - last[0]
+            if now is not None and last[1] is not None and last[1][2] == now[2]:
+                same = [t for t in times[:at + 1] if t[2] == now[2]]
+                went, took = now[1] - same[0][1], came - same[0][0]
+                if all(b[1] - a[1] > 0.004 for a, b in zip(same, same[1:])) and (took < 2.0 or 0.5 < went / took < 2.0):
+                    step = now[1] - last[1][1]
+            taken = last[2] + (step if 0.0 < step and real - step < 1.0 else real)
+        self.clock = came, now, taken
+        return taken
 
     def _govern(self):
         """Keep it live: if pictures take too long, work on a smaller one."""
@@ -140,12 +165,17 @@ class Session:
         width = min(clear.max_width, self.shown.frame.shape[1])
         smaller = [w for w in WIDTHS if w < width]
         if float(np.median(list(self.times)[-15:])) > SLOW_MS and smaller:
+            self.widest = self.widest or clear.max_width
             clear.max_width, self.slow_since = smaller[0], self.frames
-            self.notice('Working at %d wide to stay live' % smaller[0], 4)
+            self.notice('Working at %d wide to stay live, R tries full size again' % smaller[0], 6)
+
+    def full_size(self):
+        if self.widest is not None:
+            self.engine.clear.max_width, self.widest, self.slow_since = self.widest, None, self.frames
 
     # -- what the pilot asks for ---------------------------------------------
     def look_at(self, x, y):
-        self.wish.append(('look_at', x, y))
+        self.wish.append(('look_at', x, y, None if self.result is None else self.result.stamp))
 
     def follow(self, number):
         self.wish.append(('follow', number))
@@ -185,7 +215,7 @@ class Session:
                               'frames; close.png from eight frames. Nets choose the weights; every value is a weighted mean '
                               'of decoded pixels followed by a curve, held close to the range of the pixels around it. '
                               'view.png is the window.'}
-        images = {'raw': s.frame, 'picture': r.image, 'close': None if r.zoom is None else r.zoom.image,
+        images = {'raw': s.decoded, 'picture': r.image, 'close': None if r.zoom is None else r.zoom.image,
                   'close_raw': None if r.zoom is None else r.zoom.raw, 'view': view}
         self.saver.error = None
         self.notice('Saving' if self.saver.request({k: v for k, v in images.items() if v is not None}, details) else 'Still saving the last one')
@@ -198,6 +228,7 @@ class Session:
 class View:
     def __init__(self):
         self.buttons, self.video, self.inset = [], (0, 0, 1, 1), None
+        self.low = False
 
     def render(self, s, size, source):
         W, H = size
@@ -217,10 +248,10 @@ class View:
             self._picture(canvas, area, u, s, source, shown)
         self._bar(canvas, (0, H - bar, W, bar), u, s)
         if s.more:
-            self._drawer(canvas, area, u, s)
+            self._drawer(canvas, area, u, s, source)
         if s.message and time.monotonic() < s.message_until:
-            w = text_width(s.message, 20 * u, True) + int(22 * u)
-            chip(canvas, s.message, (W - w) // 2, area[3] - 56 * u, 20 * u)
+            w = text_width(s.message, 26 * u, True) + int(28 * u)
+            chip(canvas, s.message, (W - w) // 2, area[3] - 64 * u, 26 * u)
         return canvas
 
     def _picture(self, canvas, area, u, s, source, shown):
@@ -228,6 +259,7 @@ class View:
         h, w = r.raw.shape[:2]
         close = r.zoom
         big = close is not None and s.large
+        self.whole = aspect_fit(area, w, h)[2]
         if big:                                 # the close view large, the whole picture beside it
             side = min(area[3], int(area[2] * 0.62))
             self.inset = (0, (area[3] - side) // 2, side, side)
@@ -235,12 +267,12 @@ class View:
         else:
             rect = aspect_fit(area, w, h)
         self.video = rx, ry, rw, rh = rect
-        place(canvas, rect, r.raw if s.mode == 'raw' else r.image)
+        place(canvas, rect, shown.decoded if s.mode == 'raw' else r.image)
         if s.mode == 'compare':
             cut = int(np.clip(round(rw * s.wipe), 0, rw))
             if cut > 0:
                 part = np.empty((rh, rw, 3), np.uint8)
-                place(part, (0, 0, rw, rh), r.raw)
+                place(part, (0, 0, rw, rh), shown.decoded)
                 canvas[ry:ry + rh, rx:rx + cut] = part[:, :cut]
             if 0 < cut < rw:
                 canvas[ry:ry + rh, max(rx, rx + cut - 1):rx + cut + 1] = (255, 255, 255)
@@ -255,24 +287,30 @@ class View:
         if close is not None:
             if not big:
                 side = int(min(rw, rh) * 0.46)
-                self.inset = (rx + rw - side - int(14 * u), ry + int(14 * u), side, side)
-            self._close(canvas, u, s, close, followed, big)
+                if close.x > 0.6 * w:          # out of the way of what it shows
+                    if close.y < 0.485 * h:
+                        self.low = True
+                    elif close.y > 0.515 * h:
+                        self.low = False
+                top = ry + rh - side - int(14 * u) if self.low else ry + int(14 * u)
+                self.inset = (rx + rw - side - int(14 * u), top, side, side)
+            self._close(canvas, u, s, close, followed, big, dim)
             if s.mode != 'raw':
                 k = rw / w
                 a = int(max(6, close.width * k / 2))
                 cx, cy = int(rx + (close.x + 0.5) * k), int(ry + (close.y + 0.5) * k)
                 cv2.rectangle(canvas, (max(rx, cx - a), max(ry, cy - a)), (min(rx + rw - 1, cx + a), min(ry + rh - 1, cy + a)),
                               RED if close.lost else FG, 1, cv2.LINE_AA)
-        after = chip(canvas, state, rx + 14 * u, ry + 12 * u, 16 * u, colour)
+        after = chip(canvas, state, rx + 14 * u, ry + 12 * u, 22 * u, colour)
         if shown.failed:
-            after = chip(canvas, 'NOT WORKED ON, PICTURE UNTOUCHED', after, ry + 12 * u, 16 * u, RED)
-        elif s.look == 'clear' and r.air is not None:
-            after = chip(canvas, haze_word(r.air.ground_tau[1]), after, ry + 12 * u, 16 * u)
+            after = chip(canvas, 'NOT WORKED ON, PICTURE UNTOUCHED', after, ry + 12 * u, 22 * u, RED)
         if s.marks and not big:
             n = len(r.tracks)
-            chip(canvas, '%d moving' % n if n else 'Nothing moving', after, ry + 12 * u, 16 * u, ACCENT if n else SECONDARY)
+            after = chip(canvas, '%d moving' % n if n else 'Nothing moving', after, ry + 12 * u, 22 * u, AMBER if n else SECONDARY)
+        if s.look == 'clear' and not shown.failed and r.air is not None and r.air.ground_tau[1] >= 0.12:
+            chip(canvas, haze_word(r.air.ground_tau[1]), after, ry + 12 * u, 22 * u)      # last: it comes and goes
         if s.mode == 'raw':
-            chip(canvas, 'Untouched', rx + 14 * u, ry + rh - 44 * u, 17 * u, AMBER)
+            chip(canvas, 'Untouched', rx + 14 * u, ry + rh - 52 * u, 22 * u, AMBER)
 
     def _mark(self, canvas, rect, w, u, t, mine):
         rx, ry, rw, rh = rect
@@ -281,7 +319,7 @@ class View:
         if not (rx <= x < rx + rw and ry <= y < ry + rh):
             return
         a = max(9 * u, (0.62 * t.size + 4) * k)
-        colour = AMBER if mine else ACCENT
+        colour = ACCENT if mine else AMBER
         if len(t.trail) > 3:
             line = np.array([[rx + (p[0] + 0.5) * k, ry + (p[1] + 0.5) * k] for p in t.trail]).round().astype(np.int32)
             line[:, 0] = np.clip(line[:, 0], rx, rx + rw - 1)
@@ -293,30 +331,36 @@ class View:
                 px, py = int(round(x + sx * a)), int(round(y + sy * a))
                 for dx, dy in ((-sx * arm, 0), (0, -sy * arm)):
                     end = int(round(px + dx)), int(round(py + dy))
-                    cv2.line(canvas, (px, py), end, (20, 20, 20), max(2, round(3 * u)), cv2.LINE_AA)
-                    cv2.line(canvas, (px, py), end, colour if not t.coasting else SECONDARY, max(1, round(1.4 * u)), cv2.LINE_AA)
-        shadow_text(canvas, str(t.id), x + a + 3 * u, y - a - 8 * u, 14 * u, colour)
+                    cv2.line(canvas, (px, py), end, (20, 20, 20), max(3, round(4 * u)), cv2.LINE_AA)
+                    cv2.line(canvas, (px, py), end, colour if not t.coasting else SECONDARY, max(2, round(2 * u)), cv2.LINE_AA)
+        shadow_text(canvas, str(t.id), x + a + 3 * u, y - a - 12 * u, 20 * u, colour)
 
-    def _close(self, canvas, u, s, close, followed, big):
+    def _close(self, canvas, u, s, close, followed, big, dim):
         x, y, side, _ = self.inset
         side = min(side, canvas.shape[1] - x, canvas.shape[0] - y)
         picture = close.raw if s.mode == 'raw' else close.image
         interp = cv2.INTER_AREA if picture.shape[1] > side else cv2.INTER_CUBIC
-        canvas[y:y + side, x:x + side] = cv2.resize(picture, (side, side), interpolation=interp)
+        # The window lies on whole pixels of the feed; without the rest of the way it would tremble by one.
+        still = lambda v: cv2.warpAffine(v, np.array([[1, 0, 2 * close.rest[0]], [0, 1, 2 * close.rest[1]]]), v.shape[1::-1],
+                                         flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+        canvas[y:y + side, x:x + side] = cv2.resize(still(picture), (side, side), interpolation=interp)
         if s.mode == 'compare':
             half = side // 2
-            canvas[y:y + side, x:x + half] = cv2.resize(close.raw, (side, side), interpolation=cv2.INTER_CUBIC)[:, :half]
+            canvas[y:y + side, x:x + half] = cv2.resize(still(close.raw), (side, side), interpolation=cv2.INTER_CUBIC)[:, :half]
             canvas[y:y + side, x + half - 1:x + half + 1] = (255, 255, 255)
-        cv2.rectangle(canvas, (x, y), (x + side - 1, y + side - 1), RED if close.lost else (AMBER if followed else FG), max(1, round(1.5 * u)))
-        times = side / (close.width * self.video[2] / s.frame.shape[1])
+        if dim:
+            canvas[y:y + side, x:x + side] //= 2
+        cv2.rectangle(canvas, (x, y), (x + side - 1, y + side - 1), RED if close.lost else (ACCENT if followed else FG), max(1, round(1.5 * u)))
+        times = side / (close.width * self.whole / s.frame.shape[1])       # against the whole picture filling the window
         name = close.note or ('Mover %d' % followed if followed else 'Close view')
-        chip(canvas, '%s, %.0fx' % (name, times), x + 8 * u, y + side - 34 * u, 15 * u, RED if close.lost else FG)
+        size = (28 if close.lost else 20) * u
+        chip(canvas, '%s, %.1fx' % (name, times), x + 8 * u, y + side - 1.75 * size - 8 * u, size, RED if close.lost else FG)
 
     def _bar(self, canvas, rect, u, s):
         x, y, w, h = rect
         items = [('raw', 'Untouched', s.mode == 'raw'), ('compare', 'Compare', s.mode == 'compare'),
                  ('look', WORDS[s.look], s.look != 'natural'), ('marks', 'Movers', s.marks), ('next', 'Follow next', False),
-                 ('closer', 'Closer', False), ('large', 'Large', s.large), ('save', 'Save', False), ('more', 'More', s.more)]
+                 ('zoom', 'Zoom', False), ('large', 'Large', s.large), ('save', 'Save', False), ('more', 'More', s.more)]
         gap = int(8 * u)
         width = (w - gap * (len(items) + 1)) // len(items)
         for i, (name, label, active) in enumerate(items):
@@ -328,7 +372,7 @@ class View:
             text(canvas, label, bx + (width - text_width(label, size, True)) // 2, by + (bh - size * 1.35) / 2, size,
                  ACCENT if active else FG, True)
 
-    def _drawer(self, canvas, area, u, s):
+    def _drawer(self, canvas, area, u, s, source=None):
         w, h = int(470 * u), int(500 * u)
         x, y = int(16 * u), area[3] - h - int(16 * u)
         panel = canvas[y:y + h, x:x + w]
@@ -342,12 +386,14 @@ class View:
         text(canvas, state, r[0] + r[2] - text_width(state, 17 * u, True) - 12 * u, r[1] + 8 * u, 17 * u, ACCENT if s.calm else SECONDARY, True)
         self.buttons.append(('calm', r))
         row += int(54 * u)
-        lines = []
+        lines, feed = [], getattr(getattr(source, 'inner', None), 'stats', None)
         if s.result is not None:
             v = s.result
             lines = ['%.0f pictures a second, %d x %d' % (s.fps(), *v.raw.shape[1::-1])]
             for name, word in (('air', 'Haze'), ('watch', 'Movement'), ('zoom', 'Zoom')):
                 lines.append('%s net: %s' % (word, v.settings.get('nets', {}).get(name, 'not used')))
+            if feed:
+                lines.append('Feed: %d of %d pictures worked on' % (feed['delivered'], feed['decoded']))
             lines += ['Frames averaged: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
             if s.failures:
                 lines.append(('%d not worked on: %s' % (s.failures, s.last_failure))[:56])
@@ -365,6 +411,7 @@ class Controls:
 
     def __init__(self, session, view, source=None):
         self.s, self.view, self.source = session, view, source
+        session.source = source
         self.quit, self.dirty, self.canvas = False, True, None
         self.actions, self.drag = 0, False
         self.before_raw = 'done'
@@ -392,9 +439,12 @@ class Controls:
             s.next_target()
         elif name == 'release':
             s.release()
-        elif name in ('closer', 'wider'):
-            i = CLOSE.index(s.close_width) + (1 if name == 'closer' else -1)
-            s.close_width = CLOSE[int(np.clip(i, 0, len(CLOSE) - 1))]
+        elif name in ('zoom', 'closer') and s.engine.target is None and s.frame is not None:
+            h, w = s.frame.shape[:2]
+            s.look_at(w / 2 - 0.5, h / 2 - 0.5)     # nothing chosen yet: the middle of the picture
+        elif name in ('zoom', 'closer', 'wider'):
+            i = CLOSE.index(s.close_width) + (-1 if name == 'wider' else 1)
+            s.close_width = CLOSE[i % len(CLOSE) if name == 'zoom' else int(np.clip(i, 0, len(CLOSE) - 1))]
         elif name == 'large':
             s.large = not s.large
             if s.large and s.engine.target is None:
@@ -406,6 +456,7 @@ class Controls:
         elif name == 'reset':
             s.wish.append(('release',))
             s.wish.append(('reset',))
+            s.full_size()
             s.notice('Started over')
         elif name == 'pause':
             s.paused = not s.paused

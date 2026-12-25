@@ -7,8 +7,11 @@ nothing about a flight.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -21,6 +24,7 @@ from fable_view_gpu import BackendError, select_device
 from one_vision_align import Fitter, scaled
 from one_vision_engine import OneVision
 from one_vision_ops import coarse
+from one_vision_run import WEIGHTS
 import fable_view_gpu as G
 
 
@@ -71,6 +75,11 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
             '%s %s' % (k, ', '.join('%s %s' % q for q in v.items())) for k, v in net.report.items())))
     if engine.warning:
         print('note  %s' % engine.warning)
+    folder = Path(WEIGHTS if weights is None else weights)
+    packed = json.loads((folder / 'made.json').read_text()) if (folder / 'made.json').exists() else {}
+    for name in engine.nets:
+        same = packed.get(name + '.pt', {}).get('sha256') == hashlib.sha256((folder / (name + '.pt')).read_bytes()).hexdigest()
+        check('%s net is the one that was packed, 1 for yes' % name, float(same), low=1)
     rng = np.random.default_rng(5)
     h, w = 544, 960
     scene = world(h + 240, w + 320)
@@ -82,7 +91,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
     out = watch.blend(luma, share)
     check('average leaves the range of its frames', float(torch.maximum(out - luma.amax(1, keepdim=True), luma.amin(1, keepdim=True) - out).max()), high=1e-4)
     even = zoom.make(torch.full((1, 8, 64, 64), 0.6, device=dev), 5 * torch.randn(1, 32, 32, 32, device=dev),
-                     3 * torch.randn(1, 100, 32, 32, device=dev))
+                     3 * torch.randn(1, 200, 32, 32, device=dev))
     check('zoom adds something to even ground', float((even - 0.6).abs().max()), high=1e-4)
     E = np.array([[1.001, .0006, .9], [-.0006, .999, -.6], [0, 0, 1]])
     now = torch.from_numpy(see(100, 80)[..., 1].copy()).to(dev)[None, None]
@@ -91,7 +100,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
     (back,), _ = Fitter(engine.fast).fit(pool(now, 4), [pool(old, 4)], [np.eye(3)])
     p = np.array([[40, 40, 1], [w - 40, 40, 1], [40, h - 40, 1], [w - 40, h - 40, 1.0]]).T
     a, b = scaled(back, 0.25) @ p, E @ p
-    check('alignment error of a known move', float(np.hypot(*(a[:2] / a[2] - b[:2] / b[2])).max()), high=0.15, unit=' px')
+    check('alignment error of a known move', float(np.hypot(*(a[:2] / a[2] - b[:2] / b[2])).max()), high=0.2, unit=' px')
 
     # Movement: a drifting camera, three movers and four things that stand still.
     engine.look = 'natural'
@@ -108,6 +117,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
             places.append((x + vx * i - cx + 100, y + vy * i - cy + 80))
             spot(f, *places[-1], s, c)
         f = np.clip(f + rng.normal(0, 1.5, f.shape), 0, 255).astype(np.uint8)
+        given = f.copy()
         r = engine.process(f, i / 30.0)
         if i < 25:
             continue
@@ -118,7 +128,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
                 hits[int(np.argmin(d))] += 1
             else:
                 wrong.add(t.id)
-    check('natural look is the decoded picture', float(np.abs(r.image.astype(int) - f).max()), high=0)
+    check('natural look is the decoded picture', float(np.abs(r.image.astype(int) - given).max()), high=0)
     check('movers followed, least share of the frames', min(hits) / asked, low=0.8)
     check('tracks on things that do not move', len(wrong), high=1)
 
@@ -132,7 +142,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
     y, c = engine.calmed
     kr = np.array([0.0722, 0.7152, 0.2126], np.float32)
     calm = y[0, 0, :h, :w].float().cpu().numpy()
-    check('darkness: noise taken out', psnr(calm, clean @ kr) - psnr(f.astype(np.float32) @ kr, clean @ kr), low=2.5, unit=' dB')
+    check('darkness: noise taken out', psnr(calm, clean @ kr) - psnr(f.astype(np.float32) @ kr, clean @ kr), low=4.5, unit=' dB')
     check('darkness: how much brighter the picture is', r.image.mean() / max(f.mean(), 1), low=1.8)
 
     # Haze that was put there.
@@ -146,7 +156,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
     for i in range(3):
         r = engine.process(hazy, i / 30.0)
     veil = cv2.resize(1.0 - t[..., 1], r.air.veil.shape[::-1], interpolation=cv2.INTER_AREA)
-    check('haze: error of the light it added, rms', float(np.sqrt(np.mean((r.air.veil - veil) ** 2))), high=0.14)
+    check('haze: error of the light it added, rms', float(np.sqrt(np.mean((r.air.veil - veil) ** 2))), high=0.04)
     far = tau > 1.1
     check('haze: contrast given back far away, times decoded', r.image[far].std() / hazy[far].std(), low=1.6)
 

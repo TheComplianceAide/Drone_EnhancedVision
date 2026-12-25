@@ -146,4 +146,4 @@ Decision: keep the new code. State the limits in `CLEAR_AIR.md`.
 Open evidence or ground truth: real smoke, a real flight, the MacBook's GPU.
 Next smallest falsifiable experiment: on `rally` and `field`, give the engine the true amount of haze and keep its colour. If the near colour error in wide views does not fall below the old code's, the inference above is wrong.
 
-Pictures are made from YouTube-UGC clips (Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); haze was added, and all were compressed again and processed.
+Pictures are made from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the author and title of each clip are in [this list](../one_vision_20261224/TRAINING_PICTURES.csv)); haze was added, and all were compressed again and processed.

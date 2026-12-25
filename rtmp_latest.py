@@ -31,6 +31,11 @@ def open_latest_capture(url, api, params, *, stream_options=None):
     local-file readers do not inherit live-only flags. Preserve explicit overrides.
     """
     is_stream = str(url).lower().startswith(("rtmp://", "rtsp://", "http://", "https://", "udp://", "tcp://"))
+    threads = getattr(cv2, "CAP_PROP_N_THREADS", None)
+    if is_stream and api == cv2.CAP_FFMPEG and threads is not None and threads not in params[::2]:
+        # OpenCV asks FFmpeg for one decoder thread per core, and every thread
+        # holds one picture back: ten cores show the feed nine pictures late.
+        params = [*params, threads, 1]
     with _OPEN_LOCK:
         previous = os.environ.get("OPENCV_FFMPEG_CAPTURE_OPTIONS")
         if is_stream and previous is None:

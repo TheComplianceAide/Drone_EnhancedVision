@@ -4,7 +4,9 @@ name: Apple hardware check
 on:
   push:
     branches: [claude/apple-neural-vision]
-    paths: ['.github/workflows/apple-hardware-check.yml', 'one_vision*', 'clear_air_*.py', 'tests/metal_on_host.py', 'tools/one_vision/rehearse.py']
+    # A star does not cross a slash: folders need a line of their own.
+    paths: ['.github/workflows/apple-hardware-check.yml', '_OneVision.py', '_ClearAir.py', 'one_vision*', 'one_vision_weights/**', 'clear_air_*.py',
+            'fable_view_*.py', 'tests/metal_on_host.py', 'tests/test_one_vision.py', 'tests/test_clear_air.py', 'tools/one_vision/**']
 permissions:
   contents: read
 concurrency:
@@ -24,7 +26,8 @@ jobs:
       - name: The nets of One Vision in Core ML, against PyTorch
         run: |
           set +e
-          python one_vision_coreml.py --out /tmp/models --check > nets.log 2>&1; code=$?
+          test -d one_vision_weights && W="--weights one_vision_weights"
+          python one_vision_coreml.py $W --out /tmp/models --check > nets.log 2>&1; code=$?
           cat nets.log
           echo "::notice title=One Vision nets in Core ML, exit $code::$(grep -v 'passes/s\|ops/s' nets.log | tail -30 | cut -c1-900 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
           exit $code
@@ -54,6 +57,15 @@ jobs:
           python -m unittest tests.test_one_vision > one.log 2>&1; code=$?
           tail -80 one.log
           echo "::notice title=One Vision tests on a Mac, exit $code::$(tail -40 one.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+          exit $code
+      - name: One Vision on the Apple GPU, self-test with the trained nets
+        if: always() && hashFiles('one_vision_weights/*.pt') != ''
+        env: {DRONE_VISION_NO_RELAUNCH: '1'}
+        run: |
+          set +e
+          python _OneVision.py --selftest --device mps --require-mps > self.log 2>&1; code=$?
+          cat self.log
+          echo "::notice title=One Vision self-test on mps, exit $code::$(tail -30 self.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
           exit $code
       - name: One Vision end to end on the Apple GPU
         if: always()

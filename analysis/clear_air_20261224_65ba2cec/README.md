@@ -142,4 +142,4 @@ c5cd6d0c34748b6a0862b9995c9a8544b40439938898a6d4e6d06672342cb3e0  m5_field_launc
 | cove | dfc16fe3de41b606f9278002f1dec42a469e300c2738c4bed4d0a3522a6d2583 | the same recording, 1030 s to 1195 s. Only chunks part-004 (d7faa71494315d9f...) and part-005 (c705d0f4893da377...) of it were fetched. |
 | lake | 888c3d30d911399605df26860f77a4902f35942d795f1053621811c5d12c4680 | `mac_screen_20260705_124955_20min_continued.mov`, from the start (SHA-256 98fbfdfda65f6983f06dcd608c8d727b09a63ecfc6064b071625ecc687cdfe22) |
 
-The pictures in [sheets](sheets/) are made from YouTube-UGC clips (Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Haze was added, the clips were compressed again and processed.
+The pictures in [sheets](sheets/) are made from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the author and title of each clip are in [this list](../one_vision_20261224/TRAINING_PICTURES.csv)). Haze was added, the clips were compressed again and processed.

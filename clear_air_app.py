@@ -34,6 +34,7 @@ MODES = ('clear', 'compare', 'raw')
 STRENGTHS = (0.0, 0.25, 0.5, 0.75, 0.9, 1.0)
 ZOOMS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
 STALE = 0.6                     # seconds without a new picture before its age is shown
+LATE = 0.25                     # seconds a picture may take before the window says so
 SLOW_MS = 48.0                  # a picture that takes longer than this is processed smaller
 WIDTHS = (1920, 1600, 1280, 960)
 
@@ -215,12 +216,19 @@ def feed_state(s, source):
         return 'PAUSED', AMBER, False
     if not live:
         return ('REPLAY ENDED', AMBER, False) if getattr(source, 'ended', False) else ('REPLAY', SECONDARY, False)
-    age = s.age()
+    # From the arrival of a picture to its being finished, and since then.
+    since = s.age()
+    late = 0.0 if s.shown is None else time.time() - s.shown.pts - since
+    late = late if 0.0 < late < 60.0 else 0.0           # not a time of arrival, or the clock was set
+    age = since + late
     if status and status.lower() not in ('live', 'ok', 'connected'):
         return '%s, PICTURE %.0f s OLD' % (status.upper(), age), RED, True
-    if age > STALE:
+    if since > STALE:
         frozen = s.shown is not None and s.shown.frozen
         return ('PICTURE FROZEN FOR %.1f s' if frozen else 'NO NEW PICTURE FOR %.1f s') % age, RED, age > 1.5
+    if late > LATE:
+        # It stays up until the next one is ready, about as long again.
+        return 'LIVE, %.1f s BEHIND' % (1.5 * late), AMBER, False
     return 'LIVE', ACCENT, False
 
 
@@ -529,6 +537,36 @@ def clear_air(args, captures):
     return session, View(), Controls
 
 
+def prepared(name, window, make, *what):
+    """``make(*what)``; with a window, on another thread, while the window says
+    what is going on.  Compiling the nets for a Mac for the first time takes long."""
+    if not window:
+        return make(*what)
+    done, since = [], time.monotonic()
+
+    def work():
+        try:
+            done.append((make(*what), None))
+        except BaseException as exc:                    # handed on below
+            done.append((None, exc))
+    threading.Thread(target=work, daemon=True, name='start').start()
+    while not done:
+        canvas = np.empty((BASE_H, BASE_W, 3), np.uint8)
+        canvas[:] = BG
+        for k, (line, size) in enumerate((('Starting, %.0f s' % (time.monotonic() - since), 30),
+                                          ('Preparing for this Mac. The first start takes longest.', 17), ('Q  quit', 17))):
+            text(canvas, line, (BASE_W - text_width(line, size, k == 0)) // 2, BASE_H * 0.42 + (k > 0) * (20 + 28 * k), size,
+                 SECONDARY if k else FG, k == 0)
+        cv2.imshow(name, canvas)
+        if cv2.waitKeyEx(100) & 0xFF in (ord('q'), 27):
+            raise SystemExit(0)
+    result, failed = done[0]
+    if failed is not None:
+        cv2.destroyWindow(name)
+        raise failed
+    return result
+
+
 def run(args, name=WINDOW, make=None, fire=fire, summarise=summarise):
     """The program around a window.  ``make(args, captures)`` returns a session,
     a view and the class of the controls; without it they are Clear Air's own."""
@@ -537,11 +575,18 @@ def run(args, name=WINDOW, make=None, fire=fire, summarise=summarise):
     output = Path(args.output_dir) if args.output_dir else None
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)
-    session, view, Hands = (make or clear_air)(args, None if output is None else output / 'captures')
+    window_open = not args.headless
+    if window_open:
+        cv2.namedWindow(name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+    try:
+        session, view, Hands = prepared(name, window_open, make or clear_air, args, None if output is None else output / 'captures')
+    except BaseException:
+        source.close()
+        raise
     session.governed = not (args.headless or args.every_frame)
     controls = Hands(session, view, source)
     script = load_script(args.script)
-    size, recorder, window_open = (BASE_W, BASE_H), None, False
+    size, recorder = (BASE_W, BASE_H), None
 
     def run_script():
         while script and session.first_pts is not None and session.pts - session.first_pts >= float(script[0]['t']):
@@ -551,9 +596,7 @@ def run(args, name=WINDOW, make=None, fire=fire, summarise=summarise):
     fitted, measure_at, drawn_size, drawn_at = None, 0.0, None, 0.0
     extra = {}
     try:
-        if not args.headless:
-            cv2.namedWindow(name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
-            window_open = True
+        if window_open:
             cv2.setMouseCallback(name, controls.mouse)
         while not controls.quit:
             if args.seconds is not None and time.monotonic() - started >= args.seconds:
@@ -594,6 +637,9 @@ def run(args, name=WINDOW, make=None, fire=fire, summarise=summarise):
                     recorder = Recorder(args.record, (BASE_W, BASE_H), args.record_fps)
                 if recorder is not None:
                     recorder.write_at(canvas, now)
+                    if recorder.error is not None and 'recording_error' not in extra:
+                        extra['recording_error'] = str(recorder.error)
+                        session.notice('Recording stopped: %s' % recorder.error, 10)
                 cv2.imshow(name, canvas)
             if fitted is None:
                 controls.key(cv2.waitKeyEx(1))

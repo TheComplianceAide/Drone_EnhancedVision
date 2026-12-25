@@ -6,6 +6,7 @@ GPU timing; ``clear_air_ops.verify`` repeats the comparison on the real GPU.
 """
 import ctypes
 import hashlib
+import math
 import re
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ SHIM = r"""
 #define constant const
 typedef unsigned char uchar;
 typedef unsigned int uint;
+struct uint2 { uint x, y; }; struct uint3 { uint x, y, z; };
 template <int N> struct vec;
 template <> struct vec<2> { float x, y; vec() {} explicit vec(float a) : x(a), y(a) {} vec(float a, float b) : x(a), y(b) {}
   float &operator[](int i) { return (&x)[i]; } float operator[](int i) const { return (&x)[i]; } };
@@ -44,7 +46,7 @@ inline float min(float a, float b) { return std::min(a, b); }
 inline uint min(uint a, uint b) { return std::min(a, b); }
 inline float clamp(float v, float a, float b) { return std::min(std::max(v, a), b); }
 inline int clamp(int v, int a, int b) { return std::min(std::max(v, a), b); }
-using std::floor; using std::pow; using std::exp; using std::exp2; using std::tanh; using std::abs;
+using std::floor; using std::pow; using std::exp; using std::sqrt; using std::exp2; using std::tanh; using std::abs;
 """
 
 
@@ -59,14 +61,15 @@ class HostLibrary:
         body = re.sub(r'\[\[[^\]]*\]\]', '', body)
         wrap = ''
         for name, args in re.findall(r'kernel void (\w+)\((.*?)\)\s*\{', body, re.S):
-            args = [' '.join(a.split()) for a in args.split(',')][:-1]
+            args = [' '.join(a.split()) for a in args.split(',')]
+            place = {'uint': 'i', 'uint2': 'uint2{i % nx, i / nx}', 'uint3': 'uint3{i % nx, i / nx % ny, i / nx / ny}'}[args.pop().split()[0]]
             passed, taken = [], []
             for k, a in enumerate(args):
                 kind = re.match(r'(?:device|constant) (?:const )?(\w+) ([*&])', a)
                 taken.append('%s *a%d' % (kind[1], k))
                 passed.append(('*' if kind[2] == '&' else '') + 'a%d' % k)
-            wrap += ('extern "C" void run_%s(%s, uint n) {\n#pragma omp parallel for\n'
-                     'for (uint i = 0; i < n; ++i) %s(%s, i); }\n' % (name, ', '.join(taken), name, ', '.join(passed)))
+            wrap += ('extern "C" void run_%s(%s, uint n, uint nx, uint ny) {\n#pragma omp parallel for\n'
+                     'for (uint i = 0; i < n; ++i) %s(%s, %s); }\n' % (name, ', '.join(taken), name, ', '.join(passed), place))
         text = SHIM + body + wrap
         folder = Path(tempfile.gettempdir()) / 'clear_air_host_kernels'
         folder.mkdir(exist_ok=True)
@@ -92,8 +95,14 @@ class HostLibrary:
                     if not a.is_contiguous():
                         raise ValueError('kernel arguments must be contiguous')
                     out.append(ctypes.c_void_p(a.data_ptr()))
+                elif isinstance(a, (list, tuple)):          # as torch does: numbers inside the command, 4 KB at most
+                    if len(a) > 1024 or not all(isinstance(v, float) for v in a):
+                        raise ValueError('kernel lists are up to 1024 floats')
+                    keep.append((ctypes.c_float * len(a))(*a))
+                    out.append(ctypes.byref(keep[-1]))
                 else:
                     keep.append(ctypes.c_uint(a) if isinstance(a, int) else ctypes.c_float(a))
                     out.append(ctypes.byref(keep[-1]))
-            run(*out, ctypes.c_uint(threads))
+            grid = (threads,) if isinstance(threads, int) else tuple(threads)
+            run(*out, *(ctypes.c_uint(v) for v in (math.prod(grid), grid[0], grid[1] if len(grid) > 1 else 1)))
         return call
