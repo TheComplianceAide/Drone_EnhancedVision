@@ -102,7 +102,7 @@ def main():
                     coreml.convert(name, *coreml.parts(made, (name,))[name]).save(str(Path(made) / f'one_vision_{name}.mlpackage'))
         e = OneVision(a.device, folder=folder)
         print('device', e.device, 'warning', e.warning or 'none')
-        for n, net in (*e.nets.items(), *([('watch_720', e.smaller)] if e.smaller else [])):
+        for n, net in e.nets.items():
             print(n, 'on the', net.kind, json.dumps(net.report))
         for size in a.sizes.split(','):
             w, h = map(int, size.split('x'))

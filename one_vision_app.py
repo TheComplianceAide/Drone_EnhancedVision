@@ -537,8 +537,7 @@ def summarise(session, source, started, extra):
            'capture_stats': dict(getattr(getattr(source, 'inner', None), 'stats', {}) or {}),
            'movers_confirmed': len(session.numbers), 'most_at_once': session.most, 'frames_without_camera_motion': session.unregistered,
            'pictures_not_worked_on': session.failures, 'last_failure': session.last_failure,
-           'nets': {n: {'chosen': net.kind, 'measured': net.report} for n, net in
-                    (*session.engine.nets.items(), *([('watch_720', session.engine.smaller)] if session.engine.smaller else []))},
+           'nets': {n: {'chosen': net.kind, 'measured': net.report} for n, net in session.engine.nets.items()},
            'nets_last_ran_on': {} if session.result is None else session.result.settings.get('nets', {}),
            'gpu_path': session.engine.ops.name, 'gpu_warning': session.engine.warning,
            'saved': session.saver.saved, 'save_error': session.saver.error}

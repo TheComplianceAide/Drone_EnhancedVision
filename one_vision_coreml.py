@@ -23,6 +23,7 @@ import one_vision_zoom as zoom
 FRAME = (1088, 1920)            # the whole picture, filled up to a multiple of 32
 SMALLER = (736, 1280)           # and as a 720p feed, or a slower computer, needs it
 WINDOW = 320                    # the zoom window, in pixels of the live picture
+NARROW = 224                    # and for close views up to 160 pixels wide: half the work, the same picture
 
 
 class Watch(nn.Module):
@@ -41,7 +42,7 @@ class Watch(nn.Module):
         return torch.cat([torch.sigmoid(cue[:, :1]), cue[:, 1:]], 1), share
 
 
-NAMES = ('air', 'watch', 'watch_720', 'zoom')
+NAMES = ('air', 'watch', 'watch_720', 'zoom', 'zoom_224')
 
 
 def parts(folder=None, names=NAMES):
@@ -57,12 +58,16 @@ def parts(folder=None, names=NAMES):
     def watching(h, w):
         return (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
                 ('seen',), ('cues', 'shares'))
+
+    def zooming(side):
+        return (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * side, 2 * side), torch.rand(1, 4 * n, side, side)),
+                ('seen',), ('shares', 'taps'))
     made = {
         'air': lambda: (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT), 2 * torch.rand(1, *air.GUESS) - 1), ('picture', 'guess'), ('maps', 'numbers')),
         'watch': lambda: watching(*FRAME),
         'watch_720': lambda: watching(*SMALLER),
-        'zoom': lambda: (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * WINDOW, 2 * WINDOW), torch.rand(1, 4 * n, WINDOW, WINDOW)),
-                 ('seen',), ('shares', 'taps')),
+        'zoom': lambda: zooming(WINDOW),
+        'zoom_224': lambda: zooming(NARROW),
     }
     return {n: made[n]() for n in names}
 

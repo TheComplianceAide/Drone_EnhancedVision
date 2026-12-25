@@ -1,0 +1,48 @@
+name: One Vision practice
+# Compares settings on pictures held back from the training, on GitHub's own
+# machines: they have more processors than any one of ours.  Reads the code and
+# public pictures only: no secrets, no write access, no deploy.  It starts only
+# when this file changes.  The clips of the final score are not touched.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-practice.yml']
+permissions:
+  contents: read
+concurrency:
+  group: one-vision-practice
+  cancel-in-progress: true
+env:
+  DRONE_VISION_NO_RELAUNCH: '1'
+  OMP_WAIT_POLICY: passive
+  OMP_NUM_THREADS: '1'
+  T: tools/one_vision
+  VARIANTS: 'now;settle35:settle=0.35;settle50:settle=0.5;veil15:veil_settle=0.15;deeper100:deeper=1.0;deeper120:deeper=1.2;nocap:cap=0;clear_air:clear_air=1'
+jobs:
+  air:
+    strategy:
+      fail-fast: false
+      max-parallel: 5       # the training needs the other machines
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg; python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy psutil Pillow
+      - run: python $T/fetch_pictures.py --out $RUNNER_TEMP/pics --held-only
+      - run: python $T/practice_air.py --pictures $RUNNER_TEMP/pics/pics_held.txt --weights one_vision_weights --count 24 --part ${{ matrix.part }}/12 --variants "$VARIANTS" --out air-${{ matrix.part }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'air-${{ matrix.part }}', path: 'air-*.json', retention-days: 5}
+  tables:
+    needs: air
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q numpy opencv-python-headless scipy
+      - {uses: actions/download-artifact@v4, with: {path: got}}
+      - run: python $T/practice_air.py --out none --read got/air-*/*.json

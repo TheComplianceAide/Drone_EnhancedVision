@@ -44,7 +44,7 @@ Three nets make decisions. None of them outputs a picture.
 
 At the start every net gets the same test picture on every processor there is. One whose answer differs from the reference by more than 3 % is refused, and of the others the fastest is used; the Neural Engine is preferred when it is nearly as fast, because that leaves the GPU to the picture. **More** shows what was chosen; the receipt of `--output-dir` also holds the times and why something was not used.
 
-Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used** at the start and under **More**.
+Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used**, with the reason, at the start and under **More**. Memory shared with Core ML saves copies, but it has not proved itself on a Mac yet and is off. To try it: install `pyobjc-framework-CoreML` and `pyobjc-framework-Quartz` and start with `ONE_VISION_SHARED_MEMORY=1`.
 
 ## Why it cannot make things up
 
@@ -54,8 +54,10 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 
 ## Limits
 
-- It has not flown, and it has not run on the MacBook. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes about 350 ms.
-- If the computer cannot keep up, the picture is worked on at 1280 or 960 wide and the window says so. **Untouched** is then shown at that size too; the saved `raw.png` keeps the size of the feed.
+- It has not flown, and it has not run on the MacBook. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes about 260 ms.
+- If the computer cannot keep up, the picture is worked on at 1280 or 960 wide and the window says so. **Untouched** and the saved `raw.png` keep the size of the feed.
+- At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain.
+- Leaves and water that move in the wind can still be marked as movers now and then.
 - Haze is computed over clear photos for the training. Real haze can differ.
 - Movers in the training were laid into photos. How many real movers it finds is not known.
 

@@ -75,7 +75,7 @@ class SmallExamples(unittest.TestCase):
     """The engine times every net once at its real size; that is slow without a GPU."""
 
     def setUp(self):
-        for name, value in (('FRAME', (64, 96)), ('SMALLER', (32, 64)), ('WINDOW', 32)):
+        for name, value in (('FRAME', (64, 96)), ('SMALLER', (32, 64)), ('WINDOW', 32), ('NARROW', 32)):
             p = mock.patch.object(coreml, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -128,7 +128,7 @@ class Arithmetic(unittest.TestCase):
         for name, (net, x, _, results) in coreml.parts().items():
             if name.startswith('watch'):
                 x = torch.rand(1, 5, 64, 96), torch.rand(1, 6, 32, 48)
-            if name == 'zoom':
+            if name.startswith('zoom'):
                 x = torch.rand(1, 8, 64, 64), torch.rand(1, 32, 32, 32)
             with torch.no_grad():
                 out = net(*x)

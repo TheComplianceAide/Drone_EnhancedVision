@@ -1,0 +1,17 @@
+{
+ "air.pt": {
+  "sha256": "31308ccee0f1911d37ed7f33ce3a08cfd3885cb4ba1ed567d1aad43d78d0d77c",
+  "steps_trained": 4000,
+  "made_from": "a4536ae5a2f15126e64febf9c5b48542917637a542c4b75d24d4beae7b5c66f6"
+ },
+ "watch.pt": {
+  "sha256": "666c1ac951875f2883a11531eae3e35f13c470c702cc37157d72dafa842dbeff",
+  "steps_trained": 10200,
+  "made_from": "adeeb79b6e0222c52e2b32f3f7a4dfb93f22414e7f28c804ab80414e7f04a3c6"
+ },
+ "zoom.pt": {
+  "sha256": "6c242fa60cd1f6a6cd6ff605214041ed53f862396744ed9bdb60e866149e45c8",
+  "steps_trained": null,
+  "made_from": "db0f41d24afde0de20339f6c86990546ed9b1e0d9e7ebee39ee037f62d07627c"
+ }
+}

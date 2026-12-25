@@ -37,11 +37,12 @@ from clear_air_memory import SceneMemory
 from clear_air_ops import box, control_block, linear, padded
 from one_vision_air import GRID, SIZE, corrected, guess, held_back
 from one_vision_align import Camera, History, nearby, scaled
+from one_vision_coreml import NARROW, WINDOW
 from one_vision_run import WEIGHTS, Net
 from one_vision_tracks import Tracker
 
 LOOKS = ('natural', 'clear', 'night')
-WINDOW = 320                    # live pixels the zoom net sees at once
+EDGE = 32                       # of its window: so far from the border the zoom net's answer no longer knows of it
 VIDEO = 219.0 / 255.0           # range of the link's brightness, of ours
 NIGHT_DOUBT = 1.5               # as SHADE_DOUBT, where no air was taken out
 DEEPER = 1.1                    # share of the haze taken out: the net's answer is on the careful side
@@ -214,9 +215,9 @@ class OneVision:
     def __init__(self, device='auto', require_mps=False, folder=WEIGHTS, shape=None, try_coreml=True, look='clear', detect=True):
         self.device = G.select_device(device, require_mps)
         self.nets = {n: Net(n, self.device, folder, try_coreml=try_coreml and self.device.type == 'mps') for n in ('air', 'watch', 'zoom')}
-        self.smaller = None
+        # A Core ML model has one size, so what is asked in two sizes exists twice.
         if try_coreml and self.device.type == 'mps':
-            self.smaller = Net('watch_720', self.device, folder)
+            self.nets |= {n: Net(n, self.device, folder) for n in ('watch_720', 'zoom_224')}
         self.clear = SeeingAir(self.nets['air'], self.device, steady=False)
         self.ops = self.clear.ops
         self.dark = SceneMemory(self.ops)       # the night look averages as long as the ground stays the same
@@ -227,7 +228,7 @@ class OneVision:
             self.warning = note
         # No package, no model file, or an answer that differs: it costs speed, so say it.
         why = {}
-        for q in (*self.nets.values(), *([self.smaller] if self.smaller is not None else [])):
+        for q in self.nets.values():
             for k in ('Core ML', 'neural engine'):
                 if 'not used' in q.report.get(k, {}):
                     why.setdefault(q.report[k]['not used'], []).append(q.name)
@@ -237,6 +238,7 @@ class OneVision:
         self.grids = G.GridCache(self.device)
         self.helper = ThreadPoolExecutor(max_workers=2, thread_name_prefix='one-vision')
         self.look, self.detect, self.calm = look, detect, True
+        self.on = {}                                    # what each net last ran on
         self.repeated = False                           # the last picture given was the one before it again
         self.where = self.held = None                   # its place now; a followed thing when last seen: stamp, vx, vy, size
         self.target, self.width = None, WINDOW          # ('point', x, y) in the present frame, or ('track', id)
@@ -403,7 +405,7 @@ class OneVision:
         seen = Vision(image, frame, tracks, view, self.clear.atmosphere.last, mean, motion is not None,
                       np.array([[4 * x + 1.5, 4 * yy + 1.5, p[yy, x]] for yy, x in at]).reshape(-1, 3), ms,
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),
-                       'nets': {n: net.used for n, net in self.nets.items()} | {'watch': self.watched_on}}, stamp)
+                       'nets': {n: self.on.get(n, self.nets[n].used) for n in ('air', 'watch', 'zoom')}}, stamp)
         self.last = (self.look, self.calm, self.width, self.target), seen
         return seen
 
@@ -434,11 +436,7 @@ class OneVision:
         colour = cs * (224.0 / 255.0 / 255.0)
         early, late = watch.LAGS.index(3), watch.LAGS.index(16)
         chroma = torch.cat([colour[:1], colour[early:early + 1] - colour[:1], colour[late:late + 1] - colour[:1]], 1)
-        ask = self.nets['watch']
-        if self.smaller is not None and tuple(luma.shape) == self.smaller.shapes[0]:
-            ask = self.smaller
-        cue, share = ask(luma, chroma)
-        self.watched_on = ask.used
+        cue, share = self._ask('watch', luma, chroma)
         if self.calm:
             y, c, looks = self.fast.blend(ys, cs, share.float())
         else:
@@ -446,7 +444,7 @@ class OneVision:
         self.calmed = y, c
         cue = cue[0].float().cpu().numpy()
         if not np.isfinite(cue.sum()):
-            raise RuntimeError('the movement net gave invalid numbers on the %s' % self.watched_on)
+            raise RuntimeError('the movement net gave invalid numbers on the %s' % self.on['watch'])
         return y, c, looks, cue
 
     # -- the picture -------------------------------------------------------------
@@ -454,11 +452,10 @@ class OneVision:
         e, mean = self.clear, looks.mean()
         if self.look != 'night':
             self.dark.reset()                   # its pose would go stale while it is not fed
-        if not math.isfinite(mean):
-            raise RuntimeError('the movement net gave invalid shares on the %s' % self.watched_on)
         if self.look == 'natural':
-            self.night = None
-            return frame, float(mean)
+            self.night, mean = None, float(mean)
+            self._valid(mean)
+            return frame, mean
         if self.look == 'clear':
             tone = e._measure_tone(air, e.atmosphere.cells.mean, stamp)
             e.crisp, e.shade, step, pose = 1.0, SHADE_DOUBT, None, None
@@ -490,9 +487,22 @@ class OneVision:
                 e._read_softness(e._softness_tiles(power).cpu().numpy())
             image = develop()
         gain, mean = told.tolist()
+        self._valid(mean)
         if not np.isfinite(gain):
             raise RuntimeError('the picture arithmetic produced invalid numbers on %s' % self.device)
         return image, mean
+
+    def _ask(self, name, *x):
+        """The net in the form made for this size, if there is one."""
+        fit = [q for n, q in self.nets.items() if n.startswith(name + '_') and tuple(x[0].shape) == q.shapes[0]]
+        ask = fit[0] if fit else self.nets[name]
+        out = ask(*x)
+        self.on[name] = ask.used
+        return out
+
+    def _valid(self, looks):
+        if not math.isfinite(looks):
+            raise RuntimeError('the movement net gave invalid shares on the %s' % self.on['watch'])
 
     def _brighter(self):
         """How much brighter the camera shows the same ground than one frame
@@ -570,7 +580,8 @@ class OneVision:
                 self.release()                          # too far out to be found again
                 return None
         k = full.shape[1] / frame.shape[1]              # live pixels per pixel of the picture
-        side = WINDOW
+        # What is shown and a border around it; the net is asked no more than that.
+        side = NARROW if self.width <= NARROW - 2 * EDGE else WINDOW
         hh, ww = full.shape[:2]
         cx = float(np.clip((self.where[0] + 0.5) * k - 0.5, side / 2, ww - side / 2 - 1)) if ww > side else ww / 2
         cy = float(np.clip((self.where[1] + 0.5) * k - 0.5, side / 2, hh - side / 2 - 1)) if hh > side else hh / 2
@@ -625,14 +636,14 @@ class OneVision:
                         pieces[i], maps[i] = (y, c, m @ move, light), maps[i] @ move
             ys, cs = self.fast.window(pieces, side, self.history.real if k == 1.0 else None)
             luma = ((ys * VIDEO + 16.0) / 255.0).clamp(0.0, 1.0).transpose(0, 1).contiguous()
-            share, taps = self.nets['zoom'](luma, self.fast.phase(maps, side))
+            share, taps = self._ask('zoom', luma, self.fast.phase(maps, side))
             made, colour, looks = self.fast.zoomed(luma, cs, zoom.agree(luma, share.float()), taps.float())
             grey = (made * 255.0 - 16.0) / VIDEO
             both = torch.cat([self._coat(grey, colour, dense, k, frame, image), self._coat(ys[:1], cs[:1], dense, k, frame, frame)], 3)
             shown, raw = np.split(G.download_bgr(both), 2, axis=1)
             looks, level = torch.stack([looks.reshape(()), made.mean()]).tolist()
             if not (math.isfinite(looks) and math.isfinite(level)):
-                raise RuntimeError('the zoom net gave invalid numbers on the %s' % self.nets['zoom'].used)
+                raise RuntimeError('the zoom net gave invalid numbers on the %s' % self.on['zoom'])
         width = int(round(min(float(self.width), side)))
         spare = 2 * (side - width)                      # of the double grid, in all
         # The net's window stops at the edge of the frame; the part shown goes on to the place itself.
@@ -668,7 +679,7 @@ class OneVision:
         if before is not after:
             h, w = before.shape[:2]
             x0, y0 = (dense[0, 2] + 0.25) / k, (dense[1, 2] + 0.25) / k
-            span = WINDOW / k
+            span = x.shape[-1] / 2 / k
             r = 24
             xa, ya = max(0, int(x0) - r), max(0, int(y0) - r)
             xb, yb = min(w, int(x0 + span) + r), min(h, int(y0 + span) + r)

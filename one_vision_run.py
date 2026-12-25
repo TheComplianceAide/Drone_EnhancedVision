@@ -15,6 +15,7 @@ from __future__ import annotations
 import ctypes
 import hashlib
 import math
+import os
 import shutil
 import sys
 import threading
@@ -31,6 +32,7 @@ WEIGHTS = Path(__file__).resolve().parent / 'one_vision_weights'
 NEARLY = 1.4                    # the Neural Engine may take this many times as long
 SAME = 0.03                     # largest difference from the reference, share of the range
 CACHE = Path.home() / 'Library' / 'Caches' / 'DroneVision' / 'one_vision'
+SHARE = os.environ.get('ONE_VISION_SHARED_MEMORY') == '1'        # raw memory between us and Core ML: not until it has proved itself on a Mac
 UNITS = {'neural engine': 'CPU_AND_NE', 'gpu (Core ML)': 'CPU_AND_GPU'}
 
 
@@ -132,7 +134,9 @@ class Net:
             try:
                 model, compiled = load(ct, package, unit)
                 ms, got = self._time(lambda *x: self._coreml(model, x), example)
-                try:                                # the same without copies, if it answers the same and is faster
+                try:                                # the same without copies, if asked for, right and faster
+                    if not SHARE:
+                        raise RuntimeError('switched off')
                     there = Direct(compiled, unit, {n: v.shape for n, v in zip(self.inputs, packed(self.module, example))},
                                    {n: v.shape for n, v in zip(self.outputs, truth)})
                     quick, same = self._time(lambda *x: self._coreml(there, x), example)
