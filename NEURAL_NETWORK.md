@@ -87,3 +87,14 @@ Nothing in this section works yet.
 1. **Learning from the owner's own footage.** `Start_Own_Footage.command` takes still pictures from it on the owner's Mac. The plan: a slow teacher sees the full 4K recording, future frames included, and marks what moves; the small live net sees only what the live link would show and learns to find the same. The footage and the pictures stay on the owner's machines.
 2. **58 agents** test fourteen goals: tiny movers, animals, movers in the dark, a travelling camera, where a hidden vehicle is, finding a mover again, many at once, what kind of mover, far zoom, a better feed, the night picture, hidden things, full speed on the chip, and learning from own footage. Each goal is explored twice and attacked once by another model; the best six are built and reviewed.
 3. **What proves itself joins the app.** The rule stays: measured against the present net on scenes nobody has seen before, failures written down.
+
+## Added on the Mac, 26 December
+
+The figures above are those of the nets of 24 December. Since then, on the branch with the work done on the Mac:
+
+- The **movement net** is wider (3.54 million numbers) and was taught further on real flights with movers laid in.
+- The **zoom net** is a new one (4.68 million numbers). It sees nine frames and its own earlier answers, which lie on a sheet fixed to the ground.
+- A **finder** and a **naming net**, both trained by others, say what a thing is. They run beside the picture and never touch it.
+- A tiny **decision net** weighs what is known about every mark and says which to believe.
+
+What they reach and what failed: [analysis/one_vision_20261226_mac/README.md](analysis/one_vision_20261226_mac/README.md).

@@ -32,6 +32,16 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 
 **By its look** means the movement net marks nothing at the moment and the thing is found again by its picture. **TARGET LOST** in red means the mover is gone; the close view stays, live, on the ground where it was last seen, and takes the mover up again only if one of the same size, speed and place turns up within 2.5 seconds. **OUT OF VIEW** means the place you chose has left the picture. **PICTURE FROZEN** means the feed repeats one picture. **BEHIND** means what you see is that many seconds old. **NOT WORKED ON, PICTURE UNTOUCHED** means a frame could not be processed; you then see the decoded picture.
 
+## What it marks, and what it calls it
+
+- **Moving things** are found by the movement net. Before a mark is shown as sure, a small decision net weighs what is known about it: does it move on its own once the camera's motion is taken out, how far did it get and how straight, how steadily was it seen, do others flicker up around it, and does a cut-out of it look like a thing. Of something ten pixels long the look says little, so a "no" from there does not hide it. Whitecaps, sun glitter and swaying grass mostly fail. What stays in doubt is a small grey square and counts as **unsure**.
+- **Whole things**: people, animals, boats and vehicles of 12 pixels or more get one frame around all of them, with a name.
+- **Standing things**: when nothing else needs it, the naming net searches the picture for what is parked or standing. A full round takes about five seconds. It has to agree with itself several times, at two sizes of cut-out. What is longer than 40 pixels must also keep its name in six cut-outs taken beside it, tighter and wider: a parked truck does, the tip of a gravel bank that looked like a bear does not.
+- **What stops** stays marked. A bird that lands or an animal that stands still is no longer seen by the movement net, so its own small picture is looked for in every new frame. That lasts as long as its picture is found there and the naming net still agrees. Only what was recognised and really went somewhere before is kept this way.
+- **Names** are what the thing looks like in a small cut-out. From above a pickup, a van and a car are easily confused; where no name leads, it says **Vehicle**. Bushes, stumps and floating platforms are now and then called an animal or a boat.
+
+**HIDDEN, A GUESS** means that the followed car is out of sight. The coloured rings show where it could be by now, orange likely, blue possible; they grow with time, and places it was seen not to be in are taken out. A broken ring with **Maybe it** and a figure is a candidate. It is taken up again by itself only when place, speed, size, colour and look agree. A car that looks the same can be mistaken for it.
+
 ## What changed since last time
 
 Press **Remember** over a place. When you are over it again, minutes or hours later, blue rings mark what looks different, and **Then** shows the place as it was. The old picture is laid under the new one through matching corners; what cannot be found again nearby is ringed, and the movement net is asked where that is not plain. Coming back beside the old spot, tall things lean the other way: they are greyed out, not ringed, and the window says which way to move once two comparisons in a row agree on it. The first comparison comes five seconds after Remember.
@@ -40,13 +50,13 @@ In 88 made-up returns that nobody had seen while it was built, 106 of 134 change
 
 ## How the chip is used
 
-Three nets make decisions. None of them outputs a picture.
+Three nets make decisions about the picture. None of them outputs one.
 
 | Net | Looks at | Answers | Size |
 | --- | --- | --- | --- |
 | Haze | the whole picture at 480 x 270, and what Clear Air measured in it | what is wrong with that measurement: how much light the air adds at every place, the colour of that light, where the sky is, how far the camera closed down | 1.34 million numbers |
-| Movement | five frames over half a second, laid exactly on top of each other, at full size | what moves over the ground, how fast, how big; and which of the five may be averaged at each place | 0.84 million numbers |
-| Zoom | a window from eight frames, on a grid of double density | how much of each frame to take at every pixel, and a 5 x 5 filter whose weights add up to one | 0.73 million numbers |
+| Movement | five frames over half a second, laid exactly on top of each other, at full size | what moves over the ground, how fast, how big; and which of the five may be averaged at each place | 3.54 million numbers |
+| Zoom | a window from nine frames, and all its own earlier answers on a sheet that lies fixed on the ground | how much of each frame and of the sheet to take at every pixel, and a 9 x 9 filter whose weights add up to one | 4.68 million numbers |
 
 - **Neural Engine**: the nets, through Core ML, in half precision and fixed sizes.
 - **GPU**: lays the earlier frames onto the present one, averages them, takes the air out and develops the picture, with single Metal passes (`one_vision_ops.py`, `clear_air_ops.py`). Each is compared with a plain PyTorch form at every start.
@@ -54,7 +64,17 @@ Three nets make decisions. None of them outputs a picture.
 
 At the start every net gets the same test picture on every processor there is. One that leads to a different result is refused: more than 3 % for the haze, 3 % in any figure of the movement net, two and a half grey levels in the zoomed picture. Of the others the fastest is used; the Neural Engine is preferred when it is nearly as fast, because that leaves the GPU to the picture. **More** shows what was chosen; the receipt of `--output-dir` also holds the times and why something was not used.
 
-Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used**, with the reason, at the start and under **More**. Memory shared with Core ML saves copies. It ran without a fault on GitHub's Mac, but not yet with a Neural Engine, so it is off. On the owner's MacBook the app chose the Neural Engine for all five models on 25 December; how fast it was there has not been written down. To try it: install `pyobjc-framework-CoreML` and `pyobjc-framework-Quartz` and start with `ONE_VISION_SHARED_MEMORY=1`.
+Core ML needs the Python package `coremltools` (`.venv/bin/python -m pip install -r requirements.txt`) and the `.mlpackage` files in `one_vision_weights`. If either is missing, everything runs on the GPU and the window says **Neural Engine not used**, with the reason, at the start and under **More**. Memory shared with Core ML saves copies, and nothing else has to wait while a net runs. It needs `pyobjc-framework-CoreML` and `pyobjc-framework-Quartz`; on an M4 Pro its answers were the same to the last digit. `ONE_VISION_SHARED_MEMORY=0` switches it off.
+
+Two larger nets that others trained say what a thing is, and a tiny one decides which marks to believe. None of them touches the picture.
+
+| Net | Looks at | Answers | From |
+| --- | --- | --- | --- |
+| Finder | pieces of the picture in turn, on the GPU | where a whole thing may be | [D-FINE](https://github.com/Peterande/D-FINE), small, Apache 2.0 |
+| Naming net | a cut-out of 224 x 224, on the Neural Engine, about 5 ms each | how much it looks like each of 22 names, four of which mean "no thing" | the picture half of [SigLIP 2](https://huggingface.co/google/siglip2-base-patch16-224), Apache 2.0 |
+| Decision net (`one_vision_trust.py`) | what is known about one mark, 29 figures; no picture | the odds that it is something real that moves | trained here, five of 6,175 numbers, averaged |
+
+The naming net has 176 MB in half precision. Packed smaller, to 8 bits, it was half blind: of vehicles ten pixels long it knew 14 of 100 instead of 71. GitHub takes no file over 100 MB, so it lies in two pieces in `one_vision_names.pieces`, and the first start puts them together. After packing it anew, run `tools/one_vision/pack_checks.py` and `tools/one_vision/split_package.py`. Licences: `one_vision_weights/THIRD_PARTY.md`.
 
 ## Why it cannot make things up
 
@@ -64,27 +84,30 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 
 ## Limits
 
-- It has not flown. On the owner's MacBook it opened on 25 December and worked through 114 frames in **Natural** without a fault; **Clear air** stopped there with an error that has been mended since and not been tried there again. Its speed there has not been measured. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes 254 ms, and about 180 ms when the nets take turns. That is 4 to 6 pictures a second.
+- It has not flown. On the owner's MacBook it opened on 25 December and worked through 114 frames in **Natural** without a fault; **Clear air** stopped there with an error that has been mended since and not been tried there again. Its speed there has not been measured. On an M4 Pro (24 GB) it shows 30 pictures a second (29.7 to 30.1) from a 1920 x 1080 recording played at true speed; the movement net sees 22 to 30 of them, depending on the scene, and 15 while the close view is open. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes 254 ms, and about 180 ms when the nets take turns. That is 4 to 6 pictures a second.
 - If the computer needs longer for a picture than the feed takes to bring the next one, the movement net and the zoom net take turns: each looks at every second picture, and marks move on in between by their own speed. In **Clear air** and **Night** only the zoom net does so, because these pictures need the movement net's answer in every one. **More** shows it. If that is not enough, the picture is worked on at 1280 or 960 wide and the window says so. **Untouched** and the saved `raw.png` keep the size of the feed.
 - At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain. Where the long average and the last five frames differ by more than grain, the last five frames are shown, so that somebody dim who walks is seldom averaged away. They do get fainter: walkers keep about a third of their contrast, a single frame shows about 70 %. In 40 made-up night scenes a single frame showed 52 dim walkers; this picture kept 47 of them, Fable View 40 and its strongest setting 18.
-- In the dark most movers are missed. In made scenes it found 72 of 81 by day and 6 of 25 at night; Fable View and Motion Rev3 found fewer both times. **No movers seen** never means that nothing moves.
+- In the dark most movers are missed. The same eight test clips by day, at dusk and at night: 73, 54 and 23 of 100 were marked as sure. At five times the data rate it was 31 at night, so the link costs a part of it and too little light the rest. **No movers seen** never means that nothing moves.
 - The feed does not say how its colours were coded. If it is the newer standard (BT.709), greens look too green and reds too dull, here and in every other window. One recording from the aircraft's own card beside the stream would settle it.
 - When the drone's camera steps its exposure behind haze, the picture steps along, and more strongly than the feed. Where the drone changes lenses, one picture is shown untouched.
-- Leaves and water that move in the wind can still be marked as movers now and then.
+- Leaves and water that move in the wind can still be marked as movers now and then. On three recordings of surf it was 0.03 to 0.2 sure marks in a picture, against 0.9 to 1.5 with the version before. The decision net has learned from surf like this, so other water can be worse.
 - Haze is computed over clear photos for the training. Real haze can differ: an earlier net that scored best on such photos overlooked most of the haze in a real recording. The present one was chosen on that recording too, by little, and on one place in it. **More** says "Haze net"; to measure as in Clear Air instead, start with `--air measured`. In zoomed views its lead over Clear Air is small.
-- Something large, like a person close by, gets several marks: one on the head, one on the feet. The number of movers shown is then too high.
+- Something large that the finder does not recognise still gets several marks. The number of movers shown is then too high.
 - A followed thing that nothing marks for a moment is held by what it looks like, up to 10 seconds, and the close view says **by its look**. That needs it to have been marked once and to differ from the ground it came over. Turning around, going behind something or a second one like it beside it ends the lock.
-- Movers in the training were laid into photos. How many real movers it finds is not known.
+- Movers in the training were laid into photos and into the owner's flights. On eight clips from flights it never learned from, with 126 movers laid in, 57 of 100 were marked as sure at any moment (the version before: 60) and 99 of the 126 at least once (92), with 1.35 false marks in a picture instead of 8.2. Real movers were counted on two flights only: a flock over a river, sure 100 % of the time in the air and 76 % after landing (97 % and 23 % before), and geese on water, 75 to 96 % (2 to 15 % before). The rules were set on those flights, so others will do worse. Real cars and people were not counted.
+- A followed car that goes out of sight was taken up again, right, in 6 of 6 cases after 2 seconds, 4 of 7 after 3.5 and 4 of 7 after 5 seconds. In 2 of these 20 a wrong place was followed. The version before: 6, 0 and 0. The cars were real, what hid them was drawn in.
 
 ## Checks
 
 ```sh
 .venv/bin/python _OneVision.py --selftest --device mps --require-mps
-env DRONE_VISION_NO_RELAUNCH=1 .venv/bin/python -m unittest tests.test_one_vision tests.test_one_vision_changes
+cd tests && for t in test_one_vision*.py; do env DRONE_VISION_NO_RELAUNCH=1 ../.venv/bin/python -m unittest ${t%.py}; done
 ```
 
-The marks it is judged by were written before the training (`analysis/one_vision_20261224/MARKS.md`), and what is measured before the first run (`EXAM.md` beside it). Three were met, three missed. Met: movers found, false marks, zoom. Missed: haze (0.8 dB better than Clear Air, 1.0 wanted), darkness (0.5 dB better than Fable View, 1.0 wanted), and equal figures in Core ML. All of it: `analysis/one_vision_20261224/README.md`.
+The marks it is judged by were written before the training (`analysis/one_vision_20261224/MARKS.md`), and what is measured before the first run (`EXAM.md` beside it). Three were met, three missed. Met: movers found, false marks, zoom. Missed: haze (0.8 dB better than Clear Air, 1.0 wanted), darkness (0.5 dB better than Fable View, 1.0 wanted), and equal figures in Core ML. All of it: `analysis/one_vision_20261224/README.md`. The work on the Mac since then, with its figures: `analysis/one_vision_20261226_mac/README.md`.
 
 ## What the nets learned from
 
-Photos from [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)): 5,692 for the training, 290 held out, 214 more for the final score only. The haze net learned from 4,634 of them: photos that are hazy themselves were left out. Still frames from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): 102 clips for the training, 8 held out; 19 more were used for scoring only. The pictures were cropped, resized and changed: moved, hazed, darkened, compressed. Every one is listed with its author, title and page in `analysis/one_vision_20261224/TRAINING_PICTURES.csv`. The authors do not endorse this project. No footage of the owner was used for the training.
+Photos from [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)): 5,692 for the training, 290 held out, 214 more for the final score only. The haze net learned from 4,634 of them: photos that are hazy themselves were left out. Still frames from YouTube-UGC clips ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): 102 clips for the training, 8 held out; 19 more were used for scoring only. The pictures were cropped, resized and changed: moved, hazed, darkened, compressed. Every one is listed with its author, title and page in `analysis/one_vision_20261224/TRAINING_PICTURES.csv`. The authors do not endorse this project. 
+
+The movement net was then taught further on the owner's own flights, with movers laid into them. The zoom net learned from 620 of the photos above and from the same flights, the decision net from marks on them. These recordings are not listed in that table and are not in this repository. Flights of four days were held back from the training and used for scoring.

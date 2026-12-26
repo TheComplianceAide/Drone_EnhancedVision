@@ -65,11 +65,14 @@ class Direct:
         self.options = CoreML.MLPredictionOptions.alloc().init()
         self.options.setOutputBackings_({n: m.array for n, m in self.outputs.items()})
 
-    def run(self, x, device):
+    def run(self, x, device, here=(), half=False):
+        """The answers on ``device``; those named in ``here`` as numbers of the processor, which waits for nobody.
+        ``half``: as they are, in half precision, which is there sooner."""
         for memory, v in zip(self.inputs.values(), x):
-            v = v.detach().to(torch.float16).cpu()
-            memory.open(lambda there: there.copy_(v))
+            v = v.detach().to(torch.float16)
+            memory.open(lambda there: there.copy_(v))   # the GPU writes there itself
         got, wrong = self.model.predictionFromFeatures_options_error_(self.given, self.options, None)
         if got is None:
             raise RuntimeError(str(wrong))
-        return [memory.open(lambda there: there.to(device, torch.float32, copy=True)) for memory in self.outputs.values()]
+        return [memory.open((lambda there: there.float().numpy()) if n in here else (lambda there: there.to(device, None if half else torch.float32, copy=True)))
+                for n, memory in self.outputs.items()]

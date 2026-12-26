@@ -24,6 +24,7 @@ SHIM = r"""
 #define constant const
 typedef unsigned char uchar;
 typedef unsigned int uint;
+typedef _Float16 half;
 struct uint2 { uint x, y; }; struct uint3 { uint x, y, z; };
 template <int N> struct vec;
 template <> struct vec<2> { float x, y; vec() {} explicit vec(float a) : x(a), y(a) {} vec(float a, float b) : x(a), y(b) {}

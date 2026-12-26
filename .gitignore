@@ -25,3 +25,6 @@ build/
 
 # Pinned local RTMP server dependency
 node_modules/
+
+# Put together from one_vision_names.pieces/ at the first start of One Vision.
+/one_vision_weights/one_vision_names.mlpackage/Data/com.apple.CoreML/weights/weight.bin

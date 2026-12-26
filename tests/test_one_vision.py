@@ -132,6 +132,8 @@ class Arithmetic(unittest.TestCase):
         for name, (net, x, _, results) in coreml.parts().items():
             if name.startswith('watch'):
                 x = torch.rand(1, 5, 64, 96), torch.rand(1, 6, 32, 48)
+            if name.startswith('zoom2'):                # in tests/test_one_vision_sheet.py
+                continue
             if name.startswith('zoom'):
                 x = torch.rand(1, 8, 64, 64), torch.rand(1, 32, 32, 32)
             with torch.no_grad():
@@ -356,7 +358,7 @@ class Engine(SmallExamples):
             e.turns, e.width, asked = True, 160, {'watch': [], 'zoom': []}
             for n, kept in asked.items():
                 ask = e.nets[n]
-                e.nets[n] = mock.Mock(side_effect=lambda *x, k=kept, n=ask: (k.append(e.frames), n(*x))[1], used=ask.used)
+                e.nets[n] = mock.Mock(side_effect=lambda *x, k=kept, n=ask: (k.append(e.frames), n(*x))[1], used=ask.used, quick=lambda shape: False)
             wide, at = picture(384, 900, seed=4), []
             for i in range(8):
                 r = e.process(np.ascontiguousarray(wide[:, 4 * i:4 * i + 640]), i / 30.0)
@@ -374,7 +376,7 @@ class Engine(SmallExamples):
         for look in ('natural', 'night'):
             e, got[look] = self.engine(look=look), []
             ask = e.nets['watch']
-            listen = mock.Mock(side_effect=lambda *x, k=got[look], n=ask: (k.append([v.clone() for v in x]), n(*x))[1])
+            listen = mock.Mock(side_effect=lambda *x, k=got[look], n=ask: (k.append([v.clone() for v in x]), n(*x))[1], quick=lambda shape: False)
             listen.used = ask.used
             e.nets['watch'] = listen
             for i in range(4):
@@ -491,7 +493,7 @@ class Engine(SmallExamples):
         e, got = self.engine(look='natural'), {}
         for name in ('watch', 'zoom'):
             ask = e.nets[name]
-            e.nets[name] = mock.Mock(side_effect=lambda *x, n=name, a=ask: (got.__setitem__(n, [v.clone() for v in x]), a(*x))[1], used='')
+            e.nets[name] = mock.Mock(side_effect=lambda *x, n=name, a=ask: (got.__setitem__(n, [v.clone() for v in x]), a(*x))[1], used='', quick=lambda shape: False)
         f = picture()
         f[100:200, 100:200] = (40, 60, 220)
         e.look_at(150, 150)
@@ -518,7 +520,7 @@ class Engine(SmallExamples):
     def test_the_movement_net_is_told_how_the_colour_changed(self):
         e, got = self.engine(look='natural'), []
         ask = e.nets['watch']
-        e.nets['watch'] = mock.Mock(side_effect=lambda *x: (got.append(x[1].clone()), ask(*x))[1], used='')
+        e.nets['watch'] = mock.Mock(side_effect=lambda *x: (got.append(x[1].clone()), ask(*x))[1], used='', quick=lambda shape: False)
         for i in range(18):                                             # redder from frame to frame, no brighter
             e.process(np.clip(picture() + np.array([0, -0.51, 1.0]) * 2 * i, 0, 255).astype(np.uint8), i / 30.0)
         early, late = (float(got[-1][0, k].mean()) * 255 for k in (3, 5))
@@ -701,7 +703,9 @@ class Engine(SmallExamples):
 
     def test_what_is_hidden_or_was_never_more_than_ground_is_not_held(self):
         for case in (dict(gone=14), dict(ground_only=True)):
-            self.assertEqual(self.look_hold(**case)[-1][:2], (True, 'TARGET LOST'))
+            lost, note = self.look_hold(**case)[-1][:2]          # lost; where it may be is shown as a guess and called one
+            self.assertTrue(lost)
+            self.assertRegex(note, r'^TARGET LOST$|^HIDDEN \d+ s, A GUESS$')
 
     def test_two_that_look_alike_are_not_told_apart(self):
         e = self.engine(look='natural')
@@ -922,6 +926,23 @@ class GpuSteps(unittest.TestCase):
                     return lambda *a, threads: run(*a, threads=fewer(threads) if k == name else threads)
             with self.assertRaises(RuntimeError, msg=name):
                 kernels.verify(kernels.Fused(CPU, Broken()))
+
+
+@unittest.skipUnless(sys.platform == 'darwin' and torch.backends.mps.is_available(), 'needs an Apple GPU')
+class Shortcut(unittest.TestCase):
+    def test_the_movement_net_answers_the_same_through_the_shortcut(self):
+        from one_vision_run import Net
+        ops, net = kernels.Fused('mps'), Net('watch', 'mps')
+        if not net.quick((1, 5, 1088, 1920)):
+            self.skipTest('no Core ML with shared memory here')
+        rng = torch.Generator().manual_seed(3)
+        ys = (torch.rand(5, 1, 1088, 1920, generator=rng) * 200 + 20).to('mps')
+        cs = (torch.rand(5, 2, 544, 960, generator=rng) * 40 - 20).to('mps')
+        (cue, share), (quick, shares) = net(*ops.asked(ys, cs)), net.given(ops.seen(ys, cs))
+        self.assertIsInstance(quick, np.ndarray)
+        self.assertLess(np.abs(cue.cpu().numpy() - quick).max(), 0.02)
+        self.assertLess(float((share - shares).abs().max()), 0.02)
+        self.assertFalse(net.quick((1, 5, 544, 960)))
 
 
 class Air(unittest.TestCase):
