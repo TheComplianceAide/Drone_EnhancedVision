@@ -57,7 +57,7 @@ The card in the drone holds four times the pixels of the live picture and hardly
 
 The recording is only read. The new folder gets `review.mp4` (the surest movers one after the other, each beside an untouched cut-out), `movers.json` (all of them, with times and places) and `receipt.json`. `--start` and `--seconds` take a part of a recording, `--both-ways` also looks at the pictures that come after, for twice the time. A recording on a network drive works; the new folder may not lie beside the recording and not inside this repository.
 
-In made-up scenes nobody had seen it followed 23 more of 100 movers than the live view did on the live link (44 to 41 percent before, 64 to 72 with it). In a real 4K recording of a football match it marked 86 of 100 running players. It is slow: how slow on the Mac has not been measured. Not in the list never means that nothing moved, and it does not say what a mover is.
+In made-up scenes nobody had seen it followed 23 more of 100 movers than the live view did on the live link (44 to 41 percent before, 64 to 72 with it). In a real 4K recording of a football match its review showed 76 of 100 running players. It is slow: how slow on the Mac has not been measured. Not in the list never means that nothing moved, and it does not say what a mover is.
 
 ## What changed since last time
 
@@ -101,7 +101,7 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 - Haze is computed over clear photos for the training. Real haze can differ: an earlier net that scored best on such photos overlooked most of the haze in a real recording. The present one was chosen on that recording too, by little, and on one place in it. **More** says "Haze net"; to measure as in Clear Air instead, start with `--air measured`. In zoomed views its lead over Clear Air is small.
 - Something large, like a person close by, gets several marks: one on the head, one on the feet. The number of movers shown is then too high.
 - A followed thing that nothing marks for a moment is held by what it looks like, up to 10 seconds, and the close view says **by its look**. That needs it to have been marked once and to differ from the ground it came over. Turning around, going behind something or a second one like it beside it ends the lock.
-- Movers in the training were stiff shapes laid into photos. **Real people are found less well**: in four public football recordings 62 of 100 moving players and balls were marked, 85 in the best (camera nearly still) and 42 in the worst (wide pitch, camera flies slowly). Between 48 and 96 pixels tall it was 32 of 100. A player near the camera often gets several marks. A net that learns from real people is being made. How many it finds in flight is not known.
+- Movers in the training were stiff shapes laid into photos. **Real people are found less well**: in four public football recordings 62 of 100 moving players and balls were marked, 84 in the best (camera nearly still) and 42 in the worst (wide pitch, camera flies slowly). Between 48 and 96 pixels tall it was 32 of 100. A player near the camera still gets several marks now and then. A net that learns from real people is being made. How many it finds in flight is not known.
 
 ## Checks
 

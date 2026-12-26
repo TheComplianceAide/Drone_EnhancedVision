@@ -51,5 +51,12 @@ mark goes 0.2 seconds after its last cue. With both rules the present net marks
 for 77.3 %, with no more than 2.3 marks on nothing and on what stands together.
 That is harder than what was written above in both figures.
 
+**Added at 04:35 UTC, still before any new net was scored.** A third rule: of
+marks one above the other, the parts of one person, one stays. With all three
+the present net marks 61.7 %, with 1.7 marks per picture on nothing, 0.5 on what
+stands and 2.2 further ones. The bars of mark 8 stay as they are: 77.3 %, and
+2.3 marks on nothing and on what stands together. Mark 7 asks for no less than
+58.7 %.
+
 Which run is scored is decided on the held-out real scenes (`true-held`, 24
 clips by authors who are in no other set) together with the held-out made ones.

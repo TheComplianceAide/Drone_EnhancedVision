@@ -40,7 +40,7 @@ from one_vision_align import Camera, History, nearby, scaled
 from one_vision_coreml import NARROW, WINDOW
 from one_vision_night import NightMemory
 from one_vision_run import WEIGHTS, Net
-from one_vision_tracks import Tracker, marked, peaks
+from one_vision_tracks import Marks, Tracker, peaks
 
 LOOKS = ('natural', 'clear', 'night')
 EDGE = 32                       # of its window: so far from the border the zoom net's answer no longer knows of it
@@ -289,7 +289,7 @@ class OneVision:
                     why.setdefault(q.report[k]['not used'], []).append(q.name)
         if why and not self.warning:
             self.warning = 'Neural Engine not used: ' + '; '.join('%s (%s)' % (k, ', '.join(v)) for k, v in why.items())
-        self.motion, self.history, self.tracker = Camera(), History(self.fast), Tracker()
+        self.motion, self.history, self.tracker, self.marks = Camera(), History(self.fast), Tracker(), Marks()
         self.grids = G.GridCache(self.device)
         self.helper = ThreadPoolExecutor(max_workers=2, thread_name_prefix='one-vision')
         self.look, self.detect, self.calm = look, detect, True
@@ -323,6 +323,7 @@ class OneVision:
         self.usual = 0.4                        # median difference between the five frames and the long memory
         self.lit, self.light = 0.0, {}          # exposure so far, in stops, by time
         self.tracker.reset()
+        self.marks.reset()
         self.clear.tone = self.night = None
         # What was chosen stays: a place where it is on the screen, a followed
         # thing where it was last seen, and there it is said to be lost.
@@ -583,7 +584,7 @@ class OneVision:
         ms['total'] = 1000.0 * (time.perf_counter() - start)
         p = np.zeros((1, 1)) if rest else cues[0]
         at = np.argwhere(p > 0.3)[:200]
-        tracks = marked(tracks, self.target[1] if self.target and self.target[0] == 'track' else None)
+        tracks = self.marks(tracks, self.target[1] if self.target and self.target[0] == 'track' else None)
         seen = Vision(image, frame, tracks, view, self.clear.atmosphere.last, mean, motion is not None,
                       np.array([[4 * x + 1.5, 4 * yy + 1.5, p[yy, x]] for yy, x in at]).reshape(-1, 3), ms,
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),

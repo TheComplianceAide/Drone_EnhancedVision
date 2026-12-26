@@ -39,7 +39,7 @@ import one_vision_engine                                        # noqa: E402
 from one_vision_engine import OneVision                         # noqa: E402
 from one_vision_night import NightMemory                        # noqa: E402
 from one_vision_run import Net                                  # noqa: E402
-from one_vision_tracks import Seen, Tracker, marked, peaks              # noqa: E402
+from one_vision_tracks import Marks, Seen, Tracker, peaks               # noqa: E402
 
 CPU = torch.device('cpu')
 
@@ -289,7 +289,7 @@ class Tracking(unittest.TestCase):
         self.assertAlmostEqual(y[0].vx, 30, delta=8)        # over the ground, not over the screen
 
     def test_what_is_not_seen_now_loses_its_mark_but_not_its_number(self):
-        t = Tracker()
+        t, marked = Tracker(), Marks()
         at = lambda i: cues([(60 + 2 * i, 80, 2, 0, 10, 0.9)])
         for i in range(30):
             r = t.update(at(i), np.eye(3), i / 30.0, self.SHAPE)
@@ -298,10 +298,25 @@ class Tracking(unittest.TestCase):
             r = t.update(cues([]), np.eye(3), i / 30.0, self.SHAPE)
             self.assertEqual([q.id for q in r], [1])
             self.assertEqual([q.id for q in marked(r)], [1] if i < 36 else [])
-            self.assertEqual([q.id for q in marked(r, 1)], [1])     # followed: its marks stay
+            self.assertEqual([q.id for q in Marks()(r, 1)], [1])    # followed: its mark stays
         r = t.update(at(45), np.eye(3), 1.5, self.SHAPE)
         self.assertEqual([q.id for q in marked(r)], [1])
         self.assertEqual(len(marked(t.update(None, np.eye(3), 1.9, self.SHAPE))), 1)       # a picture nobody looked at is no miss
+
+    def test_the_parts_of_one_body_are_one_mark(self):
+        see = lambda number, x, y, size: Seen(number, x, y, size, 0.0, 0.0, 9.0, False, 1.0)
+        head, body, shoe, other = see(1, 100, 100, 20), see(2, 102, 120, 30), see(3, 106, 150, 14), see(4, 140, 118, 24)
+        marks, ids = Marks(), lambda r: [t.id for t in r]
+        self.assertEqual(ids(marks([head, body, shoe, other])), [2, 4])     # the shoe belongs to the largest too, the one beside does not
+        self.assertEqual(ids(marks([head, body, shoe, other], 1)), [1, 3, 4])   # what is followed leads; the shoe is too far from a head to be told
+        marks.reset()
+        # Who led goes on leading while the sizes tremble, and who was hidden stays so until it is clearly apart.
+        self.assertEqual(ids(marks([see(1, 100, 100, 24), see(2, 100, 120, 25)])), [2])
+        self.assertEqual(ids(marks([see(1, 100, 100, 26), see(2, 100, 120, 25)])), [2])
+        self.assertEqual(ids(marks([see(1, 100, 100, 26), see(2, 100, 140, 25)])), [2])
+        self.assertEqual(ids(marks([see(1, 100, 100, 26), see(2, 100, 150, 25)])), [1, 2])
+        self.assertEqual(ids(marks([see(1, 100, 100, 26), see(2, 100, 140, 25)])), [1, 2])
+        self.assertEqual(ids(Marks()([see(1, 100, 100, 5), see(2, 100, 104, 5)])), [1, 2])     # of small things nothing is said
 
     def test_a_lost_mover_coasts_and_goes(self):
         t = Tracker()

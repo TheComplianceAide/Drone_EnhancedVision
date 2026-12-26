@@ -13,8 +13,8 @@ Nothing here has flown. Everything ran on a processor in the cloud, not on the M
 | Not seen for N s, last place | works in the tests | made scenes |
 | Feed check | works in the tests | files of known data rate |
 | Second look at the card | 62 to 64 % of the time followed, live 44 % | 4 made scenes nobody had seen, 39 movers |
-| The same on a real 4K recording | 86 of 100 running players marked, 43 at first | one public recording of football |
-| **Real people in the live view** | **62 of 100** (85 in the best recording, 42 in the worst), 60 at first; marks on nothing 1.8 per picture, 3.5 at first | four public recordings of football |
+| The same on a real 4K recording | its review shows 76 of 100 running players, 40 at first | one public recording of football |
+| **Real people in the live view** | **62 of 100** (84 in the best recording, 42 in the worst), 60 at first; per picture 1.7 marks on nothing, 3.5 at first, and 2.2 double ones, 4.6 at first | four public recordings of football |
 
 ## 1. Large movers
 
@@ -54,21 +54,16 @@ Four made 4K scenes with seeds nobody had used (9900 to 9903), 39 movers, tracks
 
 Given is the share of the time a mover was in sight and marked.
 
-A public 4K recording of football (YouTube-UGC `Sports_2160P-5ef3`, CC BY 4.0, four seconds from second 7) showed what the made scenes did not. Of the running players in it:
+A public 4K recording of football (YouTube-UGC `Sports_2160P-5ef3`, CC BY 4.0, four seconds from second 7) showed what the made scenes did not. Of the 164 running players in 12 pictures of it, the review shows:
 
-| Threshold | Marked | Further marks on the same player, per picture | On what stands | On nothing |
-| --- | --- | --- | --- | --- |
-| 0.55 | 43 of 100 | 1.5 | 1.3 | 1.1 |
-| **0.35** | **71 of 100** | 5.5 | 1.9 | 2.7 |
-| 0.25 | 84 of 100 | 9.1 | 3.3 | 4.0 |
+| | Threshold | Shown | Further marks on the same player, per picture | On what stands | On nothing | Listed |
+| --- | --- | --- | --- | --- | --- | --- |
+| At first | 0.55 | 40 of 100 | 1.3 | 1.3 | 0.7 | 56 |
+| Lower threshold | 0.35 | 63 of 100 | 3.5 | 1.8 | 0.8 | 92 |
+| **Rules of section 4 as well (used)** | **0.35** | **76 of 100** | 2.8 | 1.8 | 0.9 | 105 |
+| The same with | 0.25 | 78 of 100 | 5.3 | 2.9 | 1.2 | 130 |
 
-With the rule in section 4 (an unsure large cue gives way) the same recording gives:
-
-| Threshold | Marked | Further marks on the same player, per picture | On what stands | On nothing |
-| --- | --- | --- | --- | --- |
-| 0.55 | 54 of 100 | 1.7 | 1.3 | 1.0 |
-| **0.35 (used)** | **86 of 100** | 6.7 | 1.9 | 3.2 |
-| 0.25 | 88 of 100 | 11.8 | 3.4 | 4.6 |
+**Correction.** Earlier versions of this page said 43, 71 and 86 of 100. They counted every track, also while it was not seen and only carried on by its last speed. The review never shows that. The table above takes each listed mover between its first and last place, as the review draws it (`real_movers.py card`). These players are also part of the exam in section 4, on which the first rule was found.
 
 The first run on this recording failed: the decoder gave up after 15 seconds, and the finished list was lost. It now waits two minutes, says what is wrong, and writes the list before the review video.
 
@@ -124,9 +119,28 @@ With both rules, `real_movers.py` as it is now:
 | Wide pitch | 42 % | 0.2 | 0.8 | 1.9 |
 | **All four** | **62 %** | **4.5** | **0.5** | **1.8** |
 
-Made scenes, the same with and without the second rule: 18 of 21 movers found by day, 9 of 16 in the dark, 108 of 160 of 2 to 6 pixels. Tracks on nothing fell from 3 to 1 by day and from 1 to 0 in the dark. These seeds (1000 and up) had been used before.
+Made scenes, the same with and without the second and third rule: 30 of 38 movers found by day, 10 of 19 in the dark, 108 of 160 of 2 to 6 pixels. Tracks on nothing fell from 7 to 5 by day and from 1 to 0 in the dark, and were on screen for 13 pictures instead of 58 by day. These seeds (1000 and up) had been used before.
 
-**What is still wrong in the window**: a player near the camera carries several marks (head, foot, body), and some grey leftovers still stand beside a runner who turned.
+**Third: one body, one mark.** Head, shirt and shoe of a runner go different ways, so the net sees three things. Of marks that stand one above the other (centres less than half a size apart sideways and 1.2 sizes up or down) only the largest is shown. Who led goes on leading, and who was hidden comes out only when it is clearly apart.
+
+| | Three recordings outside the exam: marked | More than one on a thing | The exam: marked | More than one | Marks coming back, per second |
+| --- | --- | --- | --- | --- | --- |
+| Without | 64.7 % | 2.0 | 62.3 % | 4.5 | 4.0 |
+| The surest stays | 64.1 % | 1.2 | 62.1 % | 2.5 | 11.5 |
+| **The largest stays, and keeps leading (used)** | **64.7 %** | **1.2** | **61.7 %** | **2.2** | **5.0** |
+
+With all three rules, `real_movers.py` as it is now:
+
+| Recording | Marked | More than one mark on a thing | On what stands | On nothing |
+| --- | --- | --- | --- | --- |
+| Camera nearly still | 84 % | 5.4 | 0.8 | 1.8 |
+| Between palms | 59 % | 1.5 | 0.5 | 2.1 |
+| Camera pans quickly | 51 % | 1.6 | 0.1 | 1.0 |
+| Wide pitch | 42 % | 0.2 | 0.8 | 1.8 |
+| **All four** | **62 %** (61.7) | **2.2** | **0.5** | **1.7** |
+| All four, at first | 60 % (59.8) | 4.6 | 0.7 | 3.5 |
+
+**What is still wrong in the window**: a player near the camera still carries more than one mark now and then, some grey leftovers stand beside a runner who turned, and on the wide pitch more than half of the movers have none. That is the net, not the rules.
 
 A first version of this test took everything that changed for a thing: shadows, leaves, single shoes. It said 31 %. That was wrong, and is not used.
 
@@ -150,7 +164,7 @@ Fourteen goals, each explored twice and then attacked by a third agent. All verd
 ## Tests
 
 - 162 tests of One Vision pass on this processor (864 s).
-- With both rules of section 4 all 164 tests of One Vision pass (683 s).
+- With the three rules of section 4 all 165 tests of One Vision pass (468 s).
 - GitHub's Mac passed all of its checks for the commit before this one, with PyTorch 2.7.1, 2.9.1 and the newest. With PyTorch 2.5.1 one check of Clear Air fails, as it did before this work: the joined GPU steps are not used there.
 
 ## Do it again
@@ -168,15 +182,15 @@ python tools/one_vision/outline.py --model <saved_model> --out boxes.pkl footbal
 | Code | SHA-256 starts |
 | --- | --- |
 | `one_vision_looks.py` | `32400899c3b3c30d` |
-| `one_vision_tracks.py` | `5e9f935f6b17cc0f` |
-| `one_vision_engine.py` | `558126430087a04f` |
+| `one_vision_tracks.py` | `5e24913fa05e6b05` |
+| `one_vision_engine.py` | `4119633f87bb9720` |
 | `one_vision_app.py` | `eb99985151941707` |
-| `one_vision_card.py` | `2170468d51437bb7` |
+| `one_vision_card.py` | `18226ded2cd72a14` |
 | `one_vision_feed.py` | `c0fa97b9ce2e7fda` |
 | `tools/one_vision/second_pass.py` | `56d38264d7de9058` |
 | `tools/one_vision/card_score.py` | `1f864f26b23eb619` |
 | `tools/one_vision/feeds.py` | `3fe8a78caca1f53f` |
 | `tools/one_vision/outline.py` | `5f83963c90995f03` |
-| `tools/one_vision/real_movers.py` | `e123c729b542babb` |
+| `tools/one_vision/real_movers.py` | `a41389996e2b2b18` |
 | `tools/one_vision/make_true.py` | `705461a63d50c2c3` |
 | `one_vision_weights/watch.pt` | `fa9e6d79611b2fd2` |

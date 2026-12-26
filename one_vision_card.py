@@ -25,7 +25,7 @@ import one_vision_watch as watch
 from one_vision_align import FIRST, SMALL, Camera, Fitter, scaled
 from one_vision_engine import VIDEO
 from one_vision_ops import coarse
-from one_vision_tracks import CELL, Tracker, peaks
+from one_vision_tracks import CELL, Marks, Tracker, peaks
 
 TILE = (1088, 1920)             # what the Core ML model of the movement net was made for
 SEAM = 16                       # pixels two tiles share at least: rows and columns next to a border are asked of the other one
@@ -248,8 +248,8 @@ class SecondLook:
 
 class Follower(Tracker):
     """The usual tracker, with room for four times the picture.  A stricter bar
-    of 0.55 lost nothing on made-up scenes, but in a real 4K recording of a
-    football match it marked 43 of 100 running players, the usual one 71."""
+    of 0.55 lost nothing on made-up scenes, but of a real 4K recording of a
+    football match the review showed 40 of 100 running players, with the usual one 63."""
     CUES = 320                  # four times the cues it may take from one
 
 
@@ -272,19 +272,18 @@ class List:
     """What moved in the recording, the surest first."""
 
     def __init__(self, tracker=None):
-        self.tracker, self.found, self.before = tracker or Follower(), {}, None
+        self.tracker, self.marks, self.found, self.before = tracker or Follower(), Marks(), {}, None
 
     def add(self, look):
+        """The marks of this look: what is seen in it, one for each body."""
         cues, large = look.cues, look.large
         if large is not None and len(large):
             cues = peaks(cues, self.tracker.LOW, self.tracker.CUES)
             cues = wide.one_each(cues, large)
-        shown = self.tracker.update(cues, look.motion, look.stamp, look.shape)
+        shown = self.marks([t for t in self.tracker.update(cues, look.motion, look.stamp, look.shape) if not t.coasting])
         step = 0.0 if self.before is None or look.motion is None else look.stamp - self.before
         self.before = look.stamp
         for t in shown:
-            if t.coasting:
-                continue
             f = self.found.setdefault(t.id, Found(t.id, look.stamp - t.age))
             f.ended = look.stamp
             f.firm += step * max(t.sure, 0.0) / Tracker.MOST

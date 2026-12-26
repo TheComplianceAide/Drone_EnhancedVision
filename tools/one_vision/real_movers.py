@@ -12,6 +12,7 @@ nor held against a net.  So are shadows and leaves.
     python real_movers.py truth --clips folder --outlines boxes.pkl --out truth
     python real_movers.py run   --clips folder --out runs --net present=one_vision_weights/watch.pt [--net new=...]
     python real_movers.py score --truth truth --runs runs
+    python real_movers.py card  --truth truth --only football --listed out/movers.json --start 7      (after second_pass.py)
 
 ``--clips`` holds football.mkv, pitch.mkv, palms.mkv and field.mkv as
 ``fetch_place.sh`` makes them.  ``run`` sends them through the live link
@@ -19,6 +20,7 @@ nor held against a net.  So are shadows and leaves.
 and tracker.  These clips are never trained on.
 """
 import argparse
+import json
 import os
 import pickle
 import shutil
@@ -128,7 +130,7 @@ def run(a):
     from one_vision_align import Camera, History
     from one_vision_engine import VIDEO
     from one_vision_run import Net
-    from one_vision_tracks import Tracker, marked, peaks
+    from one_vision_tracks import Marks, Tracker, peaks
     dev = torch.device('cpu')
     ops, fast, nets = ClearAir(dev, steady=False).ops, kernels.best(dev)[0], {}
     for n in a.net:
@@ -139,7 +141,7 @@ def run(a):
     for clip in a.only.split(',') if a.only else PLACES:
         fr, fps = frames(Path(a.clips) / f'{clip}.mkv', link=True)
         cam, hist, turn = Camera(), History(fast), looks.Finer()
-        tracker, out = {n: Tracker() for n in nets}, {n: [] for n in nets}
+        tracker, marks, out = {n: Tracker() for n in nets}, {n: Marks() for n in nets}, {n: [] for n in nets}
         H, W = fr[0].shape[:2]
         h, w = (H + 31) // 32 * 32, (W + 31) // 32 * 32
         with torch.no_grad():
@@ -167,7 +169,7 @@ def run(a):
                     large = looks.grown(peaks(ask(looks.small(luma, chroma))[:, :(H + 15) // 16, :(W + 15) // 16], Tracker.LOW), (H, W))
                     fine = [looks.back(peaks(ask(looks.larger(luma, chroma, p)), Tracker.LOW, 200), p, (H, W)) for p in parts]
                     rows = looks.beside(looks.one_each(usual, large), fine, Tracker.USUAL)
-                    out[n].append([(t.id, t.x, t.y, t.size, t.sure, t.coasting) for t in marked(tracker[n].update(rows, motion, i / fps, (H, W), parts))])
+                    out[n].append([(t.id, t.x, t.y, t.size, t.sure, t.coasting) for t in marks[n](tracker[n].update(rows, motion, i / fps, (H, W), parts))])
         for n, tracks in out.items():
             (Path(a.out) / f'{n}.{clip}.pkl').write_bytes(pickle.dumps(tracks))
         print(clip, len(fr), 'pictures', {n: len({t[0] for p in v for t in p}) for n, v in out.items()}, 'tracks', flush=True)
@@ -219,9 +221,27 @@ def score(a):
     return rows
 
 
+def card(a):
+    """The same for the list ``second_pass.py`` made of a card recording: what its review shows at the time of each picture of the truth."""
+    listed, name = json.loads(Path(a.listed).read_text()), a.only
+    every = pickle.loads((Path(a.truth) / f'{name}.pkl').read_bytes())
+    tracks = []
+    for i in range(max(every) + 1):
+        t, row = a.start + i / a.fps, []
+        for m in listed:
+            when, x, y = np.array(m['places']).T
+            if when[0] - 0.02 <= t <= when[-1] + 0.02:
+                row.append((m['number'], np.interp(t, when, x) * a.scale, np.interp(t, when, y) * a.scale, m['size'] * a.scale, 1.0, False))
+        tracks.append(row)
+    r = told(tracks, every)
+    n = r['frames']
+    print('%s: %d listed; the review shows %.3f of %d; in a picture %.1f more than one on a thing, %.1f on what stands, %.1f on nothing' % (
+        name, len(listed), np.mean([hit for _, hit in r['sizes']]), len(r['sizes']), r['more'] / n, r['resting'] / n, r['nothing'] / n))
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('do', choices=('truth', 'run', 'score'))
+    p.add_argument('do', choices=('truth', 'run', 'score', 'card'))
     p.add_argument('--clips')
     p.add_argument('--outlines', help='what outline.py wrote')
     p.add_argument('--out')
@@ -230,7 +250,11 @@ if __name__ == '__main__':
     p.add_argument('--net', action='append', default=[], help='name=file, more than once to compare')
     p.add_argument('--parts', type=int, default=2, help='of the closer look')
     p.add_argument('--only', help='clips, with commas, in place of the four of the exam: for choosing rules, take others')
+    p.add_argument('--listed', help='card: movers.json of second_pass.py')
+    p.add_argument('--start', type=float, default=0.0, help='card: time in the recording of the first picture of the clip')
+    p.add_argument('--fps', type=float, default=30.0, help='card: of the clip')
+    p.add_argument('--scale', type=float, default=0.5, help='card: pixels of the clip per pixel of the recording')
     a = p.parse_args()
     if a.out:
         Path(a.out).mkdir(parents=True, exist_ok=True)
-    dict(truth=truth, run=run, score=score)[a.do](a)
+    dict(truth=truth, run=run, score=score, card=card)[a.do](a)

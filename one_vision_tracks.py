@@ -36,15 +36,44 @@ class Seen:
     unseen: float = 0.0         # seconds since its last cue, if it was looked for since and not seen
 
 
-KEEP = 0.21                     # so long a mark stays without a cue
+class Marks:
+    """Which tracks get a mark.
 
+    One that is not seen now goes on by itself and keeps its number, but where
+    it goes is a guess: of real players such leftovers were nearly half of all
+    marks, and most of those on nothing.
 
-def marked(tracks, followed=None):
-    """The tracks that get a mark.  One that is not seen now goes on by itself
-    and keeps its number, but where it goes is a guess: of real players such
-    leftovers were nearly half of all marks, and most of those on nothing.
-    What is followed stays, whoever follows it is told that it is not seen."""
-    return [t for t in tracks if t.unseen <= KEEP or t.id == followed]
+    Head, shirt and shoe of one runner go different ways, so the net sees three
+    things.  Of marks that stand one above the other, as the parts of a person
+    do, one stays: the largest.  Who led goes on leading, and who was hidden
+    comes out only when it is clearly apart, so that marks do not blink.
+
+    What is followed always stays: whoever follows it is told that it is not seen."""
+    KEEP = 0.21                 # seconds a mark stays without a cue
+    ASIDE, ABOVE = 0.5, 1.2     # so near, in sizes of the larger one, two marks are on one body
+    HOLD, LEAD = 1.5, 1.3       # by how much the one hidden must be farther off; how much larger the leading one counts
+    LEAST = 12.0                # pixels; nothing is told of the parts of smaller things
+
+    def __init__(self):
+        self.under, self.shown = {}, set()
+
+    def reset(self):
+        self.under, self.shown = {}, set()
+
+    def __call__(self, tracks, followed=None):
+        worth = lambda t: math.inf if t.id == followed else t.size * (self.LEAD if t.id in self.shown else 1.0)
+        out, under = [], {}
+        for t in sorted((t for t in tracks if t.unseen <= self.KEEP or t.id == followed), key=worth, reverse=True):
+            for o in out:
+                size = max(t.size, o.size)
+                near = size * (self.HOLD if self.under.get(t.id) == o.id else 1.0)
+                if size >= self.LEAST and abs(t.x - o.x) < self.ASIDE * near and abs(t.y - o.y) < self.ABOVE * near:
+                    under[t.id] = o.id
+                    break
+            else:
+                out.append(t)
+        self.under, self.shown = under, {t.id for t in out}
+        return [t for t in tracks if t.id in self.shown]
 
 
 @dataclass

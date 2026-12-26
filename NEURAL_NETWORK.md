@@ -78,18 +78,18 @@ The made-up scenes only hold things that slide along stiffly. Real people swing 
 
 | Public recording | Moving people and balls that got a mark |
 | --- | --- |
-| Camera nearly still, players near | 85 of 100 |
-| Pitch between palms | 60 of 100 |
+| Camera nearly still, players near | 84 of 100 |
+| Pitch between palms | 59 of 100 |
 | Camera pans quickly | 51 of 100 |
 | Wide pitch, camera flies slowly | **42 of 100** |
 | **All four together** | **62 of 100** |
 | Of these, 48 to 96 pixels tall | **32 of 100** |
-| Of these, 96 to 192 pixels tall | 67 of 100 |
+| Of these, 96 to 192 pixels tall | 66 of 100 |
 | Of these, larger | 86 of 100 |
 
-- A runner near the camera often gets several marks (head, shirt, feet): 11 too many in a picture of the first recording.
-- About two marks in a picture stand where nothing moves. In the morning it was three to four.
-- The second look at the card marked 43 of 100 of these players in the 4K original. Its threshold had been set on made-up scenes. With a lower one it marks 71, and with the next point 86.
+- A runner near the camera often gets several marks (head, shirt, feet): 5 too many in a picture of the first recording. Before 26 December it was 12. Of marks that stand one above the other only the largest is shown now.
+- About two marks in a picture stand where nothing moves. Before 26 December it was three to four.
+- The review of the 4K original after landing showed 40 of 100 of these players. Its threshold had been set on made-up scenes. With a lower one it shows 63, and with the next point 76. (An earlier version of this page said 43, 71 and 86. That counted moments in which a player was not seen.)
 - One fault was in the app, not in the net. The look at a quarter of the size sometimes guesses "something large here", and that guess wiped out players the net had already seen. A guess now gives way to a surer mark. All four together went from 60 to 64, the wide pitch from 34 to 46. The fault was found on one of these recordings, so part of the gain may be luck: on three other recordings the rule changed almost nothing (67 of 100 before and after).
 - A second fault: when the net loses a player for a moment, the mark went on by itself for up to a second and drifted away from the player. Nearly half of all marks were such leftovers. A mark now goes 0.2 seconds after the last sighting, unless you follow that mover. It keeps its number if it is seen again. Marks on nothing fell from 3.9 to 1.8 in a picture. The price is two of 100 players: 62 instead of 64.
 
@@ -113,7 +113,7 @@ They tested fourteen goals. Each goal was explored twice, then a different model
 | **Tiny movers.** In a hover the net also looks at two quarters of the frame, twice as large. | 74 of 100 movers of 2 to 6 pixels found. Before: 62. False marks the same, 4 in 42 scenes. |
 | **Not seen for N s.** A followed mover that disappears leaves a thin ring where it was last seen, and the seconds count. | Does not guess. |
 | **Feed check.** The window says when the live picture itself is too poor for small movers. | Tested with files of known data rate. |
-| **Second look at the card.** After landing a separate program goes through the 4K recording and makes a review video of what moved. | 23 more of 100 movers followed than live. On a real 4K football recording it marks 86 of 100 running players. |
+| **Second look at the card.** After landing a separate program goes through the 4K recording and makes a review video of what moved. | 23 more of 100 movers followed than live. On a real 4K football recording its review shows 76 of 100 running players. |
 
 What did not make it, and why:
 
@@ -128,5 +128,5 @@ What did not make it, and why:
 ## What is being built next
 
 1. **A better movement net.** Five versions are being trained on GitHub's Macs since 26 December, on drawn animals, tiny movers and dark scenes. Six marks were written down first (`analysis/one_vision_20261226/PASS_MARKS.md`). A new net goes into the app only if it meets them.
-2. **Learning from real people.** `tools/one_vision/make_true.py` takes 345 public clips (CC BY 4.0) as they are: a detector outlines people, vehicles and animals, the recording shows which of them move and how fast, and a small camera flight, night and the live link are laid over it. The recordings in the table above, and everything else by their authors, are kept out. The detector is only used for this. It does not run in the app.
+2. **Learning from real people.** `tools/one_vision/make_true.py` goes through 345 public clips (CC BY 4.0) as they are: a detector outlines people, vehicles and animals, the recording shows which of them move and how fast, and a small camera flight, night and the live link are laid over it. The recordings in the table above, and everything else by their authors, are kept out. The detector is only used for this. It does not run in the app. The set is finished: 4,064 short scenes from 256 of the clips, with 8,279 moving people, vehicles and animals. In the others the camera could not be followed, or nothing moved.
 3. **Learning from the owner's own footage.** `Start_Own_Footage.command` takes still pictures from it on the owner's Mac. The agents' advice was to use it as an exam first: how many of the real animals, people and cars does the present net find? The footage and the pictures stay on the owner's machines.
