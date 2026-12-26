@@ -16,6 +16,9 @@ import sys
 import threading
 
 
+PATIENCE=120.0  # seconds without a picture; opening and jumping on a network drive or a busy machine is slow
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--source',required=True)
@@ -60,7 +63,8 @@ def main():
     signal.signal(signal.SIGINT,terminate)
     try:
         while True:
-            item=pending.get(timeout=15)
+            try:item=pending.get(timeout=PATIENCE)
+            except queue.Empty:raise RuntimeError(f'FFmpeg gave no picture for {PATIENCE:.0f} seconds') from None
             if item is None:
                 code=child.wait(timeout=1)
                 if code:raise RuntimeError(f'FFmpeg exited {code}')

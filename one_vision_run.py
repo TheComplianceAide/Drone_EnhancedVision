@@ -301,6 +301,12 @@ class Net:
             raise ValueError('it gave invalid numbers')
         return [torch.from_numpy(v).to(self.device) for v in got]
 
+    def beside(self, *x):
+        """In another size and in PyTorch, without waiting for the answer; what
+        the net is said to run on stays what it was."""
+        with self.lock:
+            return self._torch(*[v.to(self.device) for v in x])
+
     def __call__(self, *x):
         """Any size; Core ML has one fixed size, other sizes go to PyTorch."""
         with self.lock:

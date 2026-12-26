@@ -1,0 +1,91 @@
+name: One Vision real people
+# The second round of the movement net: it goes on from the best single net of
+# one-vision-movers.yml (by its held-back scenes) with real recordings of people, vehicles and animals
+# (one-vision-true.yml) beside the drawn, the tiny and the dark scenes.  GitHub's
+# own machines, public pictures, this repository's code and artifacts only: no
+# secrets, no write access, no deploy.  It starts only when this file changes.
+# The nets are printed at the end of the log of the last job, as text.
+# The marks they have to meet (8 and 9) are in
+# analysis/one_vision_20261226/PASS_MARKS.md, written before the first of them
+# was scored.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-real.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: one-vision-real
+  cancel-in-progress: true
+env:
+  DRONE_VISION_NO_RELAUNCH: '1'
+  OMP_WAIT_POLICY: passive
+  T: tools/one_vision
+  SETS: '51694752355'
+  NIGHT: '51703231254'
+  MOVERS: '51868038219'
+  REAL: '51883141918'
+  BEGIN: 'usual-1'
+jobs:
+  train:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: half-1, seed: 11, real: 0.5, faint: 8, sets: 'watch-0,night-0,wild-0'}
+          - {name: half-2, seed: 12, real: 0.5, faint: 8, sets: 'watch-2,night-2,wild-1'}
+          - {name: most-1, seed: 13, real: 0.75, faint: 8, sets: 'watch-0,night-0,wild-0'}
+          - {name: most-2, seed: 14, real: 0.75, faint: 8, sets: 'watch-2,night-2,wild-1'}
+          - {name: some-1, seed: 15, real: 0.25, faint: 8, sets: 'watch-0,night-0,wild-0'}
+    runs-on: macos-latest
+    timeout-minutes: 340
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q torch numpy opencv-python-headless scipy; df -h $RUNNER_TEMP
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.REAL }}', github-token: '${{ github.token }}', pattern: 'true-*', path: '${{ runner.temp }}/sets'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.SETS }}', github-token: '${{ github.token }}', pattern: '{${{ matrix.sets }},watch-held}', path: '${{ runner.temp }}/sets'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.NIGHT }}', github-token: '${{ github.token }}', pattern: '{${{ matrix.sets }},night-held}', path: '${{ runner.temp }}/sets'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.MOVERS }}', github-token: '${{ github.token }}', pattern: '{${{ matrix.sets }},wild-held,net-${{ env.BEGIN }}}', path: '${{ runner.temp }}/sets'}}
+      - name: Train
+        run: |
+          cd $RUNNER_TEMP; mkdir out; ls sets; df -h .
+          real=$(ls -d sets/true-* | grep -v held | paste -sd, -)
+          sets=$(echo "${{ matrix.sets }}" | tr , '\n' | sed 's#^#sets/#' | paste -sd, -)
+          begin=sets/net-$BEGIN/net.pt; test "$BEGIN" = present && begin="$GITHUB_WORKSPACE/one_vision_weights/watch.pt"
+          python "$GITHUB_WORKSPACE/$T/train_watch.py" --train $sets,$real --real ${{ matrix.real }} --held sets/watch-held,sets/night-held,sets/wild-held,sets/true-held-0,sets/true-held-1 --out out/net.pt --seed ${{ matrix.seed }} \
+            --faint ${{ matrix.faint }} --faint-held 5 --every 3000 --device mps --threads 3 --part 0.3 1 --hours 4 --start "$begin" 2>&1 | tee out/train.log
+          test ${PIPESTATUS[0]} = 0
+          echo "::notice title=${{ matrix.name }}::$( (head -2 out/train.log; tail -3 out/train.log) | cut -c1-700 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'real-net-${{ matrix.name }}', path: '${{ runner.temp }}/out', retention-days: 30}
+  together:
+    needs: train
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu; python -m pip install -q numpy opencv-python-headless scipy
+      - {uses: actions/download-artifact@v4, with: {pattern: 'real-net-*', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.SETS }}', github-token: '${{ github.token }}', pattern: 'watch-held*', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.NIGHT }}', github-token: '${{ github.token }}', pattern: 'night-held*', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.MOVERS }}', github-token: '${{ github.token }}', pattern: '{wild-held,net-${{ env.BEGIN }}}', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.REAL }}', github-token: '${{ github.token }}', pattern: 'true-held-*', path: '${{ runner.temp }}'}}
+      - name: Average, score, print
+        run: |
+          set +e
+          cd $RUNNER_TEMP; R="$GITHUB_WORKSPACE/$T"; mkdir done; cp "$GITHUB_WORKSPACE/one_vision_weights/watch.pt" done/present.pt; test "$BEGIN" = present && cp done/present.pt done/begin.pt || cp net-$BEGIN/net.pt done/begin.pt
+          for k in half-1 half-2 most-1 most-2 some-1; do cp real-net-$k/net.pt done/$k.pt; cp real-net-$k/train.log done/$k.log; done
+          for k in half most; do python "$R/merge_nets.py" --out done/$k-mean.pt $(ls done/$k-[12].pt); done
+          python "$R/merge_nets.py" --out done/all-mean.pt $(ls done/half-[12].pt done/most-[12].pt)
+          for h in watch-held night-held wild-held true-held-0,true-held-1; do for q in present begin half-mean most-mean all-mean half-1 half-2 most-1 most-2 some-1; do
+            echo "SCORE $h $q $(python "$R/train_watch.py" --train $h --held $h --out x --score --faint-held 5 --rounds 40 --start done/$q.pt --threads 4 2>&1 | tail -1)" | tee -a done/scores.log
+          done; done
+          echo "::notice title=Scores::$(cut -c1-600 done/scores.log | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
+          for q in half-mean most-mean all-mean some-1 half-1 half-2 most-1 most-2; do test -f done/$q.pt && python "$R/print_net.py" $q.pt done/$q.pt; done
+      - uses: actions/upload-artifact@v4
+        with: {name: real-nets, path: '${{ runner.temp }}/done', retention-days: 90}

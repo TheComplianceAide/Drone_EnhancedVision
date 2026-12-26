@@ -33,6 +33,47 @@ class Seen:
     coasting: bool
     age: float                  # seconds
     trail: tuple = ()
+    unseen: float = 0.0         # seconds since its last cue, if it was looked for since and not seen
+
+
+class Marks:
+    """Which tracks get a mark.
+
+    One that is not seen now goes on by itself and keeps its number, but where
+    it goes is a guess: of real players such leftovers were nearly half of all
+    marks, and most of those on nothing.
+
+    Head, shirt and shoe of one runner go different ways, so the net sees three
+    things.  Of marks that stand one above the other, as the parts of a person
+    do, one stays: the largest.  Who led goes on leading, and who was hidden
+    comes out only when it is clearly apart, so that marks do not blink.
+
+    What is followed always stays: whoever follows it is told that it is not seen."""
+    KEEP = 0.21                 # seconds a mark stays without a cue
+    ASIDE, ABOVE = 0.5, 1.2     # so near, in sizes of the larger one, two marks are on one body
+    HOLD, LEAD = 1.5, 1.3       # by how much the one hidden must be farther off; how much larger the leading one counts
+    LEAST = 12.0                # pixels; nothing is told of the parts of smaller things
+
+    def __init__(self):
+        self.under, self.shown = {}, set()
+
+    def reset(self):
+        self.under, self.shown = {}, set()
+
+    def __call__(self, tracks, followed=None):
+        worth = lambda t: math.inf if t.id == followed else t.size * (self.LEAD if t.id in self.shown else 1.0)
+        out, under = [], {}
+        for t in sorted((t for t in tracks if t.unseen <= self.KEEP or t.id == followed), key=worth, reverse=True):
+            for o in out:
+                size = max(t.size, o.size)
+                near = size * (self.HOLD if self.under.get(t.id) == o.id else 1.0)
+                if size >= self.LEAST and abs(t.x - o.x) < self.ASIDE * near and abs(t.y - o.y) < self.ABOVE * near:
+                    under[t.id] = o.id
+                    break
+            else:
+                out.append(t)
+        self.under, self.shown = under, {t.id for t in out}
+        return [t for t in tracks if t.id in self.shown]
 
 
 def apart(places, sure=0):
@@ -68,6 +109,8 @@ class Track:
     told: np.ndarray = field(default_factory=lambda: np.zeros(2))       # the cues' speeds, added up
     places: list = field(default_factory=list)      # x, y and time of its last cues, until it is shown
     trail: deque = field(default_factory=lambda: deque(maxlen=60))
+    fine: bool = False          # only the finer look sees it
+    missed: bool = False        # it was looked for last time and not seen
 
 
 def peaks(cues, bar, most=80):
@@ -95,8 +138,11 @@ def peaks(cues, bar, most=80):
 
 class Tracker:
     LOW, USUAL = 0.10, 0.35         # least certainty of a cue; at which it counts neither way
+    CUES = 80                       # most cues taken from one picture
     SHOW, DROP, MOST = 3.0, -1.5, 14.0
     PROOF = 5.0                     # how many times its scatter a thing must have moved
+    LOST, REST = 0.9, 2.0           # seconds without a cue until it is given up; while nobody looked for it
+    BLIND = 0.4                     # so long a tiny thing is still marked after it was looked for and not seen
 
     def __init__(self):
         self.tracks, self.gone, self.next = [], [], 1
@@ -106,10 +152,14 @@ class Tracker:
     def reset(self):
         self.tracks, self.gone, self.at, self.looked = [], [], None, None
 
-    def update(self, cues, motion, stamp, shape):
-        """``cues`` of this frame; ``motion`` maps the last frame's pixels to
+    def update(self, cues, motion, stamp, shape, parts=()):
+        """``cues`` of this frame, the net's map or rows of ``peaks``; ``motion`` maps the last frame's pixels to
         this one, ``None`` if unknown.  Returns the confirmed tracks.  Without
-        cues (``None``: the net sat this picture out) everything only moves on."""
+        cues (``None``: the net sat this picture out) everything only moves on.
+
+        ``parts``: where the finer look was this time; its cues have a 1 in the
+        seventh column.  A thing only it sees gets no cue while it looks
+        elsewhere.  That is no evidence against the thing."""
         h, w = shape
         step = 1.0 if self.at is None else float(np.clip((stamp - self.at) / FRAME, 0.1, 30.0))
         self.at = stamp
@@ -147,8 +197,11 @@ class Tracker:
         before, self.looked = self.looked, stamp
         step = 1.0 if before is None else float(np.clip((stamp - before) / FRAME, 0.1, 30.0))
         # The rows and columns added to fill up the size are not the picture.
-        found = peaks(cues[:, :(h + CELL - 1) // CELL, :(w + CELL - 1) // CELL], self.LOW)
+        found = cues if cues.ndim == 2 else peaks(cues[:, :(h + CELL - 1) // CELL, :(w + CELL - 1) // CELL], self.LOW, self.CUES)
         found = found[(found[:, 0] < w) & (found[:, 1] < h)]
+        fine = found[:, 6] > 0 if found.shape[1] > 6 else np.zeros(len(found), bool)
+        inside = lambda t: 4 <= t.x < w - 4 and 4 <= t.y < h - 4
+        spared = {id(t) for t in self.tracks if parts and t.fine and inside(t) and not any(p.holds(t.x, t.y, 3.0) for p in parts)}
         pairs = []
         if self.tracks and len(found):
             x, y, vx, vy, size, var, var_v = np.array([(t.x, t.y, t.vx, t.vy, t.size, t.var, t.var_v) for t in self.tracks]).T[..., None]
@@ -176,14 +229,16 @@ class Tracker:
             t.var_v *= 1.0 - 0.8 * kv
             t.size += 0.2 * (c[4] - t.size)
             sure = math.log(c[5] / (1 - c[5] + 1e-4)) - math.log(self.USUAL / (1 - self.USUAL))
-            t.sure = min(self.MOST, t.sure + min(sure, 3.0) * min(step, 2.0) - 0.05 * q)
+            more = min(sure, 3.0) * min(step, 2.0) - 0.05 * q
+            t.sure = min(self.MOST, t.sure + (max(more, 0.0) if id(t) in spared else more))     # the usual look cannot say it is not there
+            t.fine, t.missed = bool(fine[j] or (t.fine and c[5] < self.USUAL)), False
             t.hits += 1
             t.seen = stamp
             t.places = [] if t.number else t.places[-29:] + [[c[0], c[1], stamp / FRAME]]
         for i, t in enumerate(self.tracks):
-            inside = 4 <= t.x < w - 4 and 4 <= t.y < h - 4
             if i not in taken_t:
-                t.sure -= (0.7 if inside else 3.0) * step
+                if id(t) not in spared:
+                    t.sure, t.missed = t.sure - (0.7 if inside(t) else 3.0) * step, True
                 if t.seen == before and len(t.trail) >= 8:      # just lost: on along the line of its last places
                     way = np.array(t.trail)[-16:]
                     k = np.array(self.clock)[-1 - len(way):-1] / FRAME
@@ -194,7 +249,7 @@ class Tracker:
         self.tracks.sort(key=lambda t: (-(t.number > 0), -t.sure))
         stay = []
         for t in self.tracks:
-            if t.sure < self.DROP or stamp - t.seen > 0.9:
+            if t.sure < self.DROP or stamp - t.seen > (self.REST if id(t) in spared else self.LOST):
                 if t.number:
                     self.gone.append(t)     # its number is kept for it for three seconds
             else:
@@ -205,7 +260,7 @@ class Tracker:
             if i >= len(kept):
                 c = new[i - len(kept)]
                 sure = math.log(c[5] / (1 - c[5] + 1e-4)) - math.log(self.USUAL / (1 - self.USUAL))
-                self.tracks = self.tracks + [Track(c[0], c[1], c[2], c[3], c[4], min(sure, 3.0), stamp, stamp, stamp)]
+                self.tracks = self.tracks + [Track(c[0], c[1], c[2], c[3], c[4], min(sure, 3.0), stamp, stamp, stamp, fine=bool(c[6] > 0) if len(c) > 6 else False)]
         for t in list(self.tracks):
             if not t.number and self._proven(t):
                 old = self._known(t, stamp)
@@ -217,10 +272,10 @@ class Tracker:
         return self._shown(stamp)
 
     def _shown(self, stamp):
-        """The confirmed tracks; without a cue the last time there were any, they coast."""
-        since = stamp if self.looked is None else self.looked
-        return [Seen(t.number, t.x, t.y, t.size, t.vx / FRAME, t.vy / FRAME, t.sure, since - t.seen > 1e-6,
-                     stamp - t.born, tuple(t.trail)) for t in self.tracks if t.number]
+        """The confirmed tracks; without a cue the last time they were looked for, they coast.
+        A tiny one is off its mark soon then, and nobody would see that it is."""
+        return [Seen(t.number, t.x, t.y, t.size, t.vx / FRAME, t.vy / FRAME, t.sure, t.missed,
+                     stamp - t.born, tuple(t.trail), stamp - t.seen if t.missed else 0.0) for t in self.tracks if t.number and not (t.fine and t.missed and stamp - t.seen > self.BLIND)]
 
     def _known(self, t, stamp):
         """The thing lost lately that ``t`` most likely is, or ``None``."""

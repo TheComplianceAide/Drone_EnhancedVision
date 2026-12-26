@@ -39,7 +39,7 @@ import one_vision_engine                                        # noqa: E402
 from one_vision_engine import OneVision                         # noqa: E402
 from one_vision_night import NightMemory                        # noqa: E402
 from one_vision_run import Net                                  # noqa: E402
-from one_vision_tracks import Seen, Tracker, peaks              # noqa: E402
+from one_vision_tracks import Marks, Seen, Tracker, peaks               # noqa: E402
 
 CPU = torch.device('cpu')
 
@@ -290,6 +290,36 @@ class Tracking(unittest.TestCase):
         self.assertEqual(len(y), 1)
         self.assertAlmostEqual(y[0].vx, 30, delta=8)        # over the ground, not over the screen
 
+    def test_what_is_not_seen_now_loses_its_mark_but_not_its_number(self):
+        t, marked = Tracker(), Marks()
+        at = lambda i: cues([(60 + 2 * i, 80, 2, 0, 10, 0.9)])
+        for i in range(30):
+            r = t.update(at(i), np.eye(3), i / 30.0, self.SHAPE)
+        self.assertEqual([q.id for q in marked(r)], [1])
+        for i in range(30, 45):                     # half a second without a cue
+            r = t.update(cues([]), np.eye(3), i / 30.0, self.SHAPE)
+            self.assertEqual([q.id for q in r], [1])
+            self.assertEqual([q.id for q in marked(r)], [1] if i < 36 else [])
+            self.assertEqual([q.id for q in Marks()(r, 1)], [1])    # followed: its mark stays
+        r = t.update(at(45), np.eye(3), 1.5, self.SHAPE)
+        self.assertEqual([q.id for q in marked(r)], [1])
+        self.assertEqual(len(marked(t.update(None, np.eye(3), 1.9, self.SHAPE))), 1)       # a picture nobody looked at is no miss
+
+    def test_the_parts_of_one_body_are_one_mark(self):
+        see = lambda number, x, y, size: Seen(number, x, y, size, 0.0, 0.0, 9.0, False, 1.0)
+        head, body, shoe, other = see(1, 100, 100, 20), see(2, 102, 120, 30), see(3, 106, 150, 14), see(4, 140, 118, 24)
+        marks, ids = Marks(), lambda r: [t.id for t in r]
+        self.assertEqual(ids(marks([head, body, shoe, other])), [2, 4])     # the shoe belongs to the largest too, the one beside does not
+        self.assertEqual(ids(marks([head, body, shoe, other], 1)), [1, 3, 4])   # what is followed leads; the shoe is too far from a head to be told
+        marks.reset()
+        # Who led goes on leading while the sizes tremble, and who was hidden stays so until it is clearly apart.
+        self.assertEqual(ids(marks([see(1, 100, 100, 24), see(2, 100, 120, 25)])), [2])
+        self.assertEqual(ids(marks([see(1, 100, 100, 26), see(2, 100, 120, 25)])), [2])
+        self.assertEqual(ids(marks([see(1, 100, 100, 26), see(2, 100, 140, 25)])), [2])
+        self.assertEqual(ids(marks([see(1, 100, 100, 26), see(2, 100, 150, 25)])), [1, 2])
+        self.assertEqual(ids(marks([see(1, 100, 100, 26), see(2, 100, 140, 25)])), [1, 2])
+        self.assertEqual(ids(Marks()([see(1, 100, 100, 5), see(2, 100, 104, 5)])), [1, 2])     # of small things nothing is said
+
     def test_a_lost_mover_coasts_and_goes(self):
         t = Tracker()
         for i in range(20):
@@ -358,7 +388,7 @@ class Engine(SmallExamples):
             e.turns, e.width, asked = True, 160, {'watch': [], 'zoom': []}
             for n, kept in asked.items():
                 ask = e.nets[n]
-                e.nets[n] = mock.Mock(side_effect=lambda *x, k=kept, n=ask: (k.append(e.frames), n(*x))[1], used=ask.used, quick=lambda shape: False)
+                e.nets[n] = mock.Mock(side_effect=lambda *x, k=kept, n=ask: (k.append(e.frames), n(*x))[1], used=ask.used, quick=lambda shape: False, beside=ask.beside)
             wide, at = picture(384, 900, seed=4), []
             for i in range(8):
                 r = e.process(np.ascontiguousarray(wide[:, 4 * i:4 * i + 640]), i / 30.0)
@@ -376,7 +406,7 @@ class Engine(SmallExamples):
         for look in ('natural', 'night'):
             e, got[look] = self.engine(look=look), []
             ask = e.nets['watch']
-            listen = mock.Mock(side_effect=lambda *x, k=got[look], n=ask: (k.append([v.clone() for v in x]), n(*x))[1], quick=lambda shape: False)
+            listen = mock.Mock(side_effect=lambda *x, k=got[look], n=ask: (k.append([v.clone() for v in x]), n(*x))[1], quick=lambda shape: False, beside=ask.beside)
             listen.used = ask.used
             e.nets['watch'] = listen
             for i in range(4):
@@ -493,7 +523,7 @@ class Engine(SmallExamples):
         e, got = self.engine(look='natural'), {}
         for name in ('watch', 'zoom'):
             ask = e.nets[name]
-            e.nets[name] = mock.Mock(side_effect=lambda *x, n=name, a=ask: (got.__setitem__(n, [v.clone() for v in x]), a(*x))[1], used='', quick=lambda shape: False)
+            e.nets[name] = mock.Mock(side_effect=lambda *x, n=name, a=ask: (got.__setitem__(n, [v.clone() for v in x]), a(*x))[1], used='', quick=lambda shape: False, beside=ask.beside)
         f = picture()
         f[100:200, 100:200] = (40, 60, 220)
         e.look_at(150, 150)
@@ -520,7 +550,7 @@ class Engine(SmallExamples):
     def test_the_movement_net_is_told_how_the_colour_changed(self):
         e, got = self.engine(look='natural'), []
         ask = e.nets['watch']
-        e.nets['watch'] = mock.Mock(side_effect=lambda *x: (got.append(x[1].clone()), ask(*x))[1], used='', quick=lambda shape: False)
+        e.nets['watch'] = mock.Mock(side_effect=lambda *x: (got.append(x[1].clone()), ask(*x))[1], used='', quick=lambda shape: False, beside=ask.beside)
         for i in range(18):                                             # redder from frame to frame, no brighter
             e.process(np.clip(picture() + np.array([0, -0.51, 1.0]) * 2 * i, 0, 255).astype(np.uint8), i / 30.0)
         early, late = (float(got[-1][0, k].mean()) * 255 for k in (3, 5))
@@ -1021,12 +1051,46 @@ class Window(SmallExamples):
         run(8, 12)
         self.assertFalse(s.engine.turns)
 
+    def test_time_to_spare_goes_to_the_tiny_movers_and_they_give_way_first(self):
+        s, _ = self.session()
+        e = s.engine
+        s.governed, s.shown = True, SimpleNamespace(frame=picture())
+        def run(camera, watch, count=200, look='natural', off=''):
+            s.look = look
+            for i in range(count):
+                rest = e.turns and i % 2 and look == 'natural'
+                e.finer.why = off or (app.wide.NO_TIME if e.parts == 0 else '')
+                s.times.append(camera + watch * (not rest) * (1 + (0 if off else e.parts)))
+                for name, ms in (('camera', camera), ('watch', watch), ('finer', watch * e.parts)):
+                    if name == 'camera' or not rest and not (name == 'finer' and (off or not e.parts)):
+                        s.stages.setdefault(name, []).append(ms)
+                s.frames += 1
+                s._govern()
+        run(5, 3)
+        self.assertEqual((e.parts, e.turns), (app.PARTS, False))
+        run(5, 12)                                      # 41 ms with two: fewer parts, everything else as it was
+        self.assertEqual((e.parts, e.turns, s.widest), (1, False, None))
+        run(5, 15)                                      # one is kept, the nets take turns instead
+        self.assertEqual((e.parts, e.turns, s.widest), (1, True, None))
+        run(5, 15, 120, 'clear')                        # there the net is needed for every picture
+        self.assertEqual((e.parts, s.widest), (0, None))
+        run(5, 3, 100)
+        self.assertLess(e.parts, app.PARTS)                     # what was too much a moment ago is not tried again at once
+        run(5, 3, 1200)
+        self.assertEqual((e.parts, e.turns), (app.PARTS, False))
+        run(5, 3, 60, off=app.TRAVELS)
+        run(5, 9, 40, off=app.TRAVELS)
+        self.assertEqual(e.parts, app.PARTS)                    # nothing is learned about parts that are not looked at
+        s.tiny = e.closer = False
+        run(5, 3, 60)
+        self.assertEqual(e.parts, app.PARTS)
+
     def test_every_control_works_on_a_drawn_window(self):
         s, v = self.session()
         c = app.Controls(s, v)
         self.assertEqual(v.render(s, (1600, 960), self.SOURCE).shape, (960, 1600, 3))
         s.process(picture(), 0.0)
-        for name in ('look', 'compare', 'raw', 'raw', 'marks', 'marks', 'more', 'closer', 'large', 'next', 'calm', 'release', 'reset',
+        for name in ('look', 'compare', 'raw', 'raw', 'marks', 'marks', 'more', 'closer', 'large', 'next', 'calm', 'tiny', 'release', 'reset',
                      'then', 'remember', 'then', 'raw', 'raw', 'then', 'forget'):
             c.act(name)
             s.process(picture(), s.pts + 1 / 30)

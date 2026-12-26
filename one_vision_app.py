@@ -28,6 +28,8 @@ from clear_air_app import BASE_H, BASE_W, BAR_H, SLOW_MS, feed_state, haze_word
 from fable_view_app import (ACCENT, AMBER, BG, BORDER, DEFAULT_URL, FG, RED, SECONDARY, SURFACE, Saver, aspect_fit, chip,
                             in_rect, is_stream, place, shadow_text, text, text_width)
 from one_vision_changes import Places, heading
+import one_vision_looks as wide
+from one_vision_feed import FeedMeter
 from one_vision_engine import LOOKS, WINDOW as ZOOM_PIXELS, OneVision
 from one_vision_run import WEIGHTS
 
@@ -35,6 +37,9 @@ WINDOW = 'One Vision'
 ROOT = Path(__file__).resolve().parent
 WORDS = {'natural': 'Natural', 'clear': 'Clear air', 'night': 'Night'}
 FEED_MS = 1000.0 / 30.0                       # the feed brings a picture this often
+PARTS = 2                                     # parts of a picture looked at for tiny movers at most: four found nothing more and marked more that was nothing
+AGAIN = 900                                   # pictures after which more parts are tried again for tiny movers
+TRAVELS = wide.TRAVELS
 WIDTHS = (1280, 960)                        # to fall back to; the first has a Core ML model of its own
 MANY = {'Person': 'people', 'Deer': 'deer', 'Aircraft': 'aircraft', 'Bus': 'buses'}
 CLOSE = (320, 240, 160, 120, 80)            # live pixels across the close view
@@ -149,7 +154,7 @@ class Session:
         self.paused = False
         self.memory = Memory(folder)
         self.mode = 'done'                      # or 'raw', 'compare', 'then'
-        self.look, self.marks, self.calm = look, True, True
+        self.look, self.marks, self.calm, self.tiny = look, True, True, True
         self.wipe, self.wipe_goal, self.wipe_rate = 0.5, 0.5, 0.0
         self.more, self.large = False, False
         self.close_width = CLOSE[2]             # about 3x; wider would shrink what the net made
@@ -158,12 +163,15 @@ class Session:
         self.wish = deque()                     # what the pilot asked for, carried out between two frames
         self.frames, self.governed, self.slow_since = 0, True, None
         self.widest = None                      # working width before it was made smaller
+        self.enough, self.enough_at = PARTS, 0      # parts looked at for tiny movers that this chip has time for, and since which picture
+        self.hinted = False                     # that tiny movers need a hover is said once
         self.times, self.finished = deque(maxlen=600), deque(maxlen=60)
         self.stages = {}
         self.numbers, self.most = set(), 0
         self.failures, self.last_failure, self.unregistered = 0, '', 0
         self.message, self.message_until = '', 0.0
         self.lost_since = None
+        self.meter, self.advised, self.told = None, '', 0.0      # what the feed is worth, what was said about it, and when that was asked last
         if self.engine.warning:
             self.notice(self.engine.warning, 15)
 
@@ -186,7 +194,7 @@ class Session:
         engine = self.engine
         if self.shown is not None and pts == self.shown.pts:
             return                              # the same picture again: nothing new was seen
-        engine.look, engine.calm, engine.width = self.look, self.calm, self.close_width
+        engine.look, engine.calm, engine.width, engine.closer = self.look, self.calm, self.close_width, self.tiny
         while self.wish:
             name, *what = self.wish.popleft()
             if name == 'reset':
@@ -231,6 +239,10 @@ class Session:
         self.shown = Shown(result.raw, result, pts, self.shown.at if still else time.monotonic(), still, failed, frame)
         self.frames += 1
         self.memory.step(result.raw, result.motion, pts)
+        if not self.hinted and self.frames > 60 and result.settings.get('tiny movers') == TRAVELS:
+            self.hinted = True
+            self.notice('Hover to find tiny movers', 5)
+        self._feed(frame, still)
         self._govern()
 
     def look_ahead(self, source):
@@ -251,6 +263,19 @@ class Session:
                     self.waiting = frame, pts, self._taken(pts)
             return None if self.waiting is None else (self.waiting[0], self.waiting[2])
         source.poll, self.engine.peek = poll, peek
+    def _feed(self, frame, still):
+        """Measures a live feed and says in one sentence what to change about it."""
+        if not getattr(self.source, 'live', False):
+            return
+        self.meter = self.meter or FeedMeter(self.source.name)
+        moved, now = None if self.shown.failed else self.shown.result.motion, time.time()
+        moving = moved is not None and np.hypot(*np.asarray(moved)[:2, 2]) > 0.0005 * frame.shape[1]
+        self.meter.add(frame.shape, list(getattr(getattr(self.source, 'inner', None), 'times', ())), now, still, moving)
+        if not 0.0 <= now - self.told < 1.0:
+            self.told, word = now, self.meter.advice()
+            if word and not self.advised:       # once a flight, and only after a minute of it
+                self.advised = word
+                self.notice(word, 10)
 
     def _taken(self, came):
         """The time for the engine: it goes on by the steps of the stream's own
@@ -272,8 +297,9 @@ class Session:
         return taken
 
     def _govern(self):
-        """Keep it live: if pictures take longer than the feed brings them, the two
-        large nets take turns; if that is not enough, work on a smaller picture."""
+        """Keep it live: if pictures take longer than the feed brings them, fewer parts
+        are looked at for tiny movers and the two large nets take turns; if that is
+        not enough, work on a smaller picture.  With time to spare more parts are."""
         if not self.governed or self.frames < 24:
             return
         self.slow_since = self.frames if self.slow_since is None else self.slow_since
@@ -282,12 +308,24 @@ class Session:
         engine, clear = self.engine, self.engine.clear
         took = float(np.mean(sorted(list(self.times)[-16:])[2:-2]))
         late = lambda name: float(np.median(list(self.stages.get(name, (0.0,)))[-8:]))
-        whole = sum(late(n) for n in ('camera', 'beside', 'watch', 'tracks', 'things', 'air wait', 'picture', 'hidden')) + (late('zoom') if engine.target else 0.0)
+        finer = engine.closer and engine.parts > 0 and not engine.finer.why
+        whole = sum(late(n) for n in ('camera', 'beside', 'watch', 'tracks', 'things', 'air wait', 'picture', 'hidden')) + late('finer') * finer + (late('zoom') if engine.target else 0.0)
         early = engine.peek is not None and engine.can
         if early:                                       # when there is much to do, the camera's step runs beside the picture before
             whole -= max(0.0, late('camera') - 1.0)
+        # The parts for tiny movers are extra: they go first, before the nets take turns.
+        if took > FEED_MS and finer and engine.parts > 0:
+            engine.parts, self.slow_since = engine.parts - 1, self.frames
+            self.enough, self.enough_at = engine.parts, self.frames
+            return
         if engine.turns != (took > FEED_MS or engine.turns and whole > (0.92 if early else 0.8) * FEED_MS):
             engine.turns, self.slow_since = not engine.turns, self.frames
+            return
+        if self.frames - self.enough_at > AGAIN:
+            self.enough = PARTS                             # it may have been something else that took the time
+        each = late('finer') / engine.parts if finer else late('watch')
+        if engine.closer and engine.parts < self.enough and engine.finer.why in ('', wide.NO_TIME) and took + each < 0.75 * FEED_MS:
+            engine.parts, self.slow_since = engine.parts + 1, self.frames
             return
         width = min(clear.max_width, self.shown.frame.shape[1])
         smaller = [w for w in WIDTHS if w < width]
@@ -299,6 +337,7 @@ class Session:
     def full_size(self):
         if self.widest is not None:
             self.engine.clear.max_width, self.widest, self.slow_since = self.widest, None, self.frames
+        self.enough = PARTS
 
     # -- what the pilot asks for ---------------------------------------------
     def look_at(self, x, y):
@@ -442,6 +481,8 @@ class View:
                     self._mark(part, w, u, t, t.id == followed, big)
         if found is not None and s.mode != 'raw':
             self._rings(canvas, rect, w, u, found, went)
+        if then is None and s.mode != 'raw':
+            self._last_seen(canvas, rect, w, u, r.unseen)
         if close is not None:
             if not big:
                 side = int(min(rw, rh) * 0.46)
@@ -452,7 +493,7 @@ class View:
                         self.low = False
                 top = ry + rh - side - int(14 * u) if self.low else ry + int(14 * u)
                 self.inset = (rx + rw - side - int(14 * u), top, side, side)
-            self._close(canvas, u, s, close, followed, big, dim)
+            self._close(canvas, u, s, close, followed, big, dim, r.unseen)
             if s.mode != 'raw':
                 k = rw / w
                 a = int(max(6, close.width * k / 2))
@@ -571,7 +612,25 @@ class View:
                 self.said.append(at)
                 shadow_text(part, text, at[0], at[1], 20 * u, colour)
 
-    def _close(self, canvas, u, s, close, followed, big, dim):
+    @staticmethod
+    def _last_seen(canvas, rect, w, u, unseen):
+        """Where a followed mover that is not seen was seen last: a broken ring on the
+        ground with nothing in it.  It says where it was and not where it is."""
+        if unseen is None or unseen.x is None:
+            return
+        rx, ry, rw, rh = rect
+        k = rw / w
+        x, y = rx + (unseen.x + 0.5) * k, ry + (unseen.y + 0.5) * k
+        if not (rx <= x < rx + rw and ry <= y < ry + rh):
+            return
+        part = canvas[ry:ry + rh, rx:rx + rw]
+        at, a = (int(x - rx), int(y - ry)), int(max(14 * u, 0.75 * unseen.size * k + 8 * u))
+        for colour, thick in (((20, 20, 20), max(4, round(5 * u))), (RED, max(2, round(2 * u)))):
+            for turn in range(0, 360, 45):
+                cv2.ellipse(part, at, (a, a), 0, turn, turn + 28, colour, thick, cv2.LINE_AA)
+        shadow_text(part, 'last seen here', at[0] + a + 5 * u, at[1] - 10 * u, 18 * u, RED)
+
+    def _close(self, canvas, u, s, close, followed, big, dim, unseen=None):
         x, y, side, _ = self.inset
         side = min(side, canvas.shape[1] - x, canvas.shape[0] - y)
         picture = close.raw if s.mode == 'raw' else close.image
@@ -592,6 +651,8 @@ class View:
         name = close.note or ('%s %d' % (kind, followed) if followed else 'Close view')
         size = (28 if close.lost else 20) * u
         chip(canvas, '%s, %.1fx' % (name, times), x + 8 * u, y + side - 1.75 * size - 8 * u, size, RED if close.lost else FG)
+        if unseen is not None:
+            chip(canvas, 'NOT SEEN FOR %d s' % max(1, round(unseen.seconds)), x + 8 * u, y + side - 1.75 * size - 16 * u - 1.75 * 22 * u, 22 * u, RED)
 
     def _bar(self, canvas, rect, u, s):
         x, y, w, h = rect
@@ -611,19 +672,21 @@ class View:
                  ACCENT if active else FG, True)
 
     def _drawer(self, canvas, area, u, s, source=None):
-        w, h = int(470 * u), int(525 * u)
+        w, h = int(470 * u), int(646 * u)
         x, y = int(16 * u), area[3] - h - int(16 * u)
         panel = canvas[y:y + h, x:x + w]
         panel[:] = (panel * 0.12 + np.array(BG) * 0.88).astype(np.uint8)
         cv2.rectangle(canvas, (x, y), (x + w, y + h), BORDER, 1)
         row = y + int(14 * u)
-        r = (x + int(14 * u), row, w - int(28 * u), int(40 * u))
-        cv2.rectangle(canvas, (r[0], r[1]), (r[0] + r[2], r[1] + r[3]), ACCENT if s.calm else BORDER, 1)
-        text(canvas, 'Average earlier frames', r[0] + 12 * u, r[1] + 8 * u, 17 * u, FG, True)
-        state = 'On' if s.calm else 'Off'
-        text(canvas, state, r[0] + r[2] - text_width(state, 17 * u, True) - 12 * u, r[1] + 8 * u, 17 * u, ACCENT if s.calm else SECONDARY, True)
-        self.buttons.append(('calm', r))
-        row += int(54 * u)
+        for name, on, word in (('calm', s.calm, 'Average earlier frames'), ('tiny', s.tiny, 'Look closer for tiny movers')):
+            r = (x + int(14 * u), row, w - int(28 * u), int(40 * u))
+            cv2.rectangle(canvas, (r[0], r[1]), (r[0] + r[2], r[1] + r[3]), ACCENT if on else BORDER, 1)
+            text(canvas, word, r[0] + 12 * u, r[1] + 8 * u, 17 * u, FG, True)
+            state = 'On' if on else 'Off'
+            text(canvas, state, r[0] + r[2] - text_width(state, 17 * u, True) - 12 * u, r[1] + 8 * u, 17 * u, ACCENT if on else SECONDARY, True)
+            self.buttons.append((name, r))
+            row += int(46 * u)
+        row += int(8 * u)
         lines, feed = [], getattr(getattr(source, 'inner', None), 'stats', None)
         if s.result is not None:
             v = s.result
@@ -635,6 +698,11 @@ class View:
             off = ['%s %s' % (word, state) for word, state in (('finder', v.settings.get('beside', {}).get('finder')), ('naming net', v.settings.get('beside', {}).get('names'))) if state not in (None, 'on')]
             if off:
                 lines.append('No names: ' + ', '.join(off))
+            tiny = v.settings.get('tiny movers')
+            if tiny is not None:
+                lines.append('Tiny movers: %s' % ('%d of 4 parts at a time' % tiny if isinstance(tiny, int) else 'not looked for, ' + tiny))
+            if s.meter is not None:
+                lines += s.meter.words()
             if feed:
                 lines.append('Feed: %d of %d pictures worked on' % (feed['delivered'], feed['decoded']))
             lines += ['Frames used: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
@@ -643,7 +711,7 @@ class View:
         if s.engine.warning:
             lines.append(s.engine.warning[:56])
         lines += ['', 'Click a mover to follow it, the ground to look there.', 'Space  untouched      C  compare      L  look',
-                  'N  follow next      Z  large      X  let go', '+ / -  closer, wider      V  marks', 'B  remember this place      T  then      F  forget', 'S  save      R  start over      P  pause      Q  quit']
+                  'N  follow next      Z  large      X  let go', '+ / -  closer, wider      V  marks      Y  tiny movers', 'B  remember this place      T  then      F  forget', 'S  save      R  start over      P  pause      Q  quit']
         for line in lines:
             text(canvas, line, x + 16 * u, row, 15 * u, SECONDARY)
             row += int(25 * u)
@@ -652,7 +720,8 @@ class View:
 class Controls:
     KEYS = {ord(' '): 'raw', ord('c'): 'compare', ord('l'): 'look', ord('v'): 'marks', ord('n'): 'next', ord('z'): 'large',
             ord('x'): 'release', ord('s'): 'save', ord('m'): 'more', ord('r'): 'reset', ord('p'): 'pause', ord('q'): 'quit',
-            ord('b'): 'remember', ord('t'): 'then', ord('f'): 'forget', 27: 'quit', ord('+'): 'closer', ord('='): 'closer', ord('-'): 'wider', ord('k'): 'calm'}
+            ord('b'): 'remember', ord('t'): 'then', ord('f'): 'forget', 27: 'quit', ord('+'): 'closer', ord('='): 'closer', ord('-'): 'wider', ord('k'): 'calm',
+            ord('y'): 'tiny'}
 
     def __init__(self, session, view, source=None):
         self.s, self.view, self.source = session, view, source
@@ -693,6 +762,8 @@ class Controls:
             s.marks = not s.marks
         elif name == 'calm':
             s.calm = not s.calm
+        elif name == 'tiny':
+            s.tiny = not s.tiny
         elif name == 'next':
             s.next_target()
         elif name == 'release':
@@ -793,6 +864,7 @@ def summarise(session, source, started, extra):
            'nets': {n: {'chosen': net.kind, 'measured': net.report} for n, net in session.engine.nets.items()},
            'nets_last_ran_on': {} if session.result is None else session.result.settings.get('nets', {}),
            'finder_and_names': dict(session.engine.beside), 'troubles': {k: {'times': n, 'first': why} for k, (n, why) in session.engine.troubles.items()},
+           'feed': None if session.meter is None else session.meter.words(), 'feed_advice': session.advised,
            'gpu_path': session.engine.ops.name, 'gpu_warning': session.engine.warning,
            'saved': session.saver.saved, 'save_error': session.saver.error}
     out.update(extra)

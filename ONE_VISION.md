@@ -21,6 +21,7 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 | Compare | C | Untouched on the left, worked on at the right. Drag the line. |
 | Look | L | Clear air, Night, Natural. |
 | Movers | V | Marks on or off. |
+| Tiny movers | Y | Looks closer for tiny movers while you hover. On from the start; the switch is under **More**. |
 | Follow next | N | Follows the next mover. |
 | Zoom | `+` `-` | Opens the close view in the middle, or steps closer, and after the closest starts again with the widest. The keys stop at the ends. |
 | Large | Z | The close view large, the whole picture beside it. |
@@ -30,7 +31,33 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 | Save | S | The untouched frame, the picture, both close views and a receipt. |
 | More | M | Speed, which processor each net runs on, frames used. Averaging on or off (K), pause (P), start over (R), quit (Q). |
 
-**By its look** means the movement net marks nothing at the moment and the thing is found again by its picture. **TARGET LOST** in red means the mover is gone; the close view stays, live, on the ground where it was last seen, and takes the mover up again only if one of the same size, speed and place turns up within 2.5 seconds. **OUT OF VIEW** means the place you chose has left the picture. **PICTURE FROZEN** means the feed repeats one picture. **BEHIND** means what you see is that many seconds old. **NOT WORKED ON, PICTURE UNTOUCHED** means a frame could not be processed; you then see the decoded picture.
+**By its look** means the movement net marks nothing at the moment and the thing is found again by its picture. **TARGET LOST** in red means the mover is gone; the close view stays, live, on the ground where it was last seen, and takes the mover up again only if one of the same size, speed and place turns up within 2.5 seconds. **NOT SEEN FOR 4 s** counts on beside it, and a thin ring in the whole picture, **last seen here**, stays on the ground there for as long as the camera's motion is known. It is the place where the mover was, not a guess where it went. **OUT OF VIEW** means the place you chose has left the picture. **PICTURE FROZEN** means the feed repeats one picture. **BEHIND** means what you see is that many seconds old. **NOT WORKED ON, PICTURE UNTOUCHED** means a frame could not be processed; you then see the decoded picture.
+
+## Tiny, usual and large movers
+
+The movement net looks at the same frames more than once, at different sizes:
+
+- **The whole picture**, always. It was trained for things of 2 to 38 pixels.
+- **The whole picture at a quarter of the size**, always, for things of 40 pixels and more. Without it a mover a tenth of the picture wide got no mark at all. In 40 made-up scenes the middle of a mover of 48 to 160 pixels was marked in 30 of 100 pictures before and in 99 of 100 now.
+- **Two quarters of the picture at twice the size**, in turns, for things below 10 pixels. In 42 made-up scenes nobody had looked at before it found 74 of 100 tiny movers (2 to 6 pixels, a fifth of a pixel to one pixel a frame) instead of 62, with 4 false marks both ways. Four quarters at a time found no more and gave 10 false marks, so two is the most.
+
+**Hover to find tiny movers.** While the camera travels, near and far ground slide past each other and look like tiny movers. The closer look rests then, and **More** says so. It also needs time the chip has to spare: if pictures take longer than the feed brings them, it is the first thing that is dropped, and **More** says **no time**. A tiny mover that is looked for and not seen loses its mark after 0.4 seconds.
+
+## The feed
+
+**More** also says what arrives: the size of the picture, its data rate, how many pictures a second, how many of them are repeated and the longest wait. If the feed is below 1080 lines or its data rate is too low for small movers, the window says so once in a flight, with what to set in the drone's app, after a minute with the camera moving. It changes nothing on the drone.
+
+## After landing: a second look at the card
+
+The card in the drone holds four times the pixels of the live picture and hardly any traces of the link. This goes through such a recording, tile by tile at full size, and lists what moved:
+
+```sh
+.venv/bin/python tools/one_vision/second_pass.py --video "/path/to/DJI_0001.MP4" --out "/path/to/a/new/folder" --device mps --require-mps
+```
+
+The recording is only read. The new folder gets `review.mp4` (the surest movers one after the other, each beside an untouched cut-out), `movers.json` (all of them, with times and places) and `receipt.json`. `--start` and `--seconds` take a part of a recording, `--both-ways` also looks at the pictures that come after, for twice the time. A recording on a network drive works; the new folder may not lie beside the recording and not inside this repository.
+
+In made-up scenes nobody had seen it followed 23 more of 100 movers than the live view did on the live link (44 to 41 percent before, 64 to 72 with it). In a real 4K recording of a football match its review showed 76 of 100 running players. It is slow: how slow on the Mac has not been measured. Not in the list never means that nothing moved, and it does not say what a mover is.
 
 ## What it marks, and what it calls it
 
@@ -94,8 +121,9 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 - Haze is computed over clear photos for the training. Real haze can differ: an earlier net that scored best on such photos overlooked most of the haze in a real recording. The present one was chosen on that recording too, by little, and on one place in it. **More** says "Haze net"; to measure as in Clear Air instead, start with `--air measured`. In zoomed views its lead over Clear Air is small.
 - Something large that the finder does not recognise still gets several marks. The number of movers shown is then too high.
 - A followed thing that nothing marks for a moment is held by what it looks like, up to 10 seconds, and the close view says **by its look**. That needs it to have been marked once and to differ from the ground it came over. Turning around, going behind something or a second one like it beside it ends the lock.
-- Movers in the training were laid into photos and into the owner's flights. On eight clips from flights it never learned from, with 126 movers laid in, 57 of 100 were marked as sure at any moment (the version before: 60) and 99 of the 126 at least once (92), with 1.35 false marks in a picture instead of 8.2. Real movers were counted on two flights only: a flock over a river, sure 100 % of the time in the air and 76 % after landing (97 % and 23 % before), and geese on water, 75 to 96 % (2 to 15 % before). The rules were set on those flights, so others will do worse. Real cars and people were not counted.
+- Movers in the training were laid into photos and into the owner's flights. On eight clips from flights it never learned from, with 126 movers laid in, 57 of 100 were marked as sure at any moment (the version before: 60) and 99 of the 126 at least once (92), with 1.35 false marks in a picture instead of 8.2. Real movers were counted on two flights only: a flock over a river, sure 100 % of the time in the air and 76 % after landing (97 % and 23 % before), and geese on water, 75 to 96 % (2 to 15 % before). The rules were set on those flights, so others will do worse.
 - A followed car that goes out of sight was taken up again, right, in 6 of 6 cases after 2 seconds, 4 of 7 after 3.5 and 4 of 7 after 5 seconds. In 2 of these 20 a wrong place was followed. The version before: 6, 0 and 0. The cars were real, what hid them was drawn in.
+- **Real people are found less well**: in four public football recordings 62 of 100 moving players and balls were marked by the version of 25 December, 84 in the best (camera nearly still) and 42 in the worst (wide pitch, camera flies slowly). Between 48 and 96 pixels tall it was 32 of 100. A player near the camera still gets several marks now and then. A net that learns from real people is being made. How many it finds in flight is not known.
 
 ## Checks
 

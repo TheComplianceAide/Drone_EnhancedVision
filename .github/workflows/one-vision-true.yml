@@ -1,0 +1,67 @@
+name: One Vision real scenes
+# Makes training scenes for the movement net out of real public recordings
+# (YouTube-UGC, CC BY 4.0): a public detector says what is a person, a vehicle
+# or an animal, the recording itself says whether it moves.  GitHub's own
+# machines, public clips, this repository's code and artifacts only: no
+# secrets, no write access, no deploy.  It starts only when this file changes.
+# Which clips: tools/one_vision/true_train.txt and true_held.txt; no clip that
+# is scored is in them, nor another one by the same author.
+# Second start: the first stopped at recordings narrower than the window.
+on:
+  push:
+    branches: [claude/apple-neural-vision]
+    paths: ['.github/workflows/one-vision-true.yml']
+permissions:
+  contents: read
+concurrency:
+  group: one-vision-true
+  cancel-in-progress: true
+env:
+  DRONE_VISION_NO_RELAUNCH: '1'
+  TF_CPP_MIN_LOG_LEVEL: '3'
+  T: tools/one_vision
+  MODEL: https://storage.googleapis.com/download.tensorflow.org/models/object_detection/tf2/20200711/efficientdet_d6_coco17_tpu-32.tar.gz
+  MODEL_SHA: 796209613617e3c870e42b94bb406ceaae52ee1c992e6b9c8efd6b5003bfb934
+jobs:
+  make:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: true-0, list: true_train, part: 0 16}
+          - {name: true-1, list: true_train, part: 1 16}
+          - {name: true-2, list: true_train, part: 2 16}
+          - {name: true-3, list: true_train, part: 3 16}
+          - {name: true-4, list: true_train, part: 4 16}
+          - {name: true-5, list: true_train, part: 5 16}
+          - {name: true-6, list: true_train, part: 6 16}
+          - {name: true-7, list: true_train, part: 7 16}
+          - {name: true-8, list: true_train, part: 8 16}
+          - {name: true-9, list: true_train, part: 9 16}
+          - {name: true-10, list: true_train, part: 10 16}
+          - {name: true-11, list: true_train, part: 11 16}
+          - {name: true-12, list: true_train, part: 12 16}
+          - {name: true-13, list: true_train, part: 13 16}
+          - {name: true-14, list: true_train, part: 14 16}
+          - {name: true-15, list: true_train, part: 15 16}
+          - {name: true-held-0, list: true_held, part: 0 2}
+          - {name: true-held-1, list: true_held, part: 1 2}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
+      - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg
+          python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q tensorflow-cpu numpy opencv-python-headless
+          cd $RUNNER_TEMP; curl -sSf -o model.tgz "$MODEL"; echo "$MODEL_SHA  model.tgz" | sha256sum -c; tar -xzf model.tgz; rm model.tgz; df -h .
+      - name: Make
+        run: |
+          set -o pipefail
+          python $T/make_true.py --clips $T/${{ matrix.list }}.txt --part ${{ matrix.part }} --model $RUNNER_TEMP/efficientdet_d6_coco17_tpu-32/saved_model \
+            --out $RUNNER_TEMP/set --keep $RUNNER_TEMP/set/pictures --moments 20 --windows 6 --hours 5 2>&1 | tee make.log
+          ls -la $RUNNER_TEMP/set
+          echo "::notice title=${{ matrix.name }}::$(tail -1 make.log)"
+      - uses: actions/upload-artifact@v4
+        with: {name: '${{ matrix.name }}', path: '${{ runner.temp }}/set', compression-level: 0, retention-days: 14}

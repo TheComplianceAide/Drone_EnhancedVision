@@ -1,6 +1,6 @@
 # The neural network of Astra One Vision
 
-As of 25 December 2026. How to use the app: [ONE_VISION.md](ONE_VISION.md). Every test result: [receipt](analysis/one_vision_20261224/README.md).
+As of 26 December 2026. How to use the app: [ONE_VISION.md](ONE_VISION.md). Every test result: [first receipt](analysis/one_vision_20261224/README.md), [second receipt](analysis/one_vision_20261226/README.md).
 
 ## In short
 
@@ -20,7 +20,7 @@ Together they have 2.9 million numbers, about 6 MB. That is tiny on purpose: the
 
 1. The newest frame of the feed is decoded.
 2. The processor measures how the camera moved. The GPU lays earlier frames exactly on top of the new one.
-3. The **movement net** looks at five frames: now and 1, 3, 8 and 16 frames ago, about half a second.
+3. The **movement net** looks at five frames: now and 1, 3, 8 and 16 frames ago, about half a second. It does so up to four times: the whole frame, the whole frame at a quarter of the size for large movers, and in a hover two quarters of the frame at twice the size for tiny ones.
 4. The **haze net** looks at the whole frame, small, beside the main work.
 5. The GPU averages what may be averaged, takes the haze out and sets the brightness.
 6. If the close view is open, the **zoom net** looks at that window in eight frames, up to 16 frames back.
@@ -72,21 +72,64 @@ Six marks were set before the training. **Three were met, three missed.**
 
 These are made scenes and public clips. Real haze, real night and finding movers in flight have not been measured.
 
+### Real people: the weak spot found on 26 December
+
+The made-up scenes only hold things that slide along stiffly. Real people swing arms and legs. So the net was tried on public football recordings (1080p, through the live link). A public detector outlines every person, vehicle and ball there, and the recording itself shows which of them move.
+
+| Public recording | Moving people and balls that got a mark |
+| --- | --- |
+| Camera nearly still, players near | 84 of 100 |
+| Pitch between palms | 59 of 100 |
+| Camera pans quickly | 51 of 100 |
+| Wide pitch, camera flies slowly | **42 of 100** |
+| **All four together** | **62 of 100** |
+| Of these, 48 to 96 pixels tall | **32 of 100** |
+| Of these, 96 to 192 pixels tall | 66 of 100 |
+| Of these, larger | 86 of 100 |
+
+- A runner near the camera often gets several marks (head, shirt, feet): 5 too many in a picture of the first recording. Before 26 December it was 12. Of marks that stand one above the other only the largest is shown now.
+- About two marks in a picture stand where nothing moves. Before 26 December it was three to four.
+- The review of the 4K original after landing showed 40 of 100 of these players. Its threshold had been set on made-up scenes. With a lower one it shows 63, and with the next point 76. (An earlier version of this page said 43, 71 and 86. That counted moments in which a player was not seen.)
+- One fault was in the app, not in the net. The look at a quarter of the size sometimes guesses "something large here", and that guess wiped out players the net had already seen. A guess now gives way to a surer mark. All four together went from 60 to 64, the wide pitch from 34 to 46. The fault was found on one of these recordings, so part of the gain may be luck: on three other recordings the rule changed almost nothing (67 of 100 before and after).
+- A second fault: when the net loses a player for a moment, the mark went on by itself for up to a second and drifted away from the player. Nearly half of all marks were such leftovers. A mark now goes 0.2 seconds after the last sighting, unless you follow that mover. It keeps its number if it is seen again. Marks on nothing fell from 3.9 to 1.8 in a picture. The price is two of 100 players: 62 instead of 64.
+
+This is why the next training uses real people.
+
 ## What it cannot do
 
 - **In the dark it finds 6 of 25 movers.** That is the weakest point.
 - It does not say what a mover is: person, animal or vehicle.
-- It does not estimate where a vehicle goes once it is out of sight. A followed mover that is hidden is reported as **TARGET LOST**.
+- It does not estimate where a vehicle goes once it is out of sight. A followed mover that is hidden is reported as **TARGET LOST**, with a ring where it was last seen.
 - It does not see through walls. No net can do that with an ordinary camera: the light never reaches it.
 - It does not recognise who somebody is, and is not meant to.
 
+## What the 58 agents brought
+
+They tested fourteen goals. Each goal was explored twice, then a different model tried to break the result. Six pieces were built and reviewed. What is in the app now:
+
+| New | Measured on made-up scenes nobody had seen before |
+| --- | --- |
+| **Large movers.** The movement net also looks at the frame at a quarter of its size. | A mover of 48 to 160 pixels is marked in 99 of 100 pictures. Before: 30. |
+| **Tiny movers.** In a hover the net also looks at two quarters of the frame, twice as large. | 74 of 100 movers of 2 to 6 pixels found. Before: 62. False marks the same, 4 in 42 scenes. |
+| **Not seen for N s.** A followed mover that disappears leaves a thin ring where it was last seen, and the seconds count. | Does not guess. |
+| **Feed check.** The window says when the live picture itself is too poor for small movers. | Tested with files of known data rate. |
+| **Second look at the card.** After landing a separate program goes through the 4K recording and makes a review video of what moved. | 23 more of 100 movers followed than live. On a real 4K football recording its review shows 76 of 100 running players. |
+
+What did not make it, and why:
+
+- **Guessing where a hidden vehicle comes out.** It named the right one in 7 scenes and a wrong one in 9. That is worse than saying nothing.
+- **Seeing through walls.** Not possible with an ordinary camera: the light never reaches it. What can work is **relief**: a person or a car in the colour of the ground still stands up from it, and a passing camera sees that. On made-up scenes this found 68 of 100. With half the data rate it marked about 100 wrong places in every picture, and on a real clip it missed a car. Not good enough for a live mark.
+- **Many movers at once.** The new tracker kept numbers better in crowds, but lost nearly all of them after a pause of the feed of more than a second.
+- **A longer memory for the night.** Better in flight, worse in some hovers, and the grain pulsed.
+- **Saying what a mover is.** On the app's own marks one name in four was wrong, and about half of the animals were called a person.
+- **Finding a mover again** when it comes back later: after more than ten seconds it mostly says nothing, and with several movers about, one claim in four was wrong.
+- **Running the nets beside the picture** for more speed: after a cut it showed the haze of the scene before. No gain has been measured on an Apple chip.
+
 ## What is being built next
 
-Nothing in this section works yet.
-
-1. **Learning from the owner's own footage.** `Start_Own_Footage.command` takes still pictures from it on the owner's Mac. The plan: a slow teacher sees the full 4K recording, future frames included, and marks what moves; the small live net sees only what the live link would show and learns to find the same. The footage and the pictures stay on the owner's machines.
-2. **58 agents** test fourteen goals: tiny movers, animals, movers in the dark, a travelling camera, where a hidden vehicle is, finding a mover again, many at once, what kind of mover, far zoom, a better feed, the night picture, hidden things, full speed on the chip, and learning from own footage. Each goal is explored twice and attacked once by another model; the best six are built and reviewed.
-3. **What proves itself joins the app.** The rule stays: measured against the present net on scenes nobody has seen before, failures written down.
+1. **A better movement net, first round: not good enough.** Five versions learned from drawn animals, tiny movers and dark scenes. The best one finds 64 instead of 58 of 100 tiny movers, but it missed three of the marks written down before (`analysis/one_vision_20261226/PASS_MARKS.md`), and with real people it is slightly worse (59 instead of 62 of 100). So the present net stays in the app.
+2. **Second round, learning from real people: running since 26 December, 05:35 UTC, on five of GitHub's Macs.** It goes into the app only if it marks at least 77 of 100 real movers, with no more false marks than today. `tools/one_vision/make_true.py` goes through 345 public clips (CC BY 4.0) as they are: a detector outlines people, vehicles and animals, the recording shows which of them move and how fast, and a small camera flight, night and the live link are laid over it. The recordings in the table above, and everything else by their authors, are kept out. The detector is only used for this. It does not run in the app. The set is finished: 4,064 short scenes from 256 of the clips, with 8,279 moving people, vehicles and animals. In the others the camera could not be followed, or nothing moved.
+3. **Learning from the owner's own footage.** `Start_Own_Footage.command` takes still pictures from it on the owner's Mac. The agents' advice was to use it as an exam first: how many of the real animals, people and cars does the present net find? The footage and the pictures stay on the owner's machines.
 
 ## Added on the Mac, 26 December
 

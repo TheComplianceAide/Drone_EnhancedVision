@@ -33,6 +33,7 @@ import torch.nn.functional as F
 import clear_air_atmosphere as sky_and_air
 import fable_view_gpu as G
 import one_vision_ops as kernels
+import one_vision_looks as wide
 import one_vision_watch as watch
 import one_vision_zoom as zoom
 from clear_air_atmosphere import AirEstimate, Atmosphere, WAVELENGTH_BGR, _dilate, _erode, veil_tint
@@ -50,6 +51,7 @@ from one_vision_ops import VIDEO
 from one_vision_run import WEIGHTS, Net
 from one_vision_doubt import Doubter
 from one_vision_hidden import HiddenCar
+from one_vision_tracks import Marks, Tracker, peaks
 
 LOOKS = ('natural', 'clear', 'night')
 EDGE = 32                       # of its window: so far from the border the zoom net's answer no longer knows of it
@@ -65,6 +67,7 @@ LONG = 32                       # frames in a pixel of the night look, at most; 
 # of 20 dim walkers that one frame shows this lost 2, Fable View's strongest 13.
 TRUST, DOUBT, STEEP, USUAL, QUIET = -0.293, 0.323, 5.5, 5.0, 0.15
 GHOST = 1.0, 5.0                # an older picture may differ by so many levels, or so many times what is usual here
+UNSEEN = 0.5                    # seconds without a mark after which a followed mover is said not to be seen
 
 
 def _calm(x):
@@ -245,6 +248,15 @@ class ZoomView:
 
 
 @dataclass
+class NotSeen:
+    """A followed mover that nothing shows: a fact, never a guess where it is."""
+    seconds: float
+    x: float | None             # where it was really seen last, on this picture; None if the ground could not be followed since
+    y: float | None
+    size: float
+
+
+@dataclass
 class Vision:
     image: np.ndarray           # the picture as chosen
     raw: np.ndarray             # the decoded frame
@@ -260,6 +272,7 @@ class Vision:
     motion: np.ndarray | None = None    # from the picture before to this one, 3 x 3; None if it could not be followed
     rest: list = field(default_factory=list)    # marks that are not shown; a click finds them
     guess: object = None        # where a followed thing that went out of sight probably is; a prediction, never a sighting
+    unseen: NotSeen | None = None       # the followed mover, while nothing shows it
 
 
 class OneVision:
@@ -297,9 +310,13 @@ class OneVision:
         self.settled, self.nearing = threading.Event(), None        # the camera's motion is known exactly; the ground around the watched place
         self.found = None                               # the same while the nets take turns: found with the picture before
         self.sheet = self.sheet_of = None               # all answers of the close view so far, and what they are of
+        self.marks, self.single = Marks(), False
         self.grids = G.GridCache(self.device)
         self.helper = ThreadPoolExecutor(max_workers=4, thread_name_prefix='one-vision')
         self.look, self.detect, self.calm = look, detect, True
+        self.large, self.few = True, None               # whether large movers are looked for; the net's answer for the small picture
+        self.closer, self.parts = True, 1               # whether tiny movers are looked for, and in how many parts of the picture (0 to 4) at a time
+        self.finer, self.tiny = wide.Finer(), []        # which parts; what was seen there
         self.on = {}                                    # what each net last ran on
         self.repeated = False                           # the last picture given was the one before it again
         self.turns = False                              # the two large nets take turns, for a chip that is too slow for both in every picture
@@ -319,11 +336,12 @@ class OneVision:
         # The two that need Core ML, and what went wrong beside the picture: said in the window and the receipt.
         self.beside = {'finder': 'on' if self.things is not None else 'not there', 'names': 'on' if self.judge is not None else 'not there'}
         self.troubles = {}
-        self.parts = None, ()           # a followed whole thing and the marks inside it, for when the finder loses it
+        self.holds = None, ()           # a followed whole thing and the marks inside it, for when the finder loses it
         self.can = False                # whether the camera's step to the next picture can be begun early
         self.peek = self.early = None   # who gives the next picture and its time if it is there already; its camera step, begun early
         self.looked = None, None, 0.0   # number and look of what is followed, and how real it looked
         self.hidden, self.guess, self.true = HiddenCar(), None, None     # ``true``: where it was last really seen, while the close view shows the guess
+        self.last_seen = None                           # a followed thing when it was really seen last: stamp, place on the present picture, size
         self.reset()
 
     def reset(self, camera=True):
@@ -408,6 +426,7 @@ class OneVision:
         self.resting.reset()
         if self.judge is not None:
             self.judge.reset()
+        self.marks.reset()
         self.clear.tone = self.night = None
         # What was chosen stays: a place where it is on the screen, a followed
         # thing where it was last seen, and there it is said to be lost.
@@ -434,7 +453,7 @@ class OneVision:
         self.sheet = self.history.spot = None
 
     def follow(self, number):
-        self.target, self.where, self.held = ('track', int(number)), None, None
+        self.target, self.where, self.held, self.last_seen = ('track', int(number)), None, None, None
         self.sheet = self.history.spot = None
         self.hidden.follow(int(number))
         self.guess = None
@@ -454,6 +473,9 @@ class OneVision:
             self.target = ('point', *self.where)
         if self.held is not None:
             self.held = (self.held[0], *(v * k for v in self.held[1:]))
+        if self.last_seen is not None:
+            at, place, size = self.last_seen
+            self.last_seen = at, None if place is None else tuple((v + 0.5) * k - 0.5 for v in place), size * k
         self.face = self.sheet = self.history.spot = None
         self.faces = []
 
@@ -500,7 +522,7 @@ class OneVision:
             if min(part.shape[:2]) >= self.face.shape[0] and cv2.matchTemplate(
                     cv2.cvtColor(np.ascontiguousarray(part), cv2.COLOR_BGR2GRAY), self.face, cv2.TM_CCOEFF_NORMED).max() > 0.85:
                 return self.face
-        half = max(round(0.75 * size), 6)
+        half = min(max(round(0.75 * size), 6), 48)      # of a large thing its middle
         while True:                                     # large enough to be the only one of its kind around here
             x0, y0, side = round(x) - half, round(y) - half, 2 * half + 1
             if half > 48 or min(x0, y0) < 0 or x0 + side > frame.shape[1] or y0 + side > frame.shape[0]:
@@ -635,10 +657,14 @@ class OneVision:
         if cut:
             if gap and motion is not None and not self._new_scene(found):
                 self._carry(motion)
+                self._keep(motion)
             elif gap:
                 self.held = self.face = None            # nobody knows where it is by now
                 self.faces = []
+                self._keep(None)
             motion = None
+        else:
+            self._keep(None if changed and self._new_scene(found) else motion)
         if changed and self._new_scene(found):
             self._forget()
             self.motion._gain = None                    # a black picture must not leave the next ones overexposed
@@ -674,9 +700,14 @@ class OneVision:
             cues = cues[:, :(crop[0] + 3) // 4, :(crop[1] + 3) // 4]     # nothing moves below the picture
         mark('watch')
         self._ahead(full, stamp)
-        tracks = []
+        tracks, asked = [], []
         if self.detect:
-            tracks = self.tracker.update(cues, motion, stamp, crop)
+            self.finer.travel(motion, stamp, crop)
+            if not rest:
+                asked = self._look_closer(motion, crop)
+                if asked:
+                    mark('finer')
+            tracks = self.tracker.update(cues if rest else self._cues(cues, crop), motion, stamp, crop, asked)
         mark('tracks')
         if self.detect:
             try:
@@ -701,17 +732,21 @@ class OneVision:
         view = self._zoom(full, frame, image, motion, tracks, self.turns and motion is not None and self.frames % 2 == 0)
         if self.true is not None:                       # the close view showed the guess; what is known stays what it was
             self.where, self.true = self.true, None
+        unseen = None if self.guess is not None and self.guess.state == 'hidden' else self._unseen(stamp)       # the guess says where it may be
         mark('zoom')
         self.frames += 1
         ms['total'] = 1000.0 * (time.perf_counter() - start)
         p = np.zeros((1, 1)) if rest else cues[0]
         at = np.argwhere(p > 0.3)[:200]
+        if self.judge is None or self.single:           # with names the finder and the decision net have settled what is one thing and what is not seen
+            tracks = self.marks(tracks, self.target[1] if self.target and self.target[0] == 'track' else None)
         seen = Vision(image, frame, tracks, view, self.clear.atmosphere.last, mean, motion is not None,
                       np.array([[4 * x + 1.5, 4 * yy + 1.5, p[yy, x]] for yy, x in at]).reshape(-1, 3), ms,
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),
                        'nets': {n: self.on.get(n, self.nets[n].used) for n in ('air', 'watch', 'zoom') if n in self.nets},
                        'beside': dict(self.beside),
-                       'sat out': 'watch' if rest else 'zoom' if view is not None and self.view is None else ''}, stamp, motion, [] if self.judge is None else self.judge.rest, self.guess)
+                       'sat out': 'watch' if rest else 'zoom' if view is not None and self.view is None else '',
+                       'tiny movers': 'switched off' if not self.closer else self.finer.why or self.parts}, stamp, motion, [] if self.judge is None else self.judge.rest, self.guess, unseen)
         self.last = (self.look, self.calm, self.width, self.target), seen
         return seen
 
@@ -743,9 +778,9 @@ class OneVision:
         whole = next((t for t in tracks if t.id == number), None)
         if whole is not None:
             if getattr(whole, 'holds', ()):
-                self.parts = number, whole.holds
-        elif self.parts[0] == number:
-            left = [t for t in tracks if t.id in self.parts[1] and not t.coasting]
+                self.holds = number, whole.holds
+        elif self.holds[0] == number:
+            left = [t for t in tracks if t.id in self.holds[1] and not t.coasting]
             if left:
                 self.target = 'track', max(left, key=lambda t: t.size).id
 
@@ -781,11 +816,14 @@ class OneVision:
         finally:
             self.settled.set()
         ys, cs = self.history.lay(chosen)
+        luma, chroma = self.fast.asked(ys, cs)
+        # A thing of 40 pixels or more is one the net knows at a quarter of its size.
+        few = self.nets['watch'].beside(*wide.small(luma, chroma))[0] if self.detect and self.large else None
         got, net = None, self._form('watch', (1, len(watch.LAGS), *y.shape[-2:]))
         if net.quick((1, len(watch.LAGS), *y.shape[-2:])):
             got = net.given(self.fast.seen(ys, cs))
             self.on['watch'] = net.used
-        cue, share = self._ask('watch', *self.fast.asked(ys, cs)) if got is None else got
+        cue, share = self._ask('watch', luma, chroma) if got is None else got
         if self.calm:
             y, c, looks = self.fast.blend(ys, cs, no_ghosts(ys, share.float()))
         else:
@@ -794,6 +832,11 @@ class OneVision:
         cue = cue[0] if isinstance(cue, np.ndarray) else cue[0].float().cpu().numpy()
         if not np.isfinite(cue.sum()):
             raise RuntimeError('the movement net gave invalid numbers on the %s' % self.on['watch'])
+        self.few, self.given = None, (luma, chroma)
+        if few is not None:
+            self.few = few[0].float().cpu().numpy()
+            if not np.isfinite(self.few.sum()):
+                raise RuntimeError('the movement net gave invalid numbers for the small picture on the %s' % self.nets['watch'].plain)
         return y, c, looks, cue
 
     def _near(self, motion, where, k, rest):
@@ -837,6 +880,31 @@ class OneVision:
         near = {id(p): m @ step for p, m in self.found[1]}
         near[id(past[1])] = step
         return near if all(id(p) in near for p in self.history.pick(zoom.LAGS2) if p is not past[0]) else None
+    def _look_closer(self, motion, crop):
+        """Asks the net about some parts of the picture at twice their size.  Returns the parts."""
+        self.tiny, focus = [], None
+        if self.target is not None and self.where is not None and motion is not None:
+            x, y, z = motion @ np.array([*self.where, 1.0])
+            focus = x / z, y / z
+        asked = self.finer.plan(self.given[0].shape[-2:], self.parts, focus) if self.closer else []
+        with torch.no_grad():
+            for part in asked:
+                cue = self._ask('watch', *wide.larger(*self.given, part))[0][0].float().cpu().numpy()
+                if not np.isfinite(cue.sum()):
+                    raise RuntimeError('the movement net gave invalid numbers for a part of the picture on the %s' % self.on['watch'])
+                self.tiny.append(wide.back(peaks(cue, Tracker.LOW, 200), part, crop))
+        self.given = None
+        return asked
+
+    def _cues(self, cue, crop):
+        """The cues of all looks as rows, one for each thing."""
+        rows = peaks(cue, Tracker.LOW)
+        rows = rows[(rows[:, 0] < crop[1]) & (rows[:, 1] < crop[0])]
+        if self.few is not None:
+            k = 4 * wide.SHRINK
+            few = self.few[:, :(crop[0] + k - 1) // k, :(crop[1] + k - 1) // k]      # nothing moves below the picture
+            rows = wide.one_each(rows, wide.grown(peaks(few, Tracker.LOW), crop))
+        return wide.beside(rows, self.tiny, Tracker.USUAL)
 
     # -- the picture -------------------------------------------------------------
     def _picture(self, frame, whole, y, c, looks, air, stamp, crop, motion):
@@ -1221,6 +1289,27 @@ class OneVision:
         self.where = float(np.clip(x / z, -1e5, 1e5)), float(np.clip(y / z, -1e5, 1e5))
         if self.target[0] == 'point':
             self.target = ('point', *self.where)
+
+    def _keep(self, motion):
+        """The place where a followed thing was really seen last goes with the ground."""
+        if self.last_seen is None or self.last_seen[1] is None:
+            return
+        at, place, size = self.last_seen
+        x, y, z = (0.0, 0.0, 0.0) if motion is None else motion @ np.array([*place, 1.0])
+        self.last_seen = at, (float(x / z), float(y / z)) if z > 0.1 else None, size
+
+    def _unseen(self, stamp):
+        if self.target is None or self.target[0] != 'track':
+            self.last_seen = None
+        elif self.sure == stamp and self.where is not None and self.held is not None:     # marked, or known by its look
+            self.last_seen = stamp, self.where, self.held[3]
+        elif self.last_seen is not None:
+            at, place, size = self.last_seen
+            if self.sure is not None:
+                at = min(at, self.sure)                 # ``_by_its_look`` may find that it had been the ground for a while
+            if stamp - at > UNSEEN:
+                return NotSeen(stamp - at, *(place or (None, None)), size)
+        return None
 
     def _coat(self, y, c, dense, k, before, after):
         """The window in the look of the picture: what the picture did to
