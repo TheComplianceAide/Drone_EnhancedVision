@@ -14,7 +14,7 @@ Nothing here has flown. Everything ran on a processor in the cloud, not on the M
 | Feed check | works in the tests | files of known data rate |
 | Second look at the card | 62 to 64 % of the time followed, live 44 % | 4 made scenes nobody had seen, 39 movers |
 | The same on a real 4K recording | 71 of 100 running players marked | one public recording of football |
-| **Real people in the live view** | **84 of 100 in one recording, 34 of 100 in the other** | two public recordings of football |
+| **Real people in the live view** | **60 of 100** (84 in the best recording, 34 in the worst) | four public recordings of football |
 
 ## 1. Large movers
 
@@ -73,11 +73,12 @@ Truth: [outline.py](../../tools/one_vision/outline.py) (EfficientDet-D6, a publi
 | Recording, 1080p | Moving things | Marked | More than one mark on a thing | On what stands | On nothing |
 | --- | --- | --- | --- | --- | --- |
 | `Sports_2160P-5ef3`, camera nearly still | 164 | 84 % | 12.2 per picture | 0.8 | 5.6 |
+| `Sports_2160P-4e9f`, between palms | 169 | 60 % | 2.7 | 0.8 | 4.2 |
+| `Sports_1080P-15d1`, camera pans quickly | 86 | 48 % | 3.2 | 0.1 | 1.4 |
 | `Sports_2160P-3d85`, wide pitch, camera flies | 114 | **34 %** | 0.5 | 1.0 | 3.0 |
+| All four | 533 | **60 %** | 4.6 | 0.7 | 3.5 |
 
-By height, both together: 48 to 96 pixels 35 % of 86, 96 to 192 pixels 75 % of 158, larger 22 of 22.
-
-Two more recordings (`Sports_2160P-4e9f`, `Sports_1080P-15d1`) are being outlined and will be added here.
+By height, all four: below 48 pixels (mostly balls) 70 % of 33, 48 to 96 pixels **30 % of 117**, 96 to 192 pixels 64 % of 307, larger 86 % of 76.
 
 A first version of this test took everything that changed for a thing: shadows, leaves, single shoes. It said 31 %. That was wrong, and is not used.
 
@@ -128,5 +129,5 @@ python tools/one_vision/outline.py --model <saved_model> --out boxes.pkl footbal
 | `tools/one_vision/feeds.py` | `3fe8a78caca1f53f` |
 | `tools/one_vision/outline.py` | `5f83963c90995f03` |
 | `tools/one_vision/real_movers.py` | `3eba716dcf0b37b2` |
-| `tools/one_vision/make_true.py` | `2d2593dac94bd84a` |
+| `tools/one_vision/make_true.py` | `705461a63d50c2c3` |
 | `one_vision_weights/watch.pt` | `fa9e6d79611b2fd2` |

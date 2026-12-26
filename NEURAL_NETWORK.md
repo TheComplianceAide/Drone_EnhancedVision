@@ -79,13 +79,16 @@ The made-up scenes only hold things that slide along stiffly. Real people swing 
 | Public recording | Moving people and balls that got a mark |
 | --- | --- |
 | Camera nearly still, players near | 84 of 100 |
+| Pitch between palms | 60 of 100 |
+| Camera pans quickly | 48 of 100 |
 | Wide pitch, camera flies slowly | **34 of 100** |
-| Both: 48 to 96 pixels tall | **35 of 100** |
-| Both: 96 to 192 pixels tall | 75 of 100 |
-| Both: larger | all 22 |
+| **All four together** | **60 of 100** |
+| Of these, 48 to 96 pixels tall | **30 of 100** |
+| Of these, 96 to 192 pixels tall | 64 of 100 |
+| Of these, larger | 86 of 100 |
 
 - A runner near the camera often gets several marks (head, shirt, feet): 12 too many in a picture of the first recording.
-- About four marks in a picture stand where nothing moves, most of them left behind for a moment.
+- Three to four marks in a picture stand where nothing moves, most of them left behind for a moment.
 - The second look at the card marked 43 of 100 of these players in the 4K original. Its threshold had been set on made-up scenes. It now marks 71.
 
 This is why the next training uses real people.

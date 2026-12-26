@@ -70,7 +70,8 @@ def track(ga, gb, guess=None):
         return None
     # The points that hold it have to lie all over the picture, not on one player.
     x = p[ok][on[:, 0] == 1][:, 0]
-    if np.ptp(np.percentile(x[:, 0], (5, 95))) < 0.45 * ga.shape[1] or np.ptp(np.percentile(x[:, 1], (5, 95))) < 0.3 * ga.shape[0]:
+    wide, tall = (0.25, 0.3) if on.mean() > 0.9 else (0.45, 0.3)       # nearly all agree: upright pictures have dark sides
+    if np.ptp(np.percentile(x[:, 0], (5, 95))) < wide * ga.shape[1] or np.ptp(np.percentile(x[:, 1], (5, 95))) < tall * ga.shape[0]:
         return None
     S = np.array([[2.0, 0, 0.5], [0, 2.0, 0.5], [0, 0, 1]])
     return S @ M @ np.linalg.inv(S)
@@ -167,7 +168,7 @@ def scene(rng, fr, things, night):
         scale = math.exp(rng.uniform(math.log(4.0), math.log(70.0))) / t[4]
         middle = t[:2]
     else:
-        scale, middle = math.exp(rng.uniform(math.log(W / w), 0.0)), np.array([rng.uniform(0, w), rng.uniform(0, h)])
+        scale, middle = math.exp(rng.uniform(min(math.log(least), 0.0), 0.0)), np.array([rng.uniform(0, w), rng.uniform(0, h)])
     scale = float(np.clip(scale, 1.001 * least, max(1.25, 1.001 * least)))
     # The window's middle: somewhere around the thing, inside the recording as far as it goes.
     middle = middle + rng.uniform(-.4, .4, 2) * np.array([W, H]) / scale
@@ -239,6 +240,56 @@ def flat(maps):
     return float(np.hypot(p[0] / p[2] - W / 2, p[1] / p[2] - H / 2)) / max(LAGS)
 
 
+def one_clip(a, name, see, got, names_out):
+    """Adds the scenes of one clip to ``got``; how many, and why others are not there."""
+    from outline import alone
+    rng, said, made = np.random.default_rng([a.seed, *name.encode()]), {}, 0
+    note = lambda why: said.update({why: said.get(why, 0) + 1})
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / 'clip.mp4'
+        urllib.request.urlretrieve(HOME % name, path)
+        say, w, h = open_clip(path)
+        if max(W / w, H / h) > 1.25:
+            return 0, {'the recording is too small for the window: %d x %d' % (w, h): 1}
+        raw = subprocess.Popen(say, stdout=subprocess.PIPE)
+        try:
+            fr, i, last, every = [], 0, -99, max(STEP, round(560 / a.moments))
+            while True:
+                data = raw.stdout.read(w * h * 3)
+                if len(data) < w * h * 3:
+                    break
+                fr = (fr + [np.frombuffer(data, np.uint8).reshape(h, w, 3)])[-(LEAD + STEP):]
+                i += 1
+                if len(fr) < LEAD + STEP or i - last < every:
+                    continue
+                last, now = i, LEAD - 1
+                # Cheap first: can the camera be followed, and does something move?
+                things, why = what_moves(fr[now], fr[now - STEP], fr[now + STEP], np.zeros((0, 6)))
+                if things is None or not len(things):
+                    note(why or 'nothing moves')
+                    continue
+                things, why = what_moves(fr[now], fr[now - STEP], fr[now + STEP], alone(see.look(fr[now], 0, 0, 0.15)))
+                if not (np.hypot(things[:, 2], things[:, 3]) > 0).any() and rng.random() < .7:
+                    note('nobody moves')
+                    continue
+                for k in range(a.windows):
+                    r = scene(rng, fr[:LEAD], things, rng.random() < a.dark)
+                    if r is None:
+                        note('windows left out')
+                        continue
+                    for n, v in zip(('seen', 'true', 'movers', 'mats', 'strength'), r):
+                        got[n].append(v)
+                    got['speed'].append(flat(r[3]))
+                    names_out.append(name)
+                    made += 1
+                    if a.keep and k == 0:
+                        picture(Path(a.keep) / f'{name}_{i}.jpg', r)
+        finally:
+            raw.kill()
+            raw.wait()
+    return made, said
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--clips', required=True, help='names of YouTube-UGC clips, one per line')
@@ -253,61 +304,23 @@ def main():
     p.add_argument('--hours', type=float, default=5.0)
     p.add_argument('--keep', help='folder for one picture per clip, to look at')
     a = p.parse_args()
-    from outline import Outliner, alone
+    from outline import Outliner
     names = [q.split()[0] for q in Path(a.clips).read_text().splitlines() if q.strip() and not q.startswith('#')][a.part[0]::a.part[1]]
     out, see, begun, half = Path(a.out), Outliner(a.model, a.threads), time.time(), []
     out.mkdir(parents=True, exist_ok=False)
     names_out, got = [], {k: [] for k in ('seen', 'true', 'movers', 'mats', 'speed', 'strength')}
+    failed = 0
     for name in names:
         if time.time() - begun > 3600 * a.hours:
             print('STOPPED: no time left at', name, flush=True)
             break
-        rng, said, made = np.random.default_rng([a.seed, *name.encode()]), {}, 0
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / 'clip.mp4'
-            try:
-                urllib.request.urlretrieve(HOME % name, path)
-            except OSError as exc:
-                print(name, 'could not be fetched:', exc, flush=True)
-                continue
-            say, w, h = open_clip(path)
-            raw = subprocess.Popen(say, stdout=subprocess.PIPE)
-            fr, i, last = [], 0, -99
-            every = max(STEP, round(560 / a.moments))
-            while True:
-                data = raw.stdout.read(w * h * 3)
-                if len(data) < w * h * 3:
-                    break
-                fr.append(np.frombuffer(data, np.uint8).reshape(h, w, 3))
-                fr = fr[-(LEAD + STEP):]
-                i += 1
-                if len(fr) < LEAD + STEP or i - last < every:
-                    continue
-                last, now = i, LEAD - 1
-                # Cheap first: can the camera be followed, does something move, is there no cut in the frames that are used?
-                things, why = what_moves(fr[now], fr[now - STEP], fr[now + STEP], np.zeros((0, 6)))
-                if things is None or not len(things):
-                    said[why or 'nothing moves'] = said.get(why or 'nothing moves', 0) + 1
-                    continue
-                things, why = what_moves(fr[now], fr[now - STEP], fr[now + STEP], alone(see.look(fr[now], 0, 0, 0.15)))
-                count = int((np.hypot(things[:, 2], things[:, 3]) > 0).sum())
-                if not count and rng.random() < .7:
-                    said['nobody moves'] = said.get('nobody moves', 0) + 1
-                    continue
-                for _ in range(a.windows):
-                    r = scene(rng, fr[:LEAD], things, rng.random() < a.dark)
-                    if r is None:
-                        said['windows left out'] = said.get('windows left out', 0) + 1
-                        continue
-                    for k, v in zip(('seen', 'true', 'movers', 'mats', 'strength'), r):
-                        got[k].append(v)
-                    got['speed'].append(flat(r[3]))
-                    names_out.append(name)
-                    made += 1
-                    if a.keep and _ == 0:
-                        picture(Path(a.keep) / f'{name}_{i}.jpg', r)
-            raw.wait()
-        print(name, f'{w}x{h}', made, 'scenes;', ', '.join('%d %s' % (v, k) for k, v in said.items()) or '-', '%.0f s' % (time.time() - begun), flush=True)
+        try:
+            made, said = one_clip(a, name, see, got, names_out)
+        except Exception as exc:        # one broken clip may not cost the others, but it is told
+            failed, made, said = failed + 1, 0, {'FAILED: %s: %s' % (type(exc).__name__, exc): 1}
+        print(name, made, 'scenes;', ', '.join('%d %s' % (v, k) for k, v in said.items()) or '-', '%.0f s' % (time.time() - begun), flush=True)
+    if failed > len(names) / 4:
+        raise SystemExit('%d of %d clips failed' % (failed, len(names)))
     # Two scenes make a row, as in make_clips.py: two moments per clip.
     n = len(names_out) // 2
     order = np.random.default_rng(a.seed).permutation(len(names_out))[:2 * n].reshape(n, 2)

@@ -6,6 +6,7 @@ name: One Vision real scenes
 # secrets, no write access, no deploy.  It starts only when this file changes.
 # Which clips: tools/one_vision/true_train.txt and true_held.txt; no clip that
 # is scored is in them, nor another one by the same author.
+# Second start: the first stopped at recordings narrower than the window.
 on:
   push:
     branches: [claude/apple-neural-vision]
@@ -59,7 +60,7 @@ jobs:
         run: |
           set -o pipefail
           python $T/make_true.py --clips $T/${{ matrix.list }}.txt --part ${{ matrix.part }} --model $RUNNER_TEMP/efficientdet_d6_coco17_tpu-32/saved_model \
-            --out $RUNNER_TEMP/set --keep $RUNNER_TEMP/set/pictures --moments 14 --windows 6 --hours 5 2>&1 | tee make.log
+            --out $RUNNER_TEMP/set --keep $RUNNER_TEMP/set/pictures --moments 20 --windows 6 --hours 5 2>&1 | tee make.log
           ls -la $RUNNER_TEMP/set
           echo "::notice title=${{ matrix.name }}::$(tail -1 make.log)"
       - uses: actions/upload-artifact@v4

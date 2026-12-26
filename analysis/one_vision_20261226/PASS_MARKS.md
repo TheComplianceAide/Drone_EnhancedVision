@@ -27,9 +27,9 @@ decided by the clips held back, not by these marks.
 The marks above hold only things that were drawn or laid in. The present net
 was then tried on public recordings of real people
 (`tools/one_vision/real_movers.py`; the truth comes from a detector and from
-the recording itself). On the first two of the four clips it marked 63 % of the
-moving people and balls (84 % and 34 %), with 4.3 marks per picture on nothing,
-0.9 on what stands and 6.4 further marks on something already marked.
+the recording itself). It marked 60 % of the 533 moving people and balls in the four
+clips (84, 60, 48 and 34 %), with 3.5 marks per picture on nothing, 0.7 on what
+stands and 4.6 further marks on something already marked.
 
 | | Where | Mark |
 |---|---|---|
