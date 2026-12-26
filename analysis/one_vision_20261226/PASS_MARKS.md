@@ -98,3 +98,17 @@ by the held-back made scenes alone (58 of 100 movers at 0.1 false cues per
 megapixel; the present net 42). A quarter, a half or three quarters of each
 lesson come from the 4,064 real scenes. Which of its nets is scored on marks 8
 and 9 is decided by the held-back scenes, the real ones (`true-held`) first.
+
+## Added on 26 December, 08:15 UTC, before any net was run on them: a second exam of real people
+
+The four clips of mark 7 have been looked at often, and one of the app's rules
+was found on them. So there is a second exam: six moments out of four public
+recordings of football, in a yard, on snow, at a goal and in a hall
+(`tools/one_vision/second_places.txt`, YouTube-UGC, CC BY 4.0, all by one
+author). No net learned from them. Four stills of another match by the same
+author are among the training pictures. The moments were
+chosen by what they show, not by any score. They are 1024 x 576 pixels, smaller than the
+drone's picture, and all are football.
+
+Mark 10: a new net marks at least 5 points more of the movers there than the
+present one, with no more marks on what stands and on nothing.
