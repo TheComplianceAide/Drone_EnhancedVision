@@ -83,6 +83,7 @@ The made-up scenes only hold things that slide along stiffly. Real people swing 
 | Camera pans quickly | 51 of 100 |
 | Wide pitch, camera flies slowly | **42 of 100** |
 | **All four together** | **62 of 100** |
+| Six moments of other recordings, never looked at before 26 December (`second_places.txt`) | **51 of 100**, 55 without the comb edges of these old recordings |
 | Of these, 48 to 96 pixels tall | **32 of 100** |
 | Of these, 96 to 192 pixels tall | 66 of 100 |
 | Of these, larger | 86 of 100 |
@@ -127,6 +128,6 @@ What did not make it, and why:
 
 ## What is being built next
 
-1. **A better movement net, first round: not good enough.** Five versions learned from drawn animals, tiny movers and dark scenes. The best one finds 64 instead of 58 of 100 tiny movers, but it missed three of the marks written down before (`analysis/one_vision_20261226/PASS_MARKS.md`), and with real people it is slightly worse (59 instead of 62 of 100). So the present net stays in the app.
+1. **A better movement net, first round: not good enough.** Five versions learned from drawn animals, tiny movers and dark scenes. The best one finds 64 instead of 58 of 100 tiny movers, but it missed three of the marks written down before (`analysis/one_vision_20261226/PASS_MARKS.md`), and with real people it is slightly worse (59 instead of 62 of 100, and 38 instead of 51 on six new moments). So the present net stays in the app.
 2. **Second round, learning from real people: running since 26 December, 05:35 UTC, on five of GitHub's Macs.** It goes into the app only if it marks at least 77 of 100 real movers, with no more false marks than today. `tools/one_vision/make_true.py` goes through 345 public clips (CC BY 4.0) as they are: a detector outlines people, vehicles and animals, the recording shows which of them move and how fast, and a small camera flight, night and the live link are laid over it. The recordings in the table above, and everything else by their authors, are kept out. The detector is only used for this. It does not run in the app. The set is finished: 4,064 short scenes from 256 of the clips, with 8,279 moving people, vehicles and animals. In the others the camera could not be followed, or nothing moved.
 3. **Learning from the owner's own footage.** `Start_Own_Footage.command` takes still pictures from it on the owner's Mac. The agents' advice was to use it as an exam first: how many of the real animals, people and cars does the present net find? The footage and the pictures stay on the owner's machines.

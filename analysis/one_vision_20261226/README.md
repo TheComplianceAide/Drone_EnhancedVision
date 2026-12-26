@@ -15,6 +15,7 @@ Nothing here has flown. Everything ran on a processor in the cloud, not on the M
 | Second look at the card | 62 to 64 % of the time followed, live 44 % | 4 made scenes nobody had seen, 39 movers |
 | The same on a real 4K recording | its review shows 76 of 100 running players, 40 at first | one public recording of football |
 | **Real people in the live view** | **62 of 100** (84 in the best recording, 42 in the worst), 60 at first; per picture 1.7 marks on nothing, 3.5 at first, and 2.2 double ones, 4.6 at first | four public recordings of football |
+| **The same on recordings nobody had looked at** | **51 of 100** (76 in the best moment, 41 in the worst); 55 without comb edges; per picture 0.5 marks on nothing, 0.8 double ones | six moments of four other recordings of football, 621 movers |
 
 ## 1. Large movers
 
