@@ -61,6 +61,28 @@ stands and 2.2 further ones. The bars of mark 8 stay as they are: 77.3 %, and
 Which run is scored is decided on the held-out real scenes (`true-held`, 24
 clips by authors who are in no other set) together with the held-out made ones.
 
+## Round one, scored 26 December, 06:10 UTC: the present net stays
+
+Scored was `usual-1` (SHA-256 of the printed net starts `5f4d0ac1`), the best of
+the seven by the held-back scenes. New seeds from 110000 on, both nets on the
+same pictures and through the same rules.
+
+| | Present | New | Asked | |
+|---|---|---|---|---|
+| 1 Movers by day, 30 scenes | 69 of 75, 4 other tracks | 69 of 75, 2 | no fewer, no more | holds; in 20 scenes where nothing moves it had 2 other tracks, present none |
+| 2 Animals, 10 scenes | 40 % | 45 %, 0.14 false marks per frame | 55 %, at most 0.2 | **missed** |
+| 3 Tiny, 24 scenes | 139 of 240 (58 %), 4 | 153 of 240 (64 %), 4 | 8 points more | **missed**, 6 more |
+| 4 Dark, 40 scenes, of those found by day | 27 of 76 (36 %), 8 | 29 of 77 (38 %), 16 | 5 points more, other tracks no more | **missed** in both |
+| 5 `calm` on three held sets | 0.928, 0.889, 0.931 | 0.928, 0.874, 0.926 | at most 1 % worse | holds |
+| 6 Public clips and the owner's | | | | not looked at: 2, 3 and 4 already failed |
+| 7 Real people | 61.73 % | 58.72 % | no less than 58.73 % | **missed**, by a hair |
+
+On the clips held back it had looked far better: of drawn animals and tiny
+movers 46 of 100 at 0.1 false cues per megapixel, present 17. Little of that
+reaches the marks on the screen, because the tracker collects weak cues over
+several pictures anyway. The held-back figure picks a run. It It is not a result.
+Every scene of the lanes: [round_one.jsonl](round_one.jsonl).
+
 ## Round two, started 26 December, 05:10 UTC
 
 `one-vision-real.yml` goes on from the net `usual-1` of the first round, chosen
