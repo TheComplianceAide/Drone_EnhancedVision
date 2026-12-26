@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 from fable_view_registration import EgoMotion, corner_shift
 from one_vision_ops import coarse
@@ -28,6 +29,8 @@ SMALL = 4                       # the fit is made at a quarter of the size
 MOST = 4.0                      # pixels a fit may move a corner; more is no small error
 ENOUGH = 0.12                   # pixels; a step this small is not looked at again
 FIRST = 1.0 / 30.0              # the time step the nets were trained with
+BLOCK = 8                       # old pictures that are kept in one piece of memory
+RECENT = 16.5                   # time steps; an older picture is only of use to the close view, and kept smaller
 
 
 @dataclass
@@ -36,10 +39,15 @@ class Past:
     y: torch.Tensor             # 1 x 1 x H x W, code units
     c: torch.Tensor             # 1 x 2 x H/2 x W/2
     small: torch.Tensor         # y at a quarter of the size, for the fit
-    frame: np.ndarray           # as decoded, for the zoom
+    frame: np.ndarray           # as decoded, for the zoom; of an old one only ``part``, or nothing
     back: np.ndarray = field(default_factory=lambda: np.eye(3))     # present pixel -> pixel of this frame
     light: tuple = (1.0, 0.0)   # this frame = light[0] * present + light[1]
     fitted: float = None        # stamp of the present frame it was last fitted to
+    old: bool = False           # half precision, or a part only
+    part: tuple = (0, 0)        # column and row of ``frame`` where what is kept begins
+    ground: tuple = None        # the close view's sheet it lies on: which, pixel of this frame -> its place there
+    place: tuple = None         # where in the kept blocks an old one lies
+    three: tuple = None         # brightness and colour averaged with its two neighbours, for the dark
 
 
 def scaled(m, k):
@@ -131,9 +139,9 @@ class Fitter:
         self.ops = ops
 
     @torch.no_grad()
-    def fit(self, now, others, backs, rounds=2):
-        """``now`` and ``others`` are 1 x 1 x h x w from ``coarse``; returns better ``backs``
-        and the exposure of each."""
+    def fit(self, now, others, backs, rounds=2, scale=SMALL, enough=ENOUGH):
+        """``now`` and ``others`` are 1 x 1 x h x w from ``coarse``, ``scale`` times smaller; returns
+        better ``backs`` and the exposure of each."""
         h, w = now.shape[-2:]
         start, others = self.ops.fit_start(now), torch.cat(others)
         backs, lights = [np.array(b, np.float64) for b in backs], [(1.0, 0.0)] * len(backs)
@@ -165,7 +173,7 @@ class Fitter:
                 # The picture ``moved`` shows at x what the present one shows at
                 # x + d(x); so the earlier pixel for x is back(x - d(x)).
                 D = centre @ np.linalg.inv(P) @ np.linalg.inv(centre)
-                step = corner_shift(D / D[2, 2], w, h) * SMALL if np.isfinite(D).all() else math.inf
+                step = corner_shift(D / D[2, 2], w, h) * scale if np.isfinite(D).all() else math.inf
                 if step > MOST:
                     far = math.inf
                     continue
@@ -174,7 +182,7 @@ class Fitter:
                 backs[k] = better / better[2, 2]
                 a, b = lights[k]                # on top of what was known
                 lights[k] = a * (1.0 + p[8] * 32.0 / 128.0), b + a * (32.0 * p[9] - p[8] * 32.0 + s[0, 12])
-            if far < ENOUGH:                    # the GPU is not asked again for less than anyone could see
+            if far < enough:                    # the GPU is not asked again for less than anyone could see
                 break
         return backs, lights
 
@@ -187,9 +195,42 @@ class History:
         self.fitter = Fitter(ops)
         self.past, self.real = deque(), None        # ``real``: decoded rows and columns
         self.lit = None                             # the frame whose exposure all light is counted from
+        self.blocks = []                            # memory for the old ones
+        self.spot = None                            # middle and half width of the close view, in pixels of the feed
 
     def reset(self):
         self.past.clear()
+
+    def _store(self, p):
+        """Its pixels in half precision, in a place of a block that is kept: a small tensor of its own would be
+        given one of the large buffers that have just become free, and nothing would be saved."""
+        n, many = p.y.numel(), p.y.numel() + p.c.numel()
+        if self.blocks and (self.blocks[0].shape[1] != many or self.blocks[0].device != p.y.device):
+            self.blocks = []
+        used = {q.place for q in self.past if q is not p and q.place is not None}
+        free = next(((b, i) for b in range(len(self.blocks)) for i in range(BLOCK) if (b, i) not in used), None)
+        if free is None:
+            free = len(self.blocks), 0
+            self.blocks.append(torch.empty((BLOCK, many), dtype=torch.float16, device=p.y.device))
+        p.place, room = free, self.blocks[free[0]][free[1]]
+        y, c = room[:n].view(p.y.shape), room[n:].view(p.c.shape)
+        y.copy_(p.y)
+        c.copy_(p.c)
+        return y, c
+
+    def _shrink(self, p):
+        """An old picture takes a third of the memory: 7 instead of 19 MB at 1920 x 1080, 200 MB for all of
+        them.  Of a feed larger than the picture only what the close view shows is kept."""
+        p.old, frame, p.frame = True, p.frame, None
+        p.y, p.c = self._store(p)
+        real = tuple(self.real or p.y.shape[-2:])
+        if frame is not None and frame.shape[:2] != real and self.spot is not None:
+            x, y, half = self.spot
+            u, v, z = scaled(p.back, real[1] / frame.shape[1]) @ np.array([x, y, 1.0])
+            xa, ya = (max(0, int(w / z - half)) // 2 * 2 for w in (u, v))
+            xb, yb = int(u / z + half) // 2 * 2, int(v / z + half) // 2 * 2
+            if xb - xa >= 32 and yb - ya >= 32 and xa < frame.shape[1] - 32 and ya < frame.shape[0] - 32:
+                p.frame, p.part = frame[ya:yb, xa:xb].copy(), (xa, ya)
 
     def add(self, frame, y, c, stamp, motion):
         """``motion`` maps pixels of the last frame to the present one, or is
@@ -204,6 +245,9 @@ class History:
         self.past.appendleft(Past(stamp, y, c, coarse(y), frame))
         while len(self.past) > 2 and stamp - self.past[-2].stamp > (self.reach + 0.5) * FIRST:
             self.past.pop()
+        for before, p in zip(list(self.past), list(self.past)[1:]):         # the first one beyond may still be the nearest to a lag
+            if not p.old and stamp - before.stamp > RECENT * FIRST:
+                self._shrink(p)
 
     def pick(self, lags):
         """The frame nearest to each lag, counted in thirtieths of a second."""
@@ -236,9 +280,89 @@ class History:
                 if p is not now and all(p is not q for q in todo):
                     p.light = p.light[0] * a, p.light[0] * b + p.light[1]
 
+    def cut(self, p, m, size, margin=12):
+        """Of ``p`` what ``fast.window`` needs: (y, c, matrix, light) and its decoded rows and columns.  ``m``: pixel
+        of a square of ``size`` pixels -> pixel of ``p``.  An old picture is unpacked only there; ``None`` if it does not show it."""
+        if not p.old:
+            return (p.y, p.c, m, p.light), self.real
+        q = m @ np.array([[0, size - 1, 0, size - 1], [0, 0, size - 1, size - 1], [1, 1, 1, 1.0]])
+        q, (h, w) = q[:2] / q[2], self.real or p.y.shape[-2:]
+        xa, ya = np.maximum(np.floor(q.min(1)).astype(int) - margin, 0) // 2 * 2
+        xb, yb = np.minimum(np.ceil(q.max(1)).astype(int) + margin, (w, h)) // 2 * 2
+        if xb - xa < 32 or yb - ya < 32:
+            return None, None
+        y, c = p.y[..., ya:yb, xa:xb].float(), p.c[..., ya // 2:yb // 2, xa // 2:xb // 2].float()
+        return (y, c, np.array([[1, 0, -xa], [0, 1, -ya], [0, 0, 1.0]]) @ m, p.light), None
+
     @torch.no_grad()
-    def lay(self, chosen):
+    def near(self, chosen, at, size, sheet=None):
+        """Where the chosen pictures show the ground around ``at``, a place in the present one: picture -> matrix like
+        ``back``.  The camera's motion holds for the ground as a whole; what stands up, or lies in a valley, goes its
+        own way, over a second by ten pixels and more.  So a patch of ``size`` pixels is fitted by itself.  It starts
+        from where the last answers found these pictures on the ``sheet``; without them it goes back step by step,
+        each as far off as the one before says."""
+        now, out, todo = self.past[0], {}, []
+        for p in chosen[1:]:
+            if p is not now and all(p is not q for q in todo):
+                todo.append(p)
+        moved = lambda x, y: np.array([[1.0, 0, x], [0, 1.0, y], [0, 0, 1.0]])
+        here = moved(round(at[0]) - size // 2, round(at[1]) - size // 2)
+        known = lambda p: sheet is not None and p.ground is not None and p.ground[0] is sheet
+        last = next((p for p in todo if known(p)), None)
+        pace, middle, G = np.zeros(2), np.array([*at, 1.0]), None if last is None else last.ground[1] @ last.back
+
+        def off(p, m):                                          # how far the patch is from where the camera's motion puts it
+            q = np.linalg.inv(p.back) @ m @ middle
+            return q[:2] / q[2] - middle[:2]
+        for group in ([p] for p in todo) if last is None else (todo,):
+            pieces, real, starts = [((now.y, now.c, here, (1.0, 0.0)))], [self.real], []
+            old = next((p for p in reversed(group) if known(p)), None)      # the oldest known one says most about how fast
+            if old is not None and old is not last:
+                pace = off(old, np.linalg.inv(old.ground[1]) @ G) / max(last.stamp - old.stamp, 1e-3)
+                G = G @ moved(*(pace * (now.stamp - last.stamp)))           # it went on like that since the last answer
+            for p in list(group):
+                start = np.linalg.inv(p.ground[1]) @ G if known(p) else p.back @ moved(*(pace * (now.stamp - p.stamp)))
+                piece, rows = self.cut(p, start @ here, size)
+                if piece is None:
+                    out[id(p)] = start / start[2, 2]
+                    continue
+                pieces.append(piece)
+                real.append(rows)
+                starts.append((p, start))
+            if not starts:
+                continue
+            ys, _ = self.ops.window(pieces, size // 2, real, False)
+            small = F.avg_pool2d(ys, 2)
+            small = F.avg_pool2d(F.pad(small, (1,) * 4, mode='replicate'), 3, 1).contiguous()
+            fits, _ = self.fitter.fit(small[:1], list(small[1:, None]), [np.eye(3)] * len(starts), 2 if last is not None else 3, 2, 0.05)
+            turns = [here @ scaled(D, 0.5) @ np.linalg.inv(here) for D in fits]
+            slips = np.array([(q := D @ middle)[:2] / q[2] - middle[:2] for D in turns])
+            usual = np.median(slips, 0)
+            for (p, start), D, slip in zip(starts, turns, slips):
+                # They start from one sheet, so they are all off by the same: one that says otherwise has held on to
+                # something nearer or farther that is in the patch too.
+                m = start @ (D if last is None or np.hypot(*(slip - usual)) < 0.75 else moved(*usual))
+                out[id(p)] = m / m[2, 2]
+                pace = off(p, out[id(p)]) / max(now.stamp - p.stamp, 1e-3)
+        return out
+
+    @torch.no_grad()
+    def lay(self, chosen, calm=None):
         """Brightness and colour of the chosen frames as the present camera
-        would have seen them: K x 1 x H x W and K x 2 x H/2 x W/2."""
+        would have seen them: K x 1 x H x W and K x 2 x H/2 x W/2.
+        From number ``calm`` on, the average of three is taken where there is one."""
         now = self.past[0]
-        return self.ops.lay(now.y, now.c, [None if p is now else (p.y, p.c, p.back, p.light) for p in chosen], self.real)
+        of = lambda k, p: (p.y, p.c) if calm is None or k < calm or p.three is None else p.three
+        return self.ops.lay(now.y, now.c, [None if p is now else (*of(k, p), p.back, p.light) for k, p in enumerate(chosen)], self.real)
+
+    def three(self):
+        """The last frame with the ones before and after it laid on it and averaged: made once, used while it grows
+        old.  Both have to be settled."""
+        if len(self.past) < 3:
+            return
+        now, last, before = (self.past[k] for k in range(3))
+        home, (a, b) = np.linalg.inv(last.back), last.light
+        laid = [(p.y, p.c, p.back @ home, (u / a, v - u * b / a)) for p, (u, v) in ((now, (1.0, 0.0)), (before, before.light))]
+        last.three = tuple(v.mean(0, keepdim=True) for v in self.ops.lay(last.y, last.c, [None, *laid], self.real))
+        for p in list(self.past)[18:]:
+            p.three = None

@@ -77,7 +77,7 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
         print('note  %s' % engine.warning)
     folder = Path(WEIGHTS if weights is None else weights)
     packed = json.loads((folder / 'made.json').read_text()) if (folder / 'made.json').exists() else {}
-    for name in ('air', 'watch', 'zoom') if packed or weights is None or folder.resolve() == WEIGHTS else ():      # nets in training are not packed
+    for name in ('air', 'watch', 'zoom', *['zoom2'] * engine.sheets, *['dark'] * engine.owl) if packed or weights is None or folder.resolve() == WEIGHTS else ():      # nets in training are not packed
         same = packed.get(name + '.pt', {}).get('sha256') == hashlib.sha256((folder / (name + '.pt')).read_bytes()).hexdigest()
         check('%s net is the one that was packed, 1 for yes' % name, float(same), low=1)
     rng = np.random.default_rng(5)
@@ -93,6 +93,10 @@ def run_selftest(device='auto', require_mps=False, weights=None, quiet=False):
     even = zoom.make(torch.full((1, 8, 64, 64), 0.6, device=dev), 5 * torch.randn(1, 32, 32, 32, device=dev),
                      3 * torch.randn(1, 200, 32, 32, device=dev))
     check('zoom adds something to even ground', float((even - 0.6).abs().max()), high=1e-4)
+    n, k = len(zoom.LAGS2) + 1, sum(zoom.KINDS)
+    even = zoom.make2(torch.full((1, n, 64, 64), 0.6, device=dev), 5 * torch.randn(1, 4 * n, 32, 32, device=dev), 3 * torch.randn(1, 4 * k, 32, 32, device=dev),
+                      0.1 * torch.randn(k, 1, zoom.SIZE, zoom.SIZE, device=dev), torch.full((1, 1, 64, 64), 5.0, device=dev))
+    check('second zoom adds something to even ground', float(torch.maximum((even[0] - 0.6).abs(), (even[1] - 0.6).abs()).max()), high=1e-4)
     E = np.array([[1.001, .0006, .9], [-.0006, .999, -.6], [0, 0, 1]])
     now = torch.from_numpy(see(100, 80)[..., 1].copy()).to(dev)[None, None]
     old = G.sample(now, G.GridCache(dev).grid(np.linalg.inv(E), (h, w), (h, w))[0], 'bicubic')

@@ -12,6 +12,8 @@ import torch.nn.functional as F
 from one_vision_air import Block, conv, twice
 
 LAGS = (0, 1, 3, 8, 16)         # frames back
+DARK = (0, 2, 4, 8, 15)         # the same in the dark, where one picture says little: each but the first is averaged with its
+                                # two neighbours (``History.three``), so the net sees 13 pictures
 CELL = 4                        # picture pixels per cell of the answer
 INPUTS = 16 * len(LAGS) + 4 * 6
 
@@ -40,12 +42,41 @@ class WatchNet(nn.Module):
         nn.init.constant_(self.cue.bias[:1], -5.0)
 
     def forward(self, x):
+        y = self.seen(x)
+        return self.cue(y), self.share(y)
+
+    def seen(self, x):
         e0 = self.stem(x)
         e1 = self.down1(e0)
         e2 = self.down2(e1)
         y = self.up1(torch.cat([twice(e2), e1], 1))
-        y = self.up0(torch.cat([twice(y), e0], 1))
-        return self.cue(y), self.share(y)
+        return self.up0(torch.cat([twice(y), e0], 1))
+
+
+class Pair(nn.Module):
+    """Two movement nets that learned from different pictures, asked together: what one takes for a mover, the
+    other often knows to be a wave.  The first also says how to lay the pictures together."""
+    SCALE, SHIFT = 1.1, 0.95        # brings the certainty of the mean to that of the first net at as many false answers
+
+    def __init__(self, second=(48, 96, 192)):
+        super().__init__()
+        self.one, self.two = WatchNet(), WatchNet(second)
+        del self.two.share
+
+    def forward(self, x):
+        y = self.one.seen(x)
+        cue = 0.5 * (self.one.cue(y) + self.two.cue(self.two.seen(x)))
+        return torch.cat([self.SCALE * cue[:, :1] + self.SHIFT, cue[:, 1:]], 1), self.one.share(y)
+
+
+def of(numbers):
+    """The net, one or a pair, that these trained numbers belong to."""
+    def width(part=''):
+        first = lambda name: next(len(v) for k, v in numbers.items() if k.startswith(part + name) and v.dim() == 4)
+        return first('stem.'), first('down1.'), first('down2.')
+    net = Pair(width('two.')) if any(k.startswith('two.') for k in numbers) else WatchNet(width())
+    net.load_state_dict(numbers)
+    return net.eval()
 
 
 def blend(luma, share):

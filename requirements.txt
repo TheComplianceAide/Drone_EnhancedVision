@@ -6,6 +6,8 @@ psutil
 Pillow
 torch
 coremltools>=9.0; sys_platform == "darwin" and python_version < "3.14"   # One Vision: the nets on the Neural Engine
+pyobjc-framework-CoreML; sys_platform == "darwin"   # One Vision: nobody waits while a net runs, and nothing is copied
+pyobjc-framework-Quartz; sys_platform == "darwin"
 # Optional extras (guarded imports; scripts degrade cleanly without them):
 # ultralytics   # _09 YOLO chip labeling (also used by older _0x scripts)
 # onnxruntime   # _11 Real-ESRGAN .onnx path (already installed in .venv)

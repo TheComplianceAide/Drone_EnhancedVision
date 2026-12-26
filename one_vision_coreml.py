@@ -42,12 +42,12 @@ class Watch(nn.Module):
         return torch.cat([torch.sigmoid(cue[:, :1]), cue[:, 1:]], 1), share
 
 
-NAMES = ('air', 'watch', 'watch_720', 'zoom', 'zoom_224')
+NAMES = ('air', 'watch', 'watch_720', 'dark', 'dark_720', 'zoom', 'zoom_224', 'zoom2', 'zoom2_224')
 
 
 def parts(folder=None, names=NAMES):
     """name -> (module, example inputs, input names, output names).  A module
-    with a ``pack`` has one input in Core ML: what ``pack`` makes of the inputs."""
+    with a ``pack`` is given in Core ML what ``pack`` makes of the inputs."""
     def load(net, name):
         path = None if folder is None else Path(folder) / f'{name}.pt'
         if path is not None:
@@ -55,19 +55,29 @@ def parts(folder=None, names=NAMES):
         return net.eval()
     n = len(zoom.LAGS)
 
-    def watching(h, w):
-        return (Watch(load(watch.WatchNet(), 'watch')), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
+    def watching(h, w, name='watch'):
+        net = watch.WatchNet().eval() if folder is None else watch.of(torch.load(Path(folder) / f'{name}.pt', map_location='cpu', weights_only=True)['net'])
+        return (Watch(net), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
                 ('seen',), ('cues', 'shares'))
 
     def zooming(side):
         return (load(zoom.ZoomNet(), 'zoom'), (torch.rand(1, n, 2 * side, 2 * side), torch.rand(1, 4 * n, side, side)),
                 ('seen',), ('shares', 'taps'))
+
+    def zooming2(side):
+        n, cells = len(zoom.LAGS2), side // zoom.CELL
+        return (load(zoom.Zoom2Net(), 'zoom2'), (torch.rand(1, n + 1, 2 * side, 2 * side), zoom.OLDEST * torch.rand(1, 1, 2 * side, 2 * side),
+                                                 2 * torch.rand(1, 4 * n, cells, cells) - 1), ('seen', 'phase'), ('shares', 'taps'))
     made = {
         'air': lambda: (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT), 2 * torch.rand(1, *air.GUESS) - 1), ('picture', 'guess'), ('maps', 'numbers')),
         'watch': lambda: watching(*FRAME),
         'watch_720': lambda: watching(*SMALLER),
+        'dark': lambda: watching(*FRAME, 'dark'),
+        'dark_720': lambda: watching(*SMALLER, 'dark'),
         'zoom': lambda: zooming(WINDOW),
         'zoom_224': lambda: zooming(NARROW),
+        'zoom2': lambda: zooming2(WINDOW),
+        'zoom2_224': lambda: zooming2(NARROW),
     }
     return {n: made[n]() for n in names}
 
@@ -96,6 +106,8 @@ class Builder:
         if isinstance(module, air.Block):
             y = self.run(x, module.a)
             return self.mb.relu(x=self.mb.add(x=x, y=self.conv(y, module.b[0], module.b[1])))
+        if isinstance(module, zoom.Step):
+            return self.mb.relu(x=self.mb.add(x=x, y=self.conv(self.mb.relu(x=self.conv(x, module.a)), module.b)))
         if isinstance(module, nn.Conv2d):
             return self.conv(x, module)
         if isinstance(module, nn.ReLU):
@@ -113,8 +125,8 @@ class Builder:
     def cat(self, *xs):
         return self.mb.concat(values=list(xs), axis=1)
 
-    def twice(self, x, like=None):
-        x = self.mb.upsample_bilinear(x=x, scale_factor_height=2, scale_factor_width=2, align_corners=False)
+    def twice(self, x, like=None, k=2):
+        x = self.mb.upsample_bilinear(x=x, scale_factor_height=k, scale_factor_width=k, align_corners=False)
         if like is not None and x.shape[2:] != like.shape[2:]:
             x = self.mb.slice_by_size(x=x, begin=[0, 0, 0, 0], size=[1, x.shape[1], *like.shape[2:]])
         return x
@@ -146,12 +158,21 @@ class Builder:
 
     def watch(self, module, x):
         mb, net = self.mb, module.net
-        e0 = self.run(x, net.stem)
-        e1 = self.run(e0, net.down1)
-        e2 = self.run(e1, net.down2)
-        y = self.run(self.cat(self.twice(e2), e1), net.up1)
-        y = self.run(self.cat(self.twice(y), e0), net.up0)
-        cue = self.run(y, net.cue)
+
+        def seen(net):
+            e0 = self.run(x, net.stem)
+            e1 = self.run(e0, net.down1)
+            e2 = self.run(e1, net.down2)
+            y = self.run(self.cat(self.twice(e2), e1), net.up1)
+            return self.run(self.cat(self.twice(y), e0), net.up0)
+        if isinstance(net, watch.Pair):
+            y = seen(net.one)
+            cue = self.scaled(mb.add(x=self.run(y, net.one.cue), y=self.run(seen(net.two), net.two.cue)), 0.5)
+            cue = self.cat(self.scaled(self.channels(cue, 0, 1), net.SCALE, net.SHIFT), self.channels(cue, 1, 5))
+            net = net.one
+        else:
+            y = seen(net)
+            cue = self.run(y, net.cue)
         cues = mb.concat(values=[mb.sigmoid(x=self.channels(cue, 0, 1)), self.channels(cue, 1, 5)], axis=1)
         return cues, self.run(y, net.share)
 
@@ -161,10 +182,20 @@ class Builder:
         x = self.run(self.run(self.cat(x, self.twice(self.run(x, net.down))), net.up), net.tail)
         return self.run(x, net.share), self.run(x, net.taps)
 
+    def zoom2(self, net, x, phase):
+        on = lambda x, layer: self.mb.relu(x=self.conv(x, layer))
+        x = self.run(on(self.cat(x, self.twice(phase, k=zoom.CELL)), net.stem), net.body)
+        y = self.run(on(x, net.down), net.mid)
+        wide = self.conv(self.run(on(y, net.deep), net.quarter), net.rise)
+        y = self.run(self.mb.relu(x=self.mb.add(x=y, y=self.twice(wide))), net.mid2)
+        x = self.run(on(self.cat(x, self.twice(y)), net.up), net.tail)
+        return self.run(x, net.share), self.run(x, net.taps)
+
 
 def packed(module, inputs):
     """What the Core ML form of ``module`` is given for these inputs."""
-    return (module.pack(*inputs),) if hasattr(module, 'pack') else tuple(inputs)
+    made = module.pack(*inputs) if hasattr(module, 'pack') else inputs
+    return tuple(made) if isinstance(made, (tuple, list)) else (made,)
 
 
 def convert(name, module, inputs, names, results):
@@ -174,7 +205,7 @@ def convert(name, module, inputs, names, results):
     kinds = {n: build.mb.placeholder(shape=tuple(x.shape), dtype=types.fp16) for n, x in zip(names, packed(module, inputs))}
     program = Program()
     with Function(kinds, opset_version=ct.target.macOS15) as body:
-        made = getattr(build, name.split('_')[0])(module, *(build.mb.cast(x=body.inputs[n], dtype='fp32') for n in names))
+        made = getattr(build, {'dark': 'watch'}.get(name.split('_')[0], name.split('_')[0]))(module, *(build.mb.cast(x=body.inputs[n], dtype='fp32') for n in names))
         # In and out in half precision, the Neural Engine's own.
         body.set_outputs([build.mb.cast(x=v, dtype='fp16', name=n) for n, v in zip(results, made)])
         program.add_function('main', body)
@@ -202,7 +233,7 @@ def check(name, path, module, inputs, names, results, units):
         # Every channel against its own range: a large one must not hide a wrong small one.
         off = {n: round(float((np.abs(got[n] - v).max((0, 2, 3)) / np.maximum(np.abs(v).max((0, 2, 3)), 1e-3)).max()), 5) for n, v in zip(results, truth)}
         out[unit] = {'median_ms': round(float(np.median(took)), 1), 'slowest_ms': round(max(took), 1), 'largest_difference': off}
-        used, limit = apart(name, [torch.from_numpy(np.asarray(got[n], np.float32)) for n in results], [torch.from_numpy(v) for v in truth], inputs)
+        used, limit = apart(name, [torch.from_numpy(np.asarray(got[n], np.float32)) for n in results], [torch.from_numpy(v) for v in truth], inputs, module)
         out[unit].update(as_used=round(used, 5), may_be=limit)
     return out
 

@@ -5,9 +5,9 @@
   "made_from": "b232d4858f892dbd14f349f1406711044b8628d230b2b3be36612fa7b6e34095"
  },
  "watch.pt": {
-  "sha256": "fa9e6d79611b2fd287157a7868e86feb7250bf659b4869657db4246f6d59cdde",
-  "steps_trained": 34634,
-  "made_from": "92316b903e8cb3990d009e6b180643606609f8387636c3a43c5f1a611ecb76b3"
+  "sha256": "9360fc34f2882cd53be1cb7b4e8ac3fc3c49a2cb7120c834912b0f5199e35be9",
+  "steps_trained": 27000,
+  "made_from": "530527a3002f3eb3dff16e554212e4920bb83805d9f2b27d8d8e7b72e021750b"
  },
  "zoom.pt": {
   "sha256": "7fcd5062a7170c7983bbbec0e7c2bbab004bdda2c1e65c07cf99921e1f4f1154",
@@ -18,15 +18,55 @@
   "bytes": 2734305
  },
  "one_vision_watch.mlpackage": {
-  "bytes": 1709138
+  "bytes": 7111892
  },
  "one_vision_watch_720.mlpackage": {
-  "bytes": 1709116
+  "bytes": 7111870
  },
  "one_vision_zoom.mlpackage": {
   "bytes": 1484981
  },
  "one_vision_zoom_224.mlpackage": {
   "bytes": 1484955
+ },
+ "zoom2.pt": {
+  "sha256": "feff21213c445389b0d7278c4562f1a86110d87fd205602735d23f0313fc698d",
+  "steps_trained": null,
+  "made_from": "e16430f43a7253e3f3f256f7a18721a9afa1d7c4d32fc6691f66c6885a365f70"
+ },
+ "one_vision_zoom2.mlpackage": {
+  "bytes": 9412227
+ },
+ "one_vision_zoom2_224.mlpackage": {
+  "bytes": 9412183
+ },
+ "changes.pt": {
+  "sha256": "fa9e6d79611b2fd287157a7868e86feb7250bf659b4869657db4246f6d59cdde"
+ },
+ "one_vision_trust.npz": {
+  "sha256": "ded0dd213163f7faf84991f5d7c3c615119b10ccfb99f4a8968b68c4e5d83564"
+ },
+ "one_vision_checks.npz": {
+  "sha256": "1dbd70f02dd743e4e129a6f992a4091d1205e021340f499b94cbd1f07d41e103"
+ },
+ "one_vision_names.npz": {
+  "sha256": "582ec5d2f4e9725303a6fa77b1bd99a53e70e36d588b62ee549abce7bc0d16a2"
+ },
+ "one_vision_names.mlpackage": {
+  "bytes": 184737472
+ },
+ "one_vision_things.mlpackage": {
+  "bytes": 21427770
+ },
+ "dark.pt": {
+  "sha256": "93381bcb900c566ac4edf1878ed753548d3e7c141ce218c4288fb648aee57190",
+  "steps_trained": 9000,
+  "made_from": "71e22124d43053cba3784cd431c4bf131cf5cbe9e2f0ab0f9c47d110025f49f6"
+ },
+ "one_vision_dark.mlpackage": {
+  "bytes": 7111892
+ },
+ "one_vision_dark_720.mlpackage": {
+  "bytes": 7111870
  }
 }

@@ -126,10 +126,15 @@ def doubled(x):
     return F.pixel_shuffle(F.conv2d(wide, k), 2).reshape(n, c, 2 * h, 2 * w)
 
 
+def cut(luma, chroma, part):
+    """One part of every frame, before anything is worked out for the rest of the picture."""
+    x, y, w, h = part.x, part.y, part.w, part.h
+    return luma[..., y:y + h, x:x + w], chroma[..., y // 2:(y + h) // 2, x // 2:(x + w) // 2]
+
+
 def larger(luma, chroma, part):
     """What the net is given for one part: the same frames, laid on the present one already."""
-    x, y, w, h = part.x, part.y, part.w, part.h
-    return doubled(luma[..., y:y + h, x:x + w]), doubled(chroma[..., y // 2:(y + h) // 2, x // 2:(x + w) // 2])
+    return tuple(doubled(v) for v in cut(luma, chroma, part))
 
 
 def back(rows, part, shape):

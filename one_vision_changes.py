@@ -348,8 +348,10 @@ class Places:
     """Remembered visits.  ``compare`` may run in a second thread: the list is replaced, never changed."""
 
     def __init__(self, weights=WEIGHTS):
-        self.lock, self.visits, self.count, self.net, self.last = threading.Lock(), [], 0, watch.WatchNet().eval(), {}
-        self.net.load_state_dict(torch.load(Path(weights) / "watch.pt", map_location="cpu", weights_only=True)["net"])
+        self.lock, self.visits, self.count, self.net, self.last = threading.Lock(), [], 0, None, {}
+        own = Path(weights) / "changes.pt"              # the movement net the limits here were set with
+        net = watch.of(torch.load(own if own.exists() else Path(weights) / "watch.pt", map_location="cpu", weights_only=True)["net"])
+        self.net = getattr(net, 'one', net)
 
     def remember(self, picture, when_seconds, clock_text=""):
         k, small = shrink(picture)

@@ -76,6 +76,21 @@ class Marks:
         return [t for t in tracks if t.id in self.shown]
 
 
+def apart(places, sure=0):
+    """Which of x, y, size stay when each one gives way to an earlier one that stays and is on the
+    same spot.  The first ``sure`` stay in any case."""
+    if not places:
+        return []
+    x, y, size = np.array(places, float).T
+    on = np.hypot(x[:, None] - x, y[:, None] - y) < np.maximum(4.0, 0.4 * size)       # row: gives way to column
+    on &= np.tri(len(x), k=-1, dtype=bool)
+    on[:sure] = False
+    stays = np.ones(len(x), bool)
+    for i in np.flatnonzero(on.any(1)):
+        stays[i] = not (on[i] & stays).any()
+    return np.flatnonzero(stays).tolist()
+
+
 @dataclass
 class Track:
     x: float
@@ -133,9 +148,10 @@ class Tracker:
         self.tracks, self.gone, self.next = [], [], 1
         self.at, self.clock = None, deque(maxlen=60)    # the times the trails' places belong to
         self.looked = None              # when there were cues last
+        self.spared = set()             # tiny things that nobody looked for in the last picture
 
     def reset(self):
-        self.tracks, self.gone, self.at, self.looked = [], [], None, None
+        self.tracks, self.gone, self.at, self.looked, self.spared = [], [], None, None, set()
 
     def update(self, cues, motion, stamp, shape, parts=()):
         """``cues`` of this frame, the net's map or rows of ``peaks``; ``motion`` maps the last frame's pixels to
@@ -152,21 +168,28 @@ class Tracker:
         if motion is None:
             self.tracks, self.gone = [], []
         self.gone = [t for t in self.gone if stamp - t.seen < 3.0 and 0 <= t.x < w and 0 <= t.y < h]
-        for t in self.tracks + self.gone:
-            x, y, z = motion @ np.array([t.x, t.y, 1.0])
-            J = motion[:2, :2] / z
-            t.x, t.y = x / z + t.vx * step, y / z + t.vy * step
-            t.vx, t.vy = J @ np.array([t.vx, t.vy])
-            t.told = J @ t.told
+        every = self.tracks + self.gone
+        if every:                                       # all places of all tracks at once
+            ways = [p for t in every for p in t.trail] + [p[:2] for t in every for p in t.places]
+            if ways:
+                way = np.array(ways) @ motion[:, :2].T + motion[:, 2]
+                ways = (way[:, :2] / way[:, 2:]).tolist()
+            i, j = 0, sum(len(t.trail) for t in every)
+            now = np.array([(t.x, t.y, t.vx, t.vy, *t.told) for t in every])
+            to = now[:, :2] @ motion[:, :2].T + motion[:, 2]
+            z, J = to[:, 2:], motion[:2, :2].T
+            now = np.hstack([to[:, :2] / z + now[:, 2:4] * step, now[:, 2:4] @ J / z, now[:, 4:] @ J / z])
+        for t, (x, y, vx, vy, *told) in zip(every, now.tolist() if every else ()):
+            t.x, t.y, t.vx, t.vy, t.told = x, y, vx, vy, np.array(told)
             if t.places:
-                way = np.array(t.places)
-                on = way[:, :2] @ motion[:, :2].T + motion[:, 2]
-                t.places = np.column_stack([on[:, :2] / on[:, 2:], way[:, 2]]).tolist()
+                t.places = [[*q, p[2]] for q, p in zip(ways[j:j + len(t.places)], t.places)]
+                j += len(t.places)
             t.var += (t.var_v + 0.05) * step ** 2
             t.var_v += 0.02 * step
             if t.trail:
-                way = np.array(t.trail) @ motion[:, :2].T + motion[:, 2]
-                t.trail = deque(map(tuple, (way[:, :2] / way[:, 2:]).tolist()), maxlen=60)
+                n = len(t.trail)
+                t.trail = deque(map(tuple, ways[i:i + n]), maxlen=60)
+                i += n
         if cues is None:
             for t in self.tracks:
                 t.trail.append((t.x, t.y))
@@ -179,7 +202,7 @@ class Tracker:
         found = found[(found[:, 0] < w) & (found[:, 1] < h)]
         fine = found[:, 6] > 0 if found.shape[1] > 6 else np.zeros(len(found), bool)
         inside = lambda t: 4 <= t.x < w - 4 and 4 <= t.y < h - 4
-        spared = {id(t) for t in self.tracks if parts and t.fine and inside(t) and not any(p.holds(t.x, t.y, 3.0) for p in parts)}
+        spared = self.spared = {id(t) for t in self.tracks if parts and t.fine and inside(t) and not any(p.holds(t.x, t.y, 3.0) for p in parts)}
         pairs = []
         if self.tracks and len(found):
             x, y, vx, vy, size, var, var_v = np.array([(t.x, t.y, t.vx, t.vy, t.size, t.var, t.var_v) for t in self.tracks]).T[..., None]
@@ -187,18 +210,18 @@ class Tracker:
             q = far + ((found[:, 2] - vx) ** 2 + (found[:, 3] - vy) ** 2) / (var_v + 0.4 + 0.05 * (vx ** 2 + vy ** 2))
             i, j = np.nonzero((far < 12.0) & (q < 20.0))
             pairs = sorted(zip(q[i, j].tolist(), i.tolist(), j.tolist()))
-        taken_t, taken_c = set(), set()
+        taken_t, taken_c, rows = set(), set(), found.tolist()
         for q, i, j in pairs:
             if i in taken_t or j in taken_c:
                 continue
             taken_t.add(i)
             taken_c.add(j)
-            t, c = self.tracks[i], found[j]
+            t, c = self.tracks[i], rows[j]
             r = 0.8 + (0.06 * c[4]) ** 2 + 1.5 * (1.0 - c[5])
             k = t.var / (t.var + r)
-            move = np.array([c[0] - t.x, c[1] - t.y]) * k
+            move = (c[0] - t.x) * k, (c[1] - t.y) * k
             t.x, t.y = t.x + move[0], t.y + move[1]
-            t.told = t.told + c[2:4] * step
+            t.told = t.told + np.array(c[2:4]) * step
             t.var *= 1.0 - k
             kv = t.var_v / (t.var_v + 0.25)
             pull = 0.25 * k / step
@@ -225,20 +248,20 @@ class Tracker:
             t.trail.append((t.x, t.y))
         # Two tracks on one thing: the surer one stays.
         self.tracks.sort(key=lambda t: (-(t.number > 0), -t.sure))
-        kept = []
+        stay = []
         for t in self.tracks:
             if t.sure < self.DROP or stamp - t.seen > (self.REST if id(t) in spared else self.LOST):
                 if t.number:
                     self.gone.append(t)     # its number is kept for it for three seconds
-                continue
-            if any(math.hypot(t.x - o.x, t.y - o.y) < max(4.0, 0.4 * o.size) for o in kept):
-                continue
-            kept.append(t)
-        self.tracks = kept
-        for j, c in enumerate(found):
-            if j not in taken_c and c[5] > 0.2 and not any(math.hypot(c[0] - t.x, c[1] - t.y) < max(4.0, 0.4 * t.size) for t in kept):
+            else:
+                stay.append(t)
+        self.tracks = kept = [stay[i] for i in apart([(t.x, t.y, t.size) for t in stay])]
+        new = [c for j, c in enumerate(found) if j not in taken_c and c[5] > 0.2]
+        for i in apart([(t.x, t.y, t.size) for t in kept] + [(c[0], c[1], c[4]) for c in new], len(kept)):
+            if i >= len(kept):
+                c = new[i - len(kept)]
                 sure = math.log(c[5] / (1 - c[5] + 1e-4)) - math.log(self.USUAL / (1 - self.USUAL))
-                self.tracks.append(Track(c[0], c[1], c[2], c[3], c[4], min(sure, 3.0), stamp, stamp, stamp, fine=bool(fine[j])))
+                self.tracks = self.tracks + [Track(c[0], c[1], c[2], c[3], c[4], min(sure, 3.0), stamp, stamp, stamp, fine=bool(c[6] > 0) if len(c) > 6 else False)]
         for t in list(self.tracks):
             if not t.number and self._proven(t):
                 old = self._known(t, stamp)

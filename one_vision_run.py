@@ -22,20 +22,23 @@ import threading
 import time
 from pathlib import Path
 
+import cv2
 import numpy as np
 import torch
 
 from one_vision_coreml import packed, parts
 from one_vision_direct import Direct
 from one_vision_air import SPREAD
-from one_vision_zoom import make
+from one_vision_zoom import make, make2
 
 WEIGHTS = Path(__file__).resolve().parent / 'one_vision_weights'
 NEARLY = 1.4                    # the Neural Engine may take this many times as long
 SAME = 0.03                     # largest difference from the reference, share of the range
 SAME_PICTURE = 0.01             # the same for the zoomed picture: two and a half grey levels
 CACHE = Path.home() / 'Library' / 'Caches' / 'DroneVision' / 'one_vision'
-SHARE = os.environ.get('ONE_VISION_SHARED_MEMORY') == '1'        # raw memory between us and Core ML: not until it has proved itself on a Mac
+# Raw memory between us and Core ML.  On an M4 Pro (2026-12-25) the answers were the same to the last digit
+# and the movement net with its copies took 15 ms instead of 21.  ONE_VISION_SHARED_MEMORY=0 switches it off.
+SHARE = os.environ.get('ONE_VISION_SHARED_MEMORY') != '0'
 UNITS = {'neural engine': 'CPU_AND_NE', 'gpu (Core ML)': 'CPU_AND_GPU'}
 
 
@@ -54,7 +57,7 @@ def likely(example):
     return out
 
 
-def apart(name, got, truth, example):
+def apart(name, got, truth, example, module=None):
     """How far off an answer is, by what the app makes of it, and how far it may
     be.  The zoom net answers with figures before a softmax, of which only the
     picture made with them counts.  The haze net answers with corrections: its
@@ -63,6 +66,10 @@ def apart(name, got, truth, example):
     every channel counts against its own range."""
     if not all(torch.isfinite(v).all() for v in got):
         return float('inf'), SAME
+    if name.startswith('zoom2'):
+        stack, many = (v.float().cpu() for v in example[:2])
+        made = [make2(stack.clamp(0, 1), *(v.float().cpu() for v in x), module.filters.detach().float().cpu(), many)[1] for x in (got, truth)]
+        return float((made[0] - made[1]).abs().max()), SAME_PICTURE
     if name.startswith('zoom'):
         made = [make(example[0].float().cpu(), *(v.float().cpu() for v in x)) for x in (got, truth)]
         return float((made[0] - made[1]).abs().max()), SAME_PICTURE
@@ -110,6 +117,80 @@ class Held:
         self.feeds = [(f, at) for f, at in self.feeds if not free(at)]
         self.feeds.append((feed, [id(v) for v in feed.values()]))
         return dict(feed)                           # coremltools writes into the one it gets
+
+
+def joined(package):
+    """The numbers of a large net are kept in pieces beside it, because GitHub takes no file over
+    100 MB.  At the first start they are put together, to the last bit as they were."""
+    package = Path(package)
+    pieces = sorted(package.with_suffix('.pieces').glob('weight.bin.*'))
+    whole = package / 'Data' / 'com.apple.CoreML' / 'weights' / 'weight.bin'
+    if pieces and (not whole.exists() or whole.stat().st_size != sum(p.stat().st_size for p in pieces)):
+        whole.parent.mkdir(parents=True, exist_ok=True)
+        part = whole.with_name('weight.%d.part' % os.getpid())      # nobody finds half a file, also when two start at once
+        try:
+            with part.open('wb') as f:
+                for p in pieces:
+                    f.write(p.read_bytes())
+            os.replace(part, whole)
+        finally:
+            part.unlink(missing_ok=True)
+
+
+CHECKS = 'one_vision_checks.npz'
+
+
+def trial(side):
+    """A made-up picture, soft like a real one and the same on every computer: 1 x 3 x side x side."""
+    x = np.random.default_rng(7).random((12, 12, 3)).astype(np.float32)
+    return np.clip(cv2.resize(x, (side, side), interpolation=cv2.INTER_CUBIC), 0, 1).transpose(2, 0, 1)[None].astype(np.float16)
+
+
+def agrees(folder, name, got, most):
+    """The answer to ``trial`` against the one it gave when it was packed."""
+    d = np.load(Path(folder) / CHECKS)[name]
+    off = float(np.abs(np.asarray(got, np.float32) - d).max())
+    if not off <= most:                                 # also for what is no number
+        raise ValueError('its answer to the test picture is off by %.3g, %.3g allowed' % (off, most))
+    return off
+
+
+def absent(what, exc):
+    if not isinstance(exc, (ImportError, FileNotFoundError)):
+        print('One Vision: %s not used (%s: %s)' % (what, type(exc).__name__, exc), file=sys.stderr, flush=True)
+
+
+class Quick:
+    """A net of one fixed size in a thread of its own: numpy in, numpy out, and nobody waits while it runs."""
+
+    def __init__(self, package, unit, inputs, outputs):
+        import coremltools as ct
+        joined(package)
+        if not Path(package).exists():
+            raise FileNotFoundError(str(package))
+        self.held, self.names, self.outputs = Held(), list(inputs), list(outputs)
+        self.model, compiled = load(ct, package, unit)
+        self.direct = None
+        if SHARE:
+            try:
+                direct = Direct(compiled, unit, inputs, outputs)
+                x = [np.random.default_rng(0).random(s, np.float32).astype(np.float16) for s in inputs.values()]
+                one, two = self._slow(x), self._fast(direct, x)
+                if all(np.abs(a - b).max() < 0.01 * max(np.abs(a).max(), 1e-3) for a, b in zip(one, two)):
+                    self.direct, self.model = direct, None
+            except Exception as exc:                    # without PyObjC: slower, and Python stands still meanwhile
+                print('One Vision: no shared memory for %s (%s)' % (Path(package).stem, exc), file=sys.stderr, flush=True)
+
+    @staticmethod
+    def _fast(direct, x):
+        return [v.numpy() for v in direct.run([torch.from_numpy(v) for v in x], torch.device('cpu'))]
+
+    def _slow(self, x):
+        got = self.model.predict(self.held.add(dict(zip(self.names, x))))
+        return [np.asarray(got[n], np.float32) for n in self.outputs]
+
+    def __call__(self, *x):
+        return self._slow(x) if self.direct is None else self._fast(self.direct, x)
 
 
 def planned(ct, compiled, unit):
@@ -164,14 +245,14 @@ class Net:
                     quick, same = self._time(lambda *x: self._coreml(there, x), example)
                     other = max(float((a - b).abs().max() / b.abs().max().clamp_min(1e-3)) for a, b in zip(same, got))
                     self.report[kind + ', shared memory'] = {'ms': quick, 'difference': round(other, 5)}
-                    if other < 0.002 and quick < ms:
+                    if other < 0.002 and quick < 1.25 * ms:      # nobody has to wait for it: worth a little time
                         model, ms, got = there, quick, same
                 except Exception as exc:            # without PyObjC, or not taken: through coremltools, slower
                     self.report[kind + ', shared memory'] = {'not used': f'{type(exc).__name__}: {exc}'[:200]}
             except Exception as exc:                    # said in the report; the others still count
                 self.report[kind] = {'not used': f'{type(exc).__name__}: {exc}'[:300]}
                 continue
-            off, limit = apart(name, got, truth, example)
+            off, limit = apart(name, got, truth, example, self.module)
             self.report[kind] = {'ms': ms, 'difference': round(off, 4)}
             try:
                 self.report[kind]['planned'] = planned(ct, compiled, unit)
@@ -235,10 +316,31 @@ class Net:
                 try:
                     return self._coreml(self.model, x)
                 except Exception as exc:
-                    why = f'{type(exc).__name__}: {exc}'[:200]
-                # Said here, in the receipt and under More; PyTorch goes on.
-                print('One Vision: %s net stopped on the %s (%s), goes on on the %s' % (self.name, self.kind, why, self.plain),
-                      file=sys.stderr, flush=True)
-                self.report.setdefault(self.kind, {})['not used'] = 'stopped while running: ' + why
-                self.model, self.kind, self.used = None, self.plain, self.plain
+                    self._stopped(exc)
             return self._torch(*[v.to(self.device) for v in x])
+
+    def _stopped(self, exc):
+        """Said here, in the receipt and under More; PyTorch goes on."""
+        why = f'{type(exc).__name__}: {exc}'[:200]
+        print('One Vision: %s net stopped on the %s (%s), goes on on the %s' % (self.name, self.kind, why, self.plain), file=sys.stderr, flush=True)
+        self.report.setdefault(self.kind, {})['not used'] = 'stopped while running: ' + why
+        self.model, self.kind, self.used = None, self.plain, self.plain
+
+    def quick(self, shape):
+        """Whether it takes its input as it is packed, for a first input of this shape."""
+        return isinstance(self.model, Direct) and tuple(shape) == self.shapes[0]
+
+    @torch.inference_mode()
+    def given(self, *seen, numbers=1, half=False):
+        """For the packed input: the first ``numbers`` answers as numbers of the processor, the others on ``device``.
+        ``None`` if it stopped; then it has to be asked the long way."""
+        with self.lock:
+            try:
+                got = self.model.run(seen, self.device, self.outputs[:numbers], half)
+                if not all(np.isfinite(v.sum()) for v in got[:numbers]):        # of the others the caller has to say it
+                    raise ValueError('it gave invalid numbers')
+                self.used = self.kind
+                return got
+            except Exception as exc:
+                self._stopped(exc)
+                return None

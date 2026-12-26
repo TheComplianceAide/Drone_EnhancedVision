@@ -14,7 +14,7 @@ import math
 import sys
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,7 +41,9 @@ PARTS = 2                                     # parts of a picture looked at for
 AGAIN = 900                                   # pictures after which more parts are tried again for tiny movers
 TRAVELS = wide.TRAVELS
 WIDTHS = (1280, 960)                        # to fall back to; the first has a Core ML model of its own
+MANY = {'Person': 'people', 'Deer': 'deer', 'Aircraft': 'aircraft', 'Bus': 'buses'}
 CLOSE = (320, 240, 160, 120, 80)            # live pixels across the close view
+GUESS = (235, 170, 70)                      # where something out of sight probably is
 NEW = (255, 196, 120)                       # what looks different from last time
 
 
@@ -157,6 +159,7 @@ class Session:
         self.more, self.large = False, False
         self.close_width = CLOSE[2]             # about 3x; wider would shrink what the net made
         self.shown = self.first_pts = self.source = self.clock = None
+        self.waiting = None                     # the next picture, its time, and its time for the engine: taken early
         self.wish = deque()                     # what the pilot asked for, carried out between two frames
         self.frames, self.governed, self.slow_since = 0, True, None
         self.widest = None                      # working width before it was made smaller
@@ -201,7 +204,7 @@ class Session:
         t0 = time.perf_counter()
         failed = ''
         try:
-            result = engine.process(frame, self._taken(pts))
+            result = engine.process(frame, self.clock[2] if self.clock is not None and self.clock[0] == pts else self._taken(pts))
         except Exception as exc:
             if self.shown is None:
                 raise                           # it never worked: stop visibly
@@ -220,8 +223,9 @@ class Session:
                 self.stages.setdefault(name, deque(maxlen=300)).append(ms)
         self.finished.append(time.monotonic())
         self.unregistered += not result.registered
-        self.numbers.update(t.id for t in result.tracks)
-        self.most = max(self.most, len(result.tracks))
+        sure = [t.id for t in result.tracks if not getattr(t, 'unsure', False)]
+        self.numbers.update(sure)
+        self.most = max(self.most, len(sure))
         if self.first_pts is None:
             self.first_pts = pts
         if self.wipe_rate and self.pts is not None:
@@ -241,6 +245,24 @@ class Session:
         self._feed(frame, still)
         self._govern()
 
+    def look_ahead(self, source):
+        """If the next picture is there before this one is done, its first step runs beside the last ones of this.
+        Whoever asks the source next gets that picture, and none is passed over for it."""
+        ask = getattr(source, 'poll', None)
+        if ask is None:
+            return
+
+        def poll(block=False):
+            waiting, self.waiting = self.waiting, None
+            return ask(block) if waiting is None else (*waiting[:2], True)
+
+        def peek():
+            if self.waiting is None and self.governed:
+                frame, pts, fresh = ask()
+                if fresh:
+                    self.waiting = frame, pts, self._taken(pts)
+            return None if self.waiting is None else (self.waiting[0], self.waiting[2])
+        source.poll, self.engine.peek = poll, peek
     def _feed(self, frame, still):
         """Measures a live feed and says in one sentence what to change about it."""
         if not getattr(self.source, 'live', False):
@@ -287,15 +309,17 @@ class Session:
         took = float(np.mean(sorted(list(self.times)[-16:])[2:-2]))
         late = lambda name: float(np.median(list(self.stages.get(name, (0.0,)))[-8:]))
         finer = engine.closer and engine.parts > 0 and not engine.finer.why
-        whole = sum(late(n) for n in ('camera', 'watch', 'tracks', 'air wait', 'picture')) + late('finer') * finer + (late('zoom') if engine.target else 0.0)
-        # The net's answer also makes the picture in the other looks and in every one of
-        # them: there taking turns saves the zoom net only, and the parts go first.
-        least = 0 if engine.turns or self.look != 'natural' else 1
-        if took > FEED_MS and finer and engine.parts > least:
+        whole = sum(late(n) for n in ('camera', 'beside', 'watch', 'tracks', 'things', 'air wait', 'picture', 'hidden')) + late('finer') * finer + (late('zoom') if engine.target else 0.0)
+        early = engine.peek is not None and engine.can
+        if early:                                       # when there is much to do, the camera's step runs beside the picture before
+            whole -= max(0.0, late('camera') - 1.0)
+        # What is extra goes first.  A movement net that rests every second picture marks 65
+        # instead of 73 of 100 movers, on eight test clips; no extra look makes up for that.
+        if took > FEED_MS and finer and engine.parts > 0:
             engine.parts, self.slow_since = engine.parts - 1, self.frames
             self.enough, self.enough_at = engine.parts, self.frames
             return
-        if engine.turns != (took > FEED_MS or engine.turns and whole > 0.8 * FEED_MS):
+        if engine.turns != (took > FEED_MS or engine.turns and whole > (0.92 if early else 0.8) * FEED_MS):
             engine.turns, self.slow_since = not engine.turns, self.frames
             return
         if self.frames - self.enough_at > AGAIN:
@@ -330,7 +354,7 @@ class Session:
         r = self.result
         if r is None or not r.tracks:
             return self.notice('No movers seen to follow')
-        order = sorted(t.id for t in r.tracks)
+        order = sorted(t.id for t in r.tracks if not getattr(t, 'unsure', False)) or sorted(t.id for t in r.tracks)
         now = self.engine.target[1] if self.engine.target and self.engine.target[0] == 'track' else 0
         self.follow(next((n for n in order if n > now), order[0]))
 
@@ -340,7 +364,13 @@ class Session:
         if r is None:
             return
         reach = 0.02 * r.raw.shape[1]
-        near = [(math.hypot(t.x - x, t.y - y) - 0.5 * t.size, t.id) for t in r.tracks]
+        def off(t):
+            if getattr(t, 'box', ()):
+                return math.hypot(max(abs(t.x - x) - 0.5 * t.box[0], 0.0), max(abs(t.y - y) - 0.5 * t.box[1], 0.0))
+            return math.hypot(t.x - x, t.y - y) - 0.5 * t.size
+        near = [(off(t), t.id) for t in r.tracks] or [(math.inf, 0)]
+        if min(near)[0] >= reach:                       # nothing shown there: perhaps something the judge does not believe
+            near = [(off(t), t.id) for t in r.rest]
         if near and min(near)[0] < reach:
             self.follow(min(near)[1])
         else:
@@ -356,7 +386,7 @@ class Session:
                    'movers': [{'number': t.id, 'x': t.x, 'y': t.y, 'size': t.size, 'pixels_per_second': [t.vx, t.vy]} for t in r.tracks],
                    'movers_are_in': 'pixels of picture.png, which can be smaller than raw.png',
                    'meaning': 'raw.png is the decoded frame, untouched. picture.png is made from it and up to four earlier '
-                              'frames; close.png from eight frames. Nets choose the weights; every value is a weighted mean '
+                              'frames; close.png from nine frames and what it showed before. Nets choose the weights; every value is a weighted mean '
                               'of decoded pixels followed by a curve, held close to the range of the pixels around it. '
                               'view.png is the window.'}
         images = {'raw': s.decoded, 'picture': r.image, 'close': None if r.zoom is None else r.zoom.image,
@@ -378,6 +408,7 @@ class Session:
 
 class View:
     def __init__(self):
+        self.said = []                          # where names stand in the present picture
         self.buttons, self.video, self.inset = [], (0, 0, 1, 1), None
         self.low = False
 
@@ -439,14 +470,22 @@ class View:
             view = canvas[ry:ry + rh, rx:rx + rw]
             view[:] = view // 2
         followed = s.engine.target[1] if s.engine.target and s.engine.target[0] == 'track' else None
+        guess = getattr(r, 'guess', None)
+        unseen = r.unseen if guess is None or guess.state != 'hidden' or not s.marks else None      # one of the two is enough
         if s.marks and then is None:
             part = canvas[ry:ry + rh, rx:rx + rw]       # marks end where the picture ends
-            for t in r.tracks:
-                self._mark(part, w, u, t, t.id == followed, big)
+            self._probable(part, rw / w, u, guess)
+            self.said = []
+            for t in sorted(r.tracks, key=lambda t: t.id != followed):
+                if getattr(t, 'unsure', False) and t.id != followed:       # may be a wave, a leaf, a lamp post
+                    k = rw / w
+                    cv2.circle(part, (int((t.x + 0.5) * k), int((t.y + 0.5) * k)), max(3, round(4.0 * u)), SECONDARY, -1, cv2.LINE_AA)
+                else:
+                    self._mark(part, w, u, t, t.id == followed, big)
         if found is not None and s.mode != 'raw':
             self._rings(canvas, rect, w, u, found, went)
         if then is None and s.mode != 'raw':
-            self._last_seen(canvas, rect, w, u, r.unseen)
+            self._last_seen(canvas, rect, w, u, unseen)
         if close is not None:
             if not big:
                 side = int(min(rw, rh) * 0.46)
@@ -457,7 +496,7 @@ class View:
                         self.low = False
                 top = ry + rh - side - int(14 * u) if self.low else ry + int(14 * u)
                 self.inset = (rx + rw - side - int(14 * u), top, side, side)
-            self._close(canvas, u, s, close, followed, big, dim, r.unseen)
+            self._close(canvas, u, s, close, followed, big, dim, unseen)
             if s.mode != 'raw':
                 k = rw / w
                 a = int(max(6, close.width * k / 2))
@@ -468,9 +507,17 @@ class View:
         if shown.failed:
             after = chip(canvas, 'NOT WORKED ON, PICTURE UNTOUCHED', after, ry + 12 * u, 22 * u, RED)
         if s.marks and not big and (r.tracks or r.registered and not shown.failed):      # without the camera nothing can be said
-            n = len(r.tracks)
+            n = sum(not getattr(t, 'unsure', False) for t in r.tracks)
+            m = len(r.tracks) - n
+            named = Counter(t.name for t in r.tracks if getattr(t, 'name', '') and not getattr(t, 'unsure', False))
+            other = n - sum(named.values())
             none = 'No movers seen, too dark for most' if r.raw[::40, ::40].mean() < 60 else 'No movers seen'
-            after = chip(canvas, '%d moving' % n if n else none, after, ry + 12 * u, 22 * u, AMBER if n else SECONDARY)
+            for name, count in named.most_common(4):
+                after = chip(canvas, '%d %s' % (count, name.lower() if count == 1 else MANY.get(name, name.lower() + 's')), after, ry + 12 * u, 22 * u, AMBER)
+            if other or not named:
+                after = chip(canvas, ('%d moving' if not named else '%d other moving') % other if other else none if not m else 'None for sure', after, ry + 12 * u, 22 * u, AMBER if other else SECONDARY)
+            if m:
+                after = chip(canvas, '%d unsure' % m, after, ry + 12 * u, 22 * u, SECONDARY)
         if s.look == 'clear' and not shown.failed and r.air is not None and r.air.ground_tau[1] >= 0.12:
             chip(canvas, haze_word(r.air.ground_tau[1]), after, ry + 12 * u, 22 * u)      # last: it comes and goes
         if s.mode == 'raw':
@@ -509,6 +556,33 @@ class View:
             for colour, thick in (((20, 20, 20), max(4, round(5 * u))), (NEW, max(2, round(2 * u)))):
                 cv2.circle(canvas, (int(x), int(y)), a, colour, thick, cv2.LINE_AA)
 
+    MAYBE = 0.35                # chance from which a new mover is pointed out as perhaps the hidden one
+
+    def _probable(self, part, k, u, guess):
+        """Where a followed thing that went out of sight probably is: half of the
+        chance inside the inner line, nine tenths inside the outer one."""
+        if guess is None or guess.state != 'hidden':
+            return
+        h, w = part.shape[:2]
+        small = max(1, round(3 * u))                    # drawn at a third of the size: it is a guess and has no sharp edge
+        for share, colour, thick in ((0.9, GUESS, 2), (0.5, AMBER, 2)):
+            on = np.zeros((h // small + 1, w // small + 1), np.uint8)
+            for c in guess.region(share):
+                cv2.fillConvexPoly(on, np.round((c + 0.5) * k / small).astype(np.int32), 255)
+            on = cv2.resize(cv2.GaussianBlur(on, (0, 0), 3), (small * on.shape[1], small * on.shape[0]), interpolation=cv2.INTER_LINEAR)[:h, :w]
+            lines, _ = cv2.findContours((on > 100).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            cv2.drawContours(part, lines, -1, (20, 20, 20), max(3, round(2 * thick * u)), cv2.LINE_AA)
+            cv2.drawContours(part, lines, -1, colour, max(1, round(thick * u)), cv2.LINE_AA)
+        if guess.there and guess.chance >= self.MAYBE:      # a new mover that may be it: broken ring, and how sure
+            x, y, r = (guess.there[0] + 0.5) * k, (guess.there[1] + 0.5) * k, max(13 * u, (0.8 * guess.there[2] + 6) * k)
+            for thick, colour in ((max(3, round(4 * u)), (20, 20, 20)), (max(1, round(2 * u)), ACCENT)):
+                for turn in range(0, 360, 60):
+                    cv2.ellipse(part, (int(x), int(y)), (int(r), int(r)), turn, 0, 38, colour, thick, cv2.LINE_AA)
+            shadow_text(part, 'Maybe it, %d %%' % round(100 * guess.chance), x + r + 4 * u, y - r, 18 * u, ACCENT)
+        x, y, a = int((guess.x + 0.5) * k), int((guess.y + 0.5) * k), max(5, round(9 * u))
+        cv2.drawMarker(part, (x, y), (20, 20, 20), cv2.MARKER_CROSS, 2 * a, max(3, round(4 * u)), cv2.LINE_AA)
+        cv2.drawMarker(part, (x, y), FG, cv2.MARKER_CROSS, 2 * a, max(1, round(2 * u)), cv2.LINE_AA)
+
     def _mark(self, part, w, u, t, mine, small):
         """One mover on the picture.  In a small one the paths and numbers would lie on top of each other."""
         rh, rw = part.shape[:2]
@@ -518,21 +592,28 @@ class View:
             return
         if small:
             u *= 0.6
-        a = max(9 * u, (0.62 * t.size + 4) * k)
+        a = b = max(9 * u, (0.62 * t.size + 4) * k)
+        name = getattr(t, 'name', '')
+        if getattr(t, 'box', ()):
+            a, b = (max(9 * u, (0.54 * v + 3) * k) for v in t.box)
         colour = ACCENT if mine else AMBER
         if len(t.trail) > 3 and (mine or not small):
             line = np.array([[(p[0] + 0.5) * k, (p[1] + 0.5) * k] for p in t.trail]).round().astype(np.int32)
             cv2.polylines(part, [line.reshape(-1, 1, 2)], False, colour, 1, cv2.LINE_AA)
-        arm = 0.45 * a
+        arm = 0.45 * min(a, b)
         for sx in (-1, 1):
             for sy in (-1, 1):
-                px, py = int(round(x + sx * a)), int(round(y + sy * a))
+                px, py = int(round(x + sx * a)), int(round(y + sy * b))
                 for dx, dy in ((-sx * arm, 0), (0, -sy * arm)):
                     end = int(round(px + dx)), int(round(py + dy))
                     cv2.line(part, (px, py), end, (20, 20, 20), max(3, round(4 * u)), cv2.LINE_AA)
                     cv2.line(part, (px, py), end, colour if not t.coasting else SECONDARY, max(2, round(2 * u)), cv2.LINE_AA)
         if not small:
-            shadow_text(part, str(t.id), x + a + 3 * u, y - a - 12 * u, 20 * u, colour)
+            text = '%s %d' % (name, t.id) if name else str(t.id)
+            at = x + a + 3 * u, y - b - 12 * u, 11 * u * len(text), 20 * u
+            if all(abs(at[0] - q[0]) > max(at[2], q[2]) * 0.9 or abs(at[1] - q[1]) > at[3] for q in self.said):     # in a flock names would hide each other
+                self.said.append(at)
+                shadow_text(part, text, at[0], at[1], 20 * u, colour)
 
     @staticmethod
     def _last_seen(canvas, rect, w, u, unseen):
@@ -569,7 +650,8 @@ class View:
             canvas[y:y + side, x:x + side] //= 2
         cv2.rectangle(canvas, (x, y), (x + side - 1, y + side - 1), RED if close.lost else (ACCENT if followed else FG), max(1, round(1.5 * u)))
         times = side / (close.width * self.whole / s.frame.shape[1])       # against the whole picture filling the window
-        name = close.note or ('Mover %d' % followed if followed else 'Close view')
+        kind = next((t.name for t in s.result.tracks if t.id == followed and getattr(t, 'name', '')), 'Mover')
+        name = close.note or ('%s %d' % (kind, followed) if followed else 'Close view')
         size = (28 if close.lost else 20) * u
         chip(canvas, '%s, %.1fx' % (name, times), x + 8 * u, y + side - 1.75 * size - 8 * u, size, RED if close.lost else FG)
         if unseen is not None:
@@ -615,7 +697,10 @@ class View:
             for name, word in (('air', 'Haze'), ('watch', 'Movement'), ('zoom', 'Zoom')):
                 half = s.engine.turns and (name == 'zoom' or name == 'watch' and s.look == 'natural')
                 no_net = 'off, measured as in Clear Air' if name == 'air' and s.engine.air == 'measured' else 'not used for this picture'
-                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, no_net), ', every second picture' * half))
+                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, no_net), ', every second picture' * half + ', the one for the dark' * (name == 'watch' and v.settings.get('eye') == 'for the dark')))
+            off = ['%s %s' % (word, state) for word, state in (('finder', v.settings.get('beside', {}).get('finder')), ('naming net', v.settings.get('beside', {}).get('names'))) if state not in (None, 'on')]
+            if off:
+                lines.append('No names: ' + ', '.join(off))
             tiny = v.settings.get('tiny movers')
             if tiny is not None:
                 lines.append('Tiny movers: %s' % ('%d of 4 parts at a time' % tiny if isinstance(tiny, int) else 'not looked for, ' + tiny))
@@ -644,6 +729,7 @@ class Controls:
     def __init__(self, session, view, source=None):
         self.s, self.view, self.source = session, view, source
         session.source = source
+        session.look_ahead(source)
         self.quit, self.dirty, self.canvas = False, True, None
         self.actions, self.drag = 0, False
         self.before_raw = 'done'
@@ -780,6 +866,7 @@ def summarise(session, source, started, extra):
            'pictures_not_worked_on': session.failures, 'last_failure': session.last_failure,
            'nets': {n: {'chosen': net.kind, 'measured': net.report} for n, net in session.engine.nets.items()},
            'nets_last_ran_on': {} if session.result is None else session.result.settings.get('nets', {}),
+           'finder_and_names': dict(session.engine.beside), 'troubles': {k: {'times': n, 'first': why} for k, (n, why) in session.engine.troubles.items()},
            'feed': None if session.meter is None else session.meter.words(), 'feed_advice': session.advised,
            'gpu_path': session.engine.ops.name, 'gpu_warning': session.engine.warning,
            'saved': session.saver.saved, 'save_error': session.saver.error}

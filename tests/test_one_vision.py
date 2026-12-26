@@ -7,6 +7,7 @@ come from the arithmetic around them.
 import io
 import math
 import sys
+import shutil
 import tempfile
 import threading
 import time
@@ -130,15 +131,17 @@ class Arithmetic(unittest.TestCase):
 
     def test_sizes_of_the_answers(self):
         for name, (net, x, _, results) in coreml.parts().items():
-            if name.startswith('watch'):
+            if name.startswith(('watch', 'dark')):      # the movement net, and the one for the dark
                 x = torch.rand(1, 5, 64, 96), torch.rand(1, 6, 32, 48)
+            if name.startswith('zoom2'):                # in tests/test_one_vision_sheet.py
+                continue
             if name.startswith('zoom'):
                 x = torch.rand(1, 8, 64, 64), torch.rand(1, 32, 32, 32)
             with torch.no_grad():
                 out = net(*x)
             self.assertEqual(len(out), len(results))
             want = {'air': [(1, 2, 68, 120), (1, 5, 1, 1)], 'watch': [(1, 6, 16, 24), (1, 20, 16, 24)],
-                    'zoom': [(1, 32, 32, 32), (1, 200, 32, 32)]}[name.split('_')[0]]
+                    'zoom': [(1, 32, 32, 32), (1, 200, 32, 32)]}[name.split('_')[0].replace('dark', 'watch')]
             self.assertEqual([tuple(o.shape) for o in out], want)
 
 
@@ -209,6 +212,27 @@ class Alignment(unittest.TestCase):
         self.assertLessEqual(len(h.past), 19)
         h.add(None, y, c, 1.0, None)
         self.assertEqual(len(h.past), 1)
+
+    def test_three_neighbours_are_averaged_once_where_the_ground_lies(self):
+        """The camera slides, the exposure changes, every picture has grain of its own: what is laid down is the ground, with less grain."""
+        torch.manual_seed(3)
+        h, ground, step = History(Plain(CPU)), 0.3 + 0.2 * torch.rand(1, 1, 24, 40), np.array([[1, 0, 2.0], [0, 1, 0.0], [0, 0, 1]])
+        ground = torch.nn.functional.interpolate(ground, scale_factor=8, mode='bicubic', align_corners=False)
+        clean = lambda i, bright: bright * ground[..., 64:128, 64 - 2 * i:192 - 2 * i]
+        for i, bright in enumerate((1.0, 1.0, 1.2, 1.1, 1.0)):
+            h.add(None, clean(i, bright) + 0.02 * torch.randn(1, 1, 64, 128), torch.zeros(1, 2, 32, 64), i / 30.0, step if i else None)
+            for p, light in zip(h.past, (1.0, 1.0, 1.2, 1.1, 1.0)[i::-1]):
+                p.light = light / bright, 0.0
+            h.three()
+        self.assertIsNone(h.past[0].three)                              # nobody has seen what comes after it
+        p = h.past[2]                                                   # the bright one, with its neighbours
+        off = lambda v: float((v.float() - clean(2, 1.2))[..., 8:-8, 8:-8].std())
+        self.assertLess(off(p.three[0]), 0.75 * off(p.y))
+        self.assertLess(abs(float((p.three[0].float() - clean(2, 1.2))[..., 8:-8, 8:-8].mean())), 0.002)
+        chosen = h.pick((0, 1, 2))
+        ys, _ = h.lay(chosen, 2)
+        now = lambda k: float((ys[k:k + 1] - clean(4, 1.0))[..., 8:-8, 16:-16].std())
+        self.assertLess(now(2), 0.8 * now(1))
 
     def test_moves_add_up(self):
         h = History(Plain(CPU))
@@ -386,7 +410,7 @@ class Engine(SmallExamples):
             e.turns, e.width, asked = True, 160, {'watch': [], 'zoom': []}
             for n, kept in asked.items():
                 ask = e.nets[n]
-                e.nets[n] = mock.Mock(side_effect=lambda *x, k=kept, n=ask: (k.append(e.frames), n(*x))[1], used=ask.used, beside=ask.beside)
+                e.nets[n] = mock.Mock(side_effect=lambda *x, k=kept, n=ask: (k.append(e.frames), n(*x))[1], used=ask.used, quick=lambda shape: False, beside=ask.beside)
             wide, at = picture(384, 900, seed=4), []
             for i in range(8):
                 r = e.process(np.ascontiguousarray(wide[:, 4 * i:4 * i + 640]), i / 30.0)
@@ -404,7 +428,7 @@ class Engine(SmallExamples):
         for look in ('natural', 'night'):
             e, got[look] = self.engine(look=look), []
             ask = e.nets['watch']
-            listen = mock.Mock(side_effect=lambda *x, k=got[look], n=ask: (k.append([v.clone() for v in x]), n(*x))[1], beside=ask.beside)
+            listen = mock.Mock(side_effect=lambda *x, k=got[look], n=ask: (k.append([v.clone() for v in x]), n(*x))[1], quick=lambda shape: False, beside=ask.beside)
             listen.used = ask.used
             e.nets['watch'] = listen
             for i in range(4):
@@ -516,12 +540,34 @@ class Engine(SmallExamples):
             self.assertGreater(r.image.mean() / f.mean(), low)
             self.assertLess(r.image.mean() / f.mean(), high)
 
+    def test_in_the_dark_the_movement_net_for_the_dark_looks(self):
+        with tempfile.TemporaryDirectory() as d:
+            for f in Folder.get().glob('*.pt'):
+                shutil.copy(f, d)
+            shutil.copy(Path(d) / 'watch.pt', Path(d) / 'dark.pt')
+            e = OneVision('cpu', folder=d, look='natural')
+            asked = {n: mock.Mock(side_effect=e.nets[n], used='', quick=lambda shape: False, beside=e.nets[n].beside) for n in ('watch', 'dark')}
+            e.nets.update(asked)
+            e.closer = False
+            f = picture().astype(np.float32)
+            f, eyes = f / f.mean(), []
+            for i, level in enumerate((70, 60, 55, 54, 46, 45, 55, 56, 65, 70)):         # between the two bounds it stays as it was
+                e.process(np.clip(f * level, 0, 255).astype(np.uint8), i / 30.0)
+                eyes.append(e.eye)
+            self.assertEqual(eyes, ['watch'] * 4 + ['dark'] * 4 + ['watch'] * 2)
+            self.assertEqual([asked[n].call_count for n in ('watch', 'dark')], [6, 4])
+            self.assertEqual(tuple(asked['dark'].call_args[0][0].shape[:2]), (1, len(watch.LAGS)))
+            e.close()
+        e = self.engine(look='natural')                                 # without that net the usual one goes on
+        e.process(picture() // 8, 0.0)
+        self.assertEqual(e.eye, 'watch')
+
     def test_the_nets_are_given_what_they_were_trained_on(self):
         """``make_clips`` and ``make_zoom`` keep video-range planes of 0..255; the training divides by 255."""
         e, got = self.engine(look='natural'), {}
         for name in ('watch', 'zoom'):
             ask = e.nets[name]
-            e.nets[name] = mock.Mock(side_effect=lambda *x, n=name, a=ask: (got.__setitem__(n, [v.clone() for v in x]), a(*x))[1], used='', beside=ask.beside)
+            e.nets[name] = mock.Mock(side_effect=lambda *x, n=name, a=ask: (got.__setitem__(n, [v.clone() for v in x]), a(*x))[1], used='', quick=lambda shape: False, beside=ask.beside)
         f = picture()
         f[100:200, 100:200] = (40, 60, 220)
         e.look_at(150, 150)
@@ -548,7 +594,7 @@ class Engine(SmallExamples):
     def test_the_movement_net_is_told_how_the_colour_changed(self):
         e, got = self.engine(look='natural'), []
         ask = e.nets['watch']
-        e.nets['watch'] = mock.Mock(side_effect=lambda *x: (got.append(x[1].clone()), ask(*x))[1], used='', beside=ask.beside)
+        e.nets['watch'] = mock.Mock(side_effect=lambda *x: (got.append(x[1].clone()), ask(*x))[1], used='', quick=lambda shape: False, beside=ask.beside)
         for i in range(18):                                             # redder from frame to frame, no brighter
             e.process(np.clip(picture() + np.array([0, -0.51, 1.0]) * 2 * i, 0, 255).astype(np.uint8), i / 30.0)
         early, late = (float(got[-1][0, k].mean()) * 255 for k in (3, 5))
@@ -731,7 +777,9 @@ class Engine(SmallExamples):
 
     def test_what_is_hidden_or_was_never_more_than_ground_is_not_held(self):
         for case in (dict(gone=14), dict(ground_only=True)):
-            self.assertEqual(self.look_hold(**case)[-1][:2], (True, 'TARGET LOST'))
+            lost, note = self.look_hold(**case)[-1][:2]          # lost; where it may be is shown as a guess and called one
+            self.assertTrue(lost)
+            self.assertRegex(note, r'^TARGET LOST$|^HIDDEN \d+ s, A GUESS$')
 
     def test_two_that_look_alike_are_not_told_apart(self):
         e = self.engine(look='natural')
@@ -954,6 +1002,23 @@ class GpuSteps(unittest.TestCase):
                 kernels.verify(kernels.Fused(CPU, Broken()))
 
 
+@unittest.skipUnless(sys.platform == 'darwin' and torch.backends.mps.is_available(), 'needs an Apple GPU')
+class Shortcut(unittest.TestCase):
+    def test_the_movement_net_answers_the_same_through_the_shortcut(self):
+        from one_vision_run import Net
+        ops, net = kernels.Fused('mps'), Net('watch', 'mps')
+        if not net.quick((1, 5, 1088, 1920)):
+            self.skipTest('no Core ML with shared memory here')
+        rng = torch.Generator().manual_seed(3)
+        ys = (torch.rand(5, 1, 1088, 1920, generator=rng) * 200 + 20).to('mps')
+        cs = (torch.rand(5, 2, 544, 960, generator=rng) * 40 - 20).to('mps')
+        (cue, share), (quick, shares) = net(*ops.asked(ys, cs)), net.given(ops.seen(ys, cs))
+        self.assertIsInstance(quick, np.ndarray)
+        self.assertLess(np.abs(cue.cpu().numpy() - quick).max(), 0.02)
+        self.assertLess(float((share - shares).abs().max()), 0.02)
+        self.assertFalse(net.quick((1, 5, 544, 960)))
+
+
 class Air(unittest.TestCase):
     """The haze net corrects Clear Air, on Clear Air's own terms."""
 
@@ -1049,9 +1114,11 @@ class Window(SmallExamples):
         self.assertEqual((e.parts, e.turns), (app.PARTS, False))
         run(5, 12)                                      # 41 ms with two: fewer parts, everything else as it was
         self.assertEqual((e.parts, e.turns, s.widest), (1, False, None))
-        run(5, 15)                                      # one is kept, the nets take turns instead
-        self.assertEqual((e.parts, e.turns, s.widest), (1, True, None))
-        run(5, 15, 120, 'clear')                        # there the net is needed for every picture
+        run(5, 15)                                      # none is kept: a net that rests loses more than they find
+        self.assertEqual((e.parts, e.turns, s.widest), (0, False, None))
+        run(5, 30, 60)
+        self.assertEqual((e.parts, e.turns, s.widest), (0, True, None))
+        run(5, 15, 120, 'clear')
         self.assertEqual((e.parts, s.widest), (0, None))
         run(5, 3, 100)
         self.assertLess(e.parts, app.PARTS)                     # what was too much a moment ago is not tried again at once
