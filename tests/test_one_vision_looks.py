@@ -48,6 +48,13 @@ class Looks(unittest.TestCase):
         self.assertEqual(sorted(r[:, 0].tolist()), [200, 205, 400])
         self.assertTrue((np.diff(r[:, 5]) <= 0).all())
 
+    def test_an_unsure_large_cue_wipes_nothing_out(self):
+        usual = np.array([row(200, 200, 4, 0, 29, 0.91), row(206, 230, 4, 0, 21, 0.5)])
+        got = L.one_each(usual, np.array([row(203, 215, 4, 0, 95, 0.22)]))
+        np.testing.assert_array_equal(got, usual)                   # as it was
+        got = L.one_each(usual, np.array([row(203, 215, 4, 0, 95, 0.95)]))
+        self.assertEqual(got[:, 4].tolist(), [95])                  # a sure one still makes one mark of the parts
+
     def test_without_a_large_thing_nothing_changes(self):
         usual = np.array([row(160, 200, 3.8, 0.1, 20, 0.95)])
         np.testing.assert_array_equal(L.one_each(usual, np.zeros((0, 6))), usual)

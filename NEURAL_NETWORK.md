@@ -78,18 +78,19 @@ The made-up scenes only hold things that slide along stiffly. Real people swing 
 
 | Public recording | Moving people and balls that got a mark |
 | --- | --- |
-| Camera nearly still, players near | 84 of 100 |
-| Pitch between palms | 60 of 100 |
-| Camera pans quickly | 48 of 100 |
-| Wide pitch, camera flies slowly | **34 of 100** |
-| **All four together** | **60 of 100** |
-| Of these, 48 to 96 pixels tall | **30 of 100** |
-| Of these, 96 to 192 pixels tall | 64 of 100 |
-| Of these, larger | 86 of 100 |
+| Camera nearly still, players near | 85 of 100 |
+| Pitch between palms | 63 of 100 |
+| Camera pans quickly | 51 of 100 |
+| Wide pitch, camera flies slowly | **46 of 100** |
+| **All four together** | **64 of 100** |
+| Of these, 48 to 96 pixels tall | **35 of 100** |
+| Of these, 96 to 192 pixels tall | 69 of 100 |
+| Of these, larger | 88 of 100 |
 
-- A runner near the camera often gets several marks (head, shirt, feet): 12 too many in a picture of the first recording.
-- Three to four marks in a picture stand where nothing moves, most of them left behind for a moment.
-- The second look at the card marked 43 of 100 of these players in the 4K original. Its threshold had been set on made-up scenes. It now marks 71.
+- A runner near the camera often gets several marks (head, shirt, feet): 14 too many in a picture of the first recording.
+- About four marks in a picture stand where nothing moves, most of them left behind for a moment.
+- The second look at the card marked 43 of 100 of these players in the 4K original. Its threshold had been set on made-up scenes. With a lower one it marks 71, and with the next point 86.
+- One fault was in the app, not in the net. The look at a quarter of the size sometimes guesses "something large here", and that guess wiped out players the net had already seen. A guess now gives way to a surer mark. All four together went from 60 to 64, the wide pitch from 34 to 46. The price is one more double mark in a picture and 0.4 more on nothing. The fault was found on one of these recordings, so part of the gain may be luck: on three other recordings the rule changed almost nothing (67 of 100 before and after).
 
 This is why the next training uses real people.
 
@@ -111,7 +112,7 @@ They tested fourteen goals. Each goal was explored twice, then a different model
 | **Tiny movers.** In a hover the net also looks at two quarters of the frame, twice as large. | 74 of 100 movers of 2 to 6 pixels found. Before: 62. False marks the same, 4 in 42 scenes. |
 | **Not seen for N s.** A followed mover that disappears leaves a thin ring where it was last seen, and the seconds count. | Does not guess. |
 | **Feed check.** The window says when the live picture itself is too poor for small movers. | Tested with files of known data rate. |
-| **Second look at the card.** After landing a separate program goes through the 4K recording and makes a review video of what moved. | 23 more of 100 movers followed than live. On a real 4K football recording it lists 71 of 100 running players. |
+| **Second look at the card.** After landing a separate program goes through the 4K recording and makes a review video of what moved. | 23 more of 100 movers followed than live. On a real 4K football recording it marks 86 of 100 running players. |
 
 What did not make it, and why:
 

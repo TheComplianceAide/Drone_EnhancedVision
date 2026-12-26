@@ -23,6 +23,9 @@ LARGE = 40.0                    # from this size on, in pixels, the small pictur
 PAD = 32                        # the net halves its cells of four up to three times
 
 
+SURE = 0.35                     # certainty from which a large cue stands for the parts seen in it
+
+
 def small(luma, chroma, k=SHRINK):
     """What the net is given, ``k`` times smaller, filled up at the right and below."""
     def filled(least):
@@ -48,7 +51,9 @@ def grown(rows, shape, k=SHRINK, least=LARGE):
 def one_each(usual, large):
     """The cues of both looks, the surest first.  Of a large thing one cue is
     left: what the usual look saw of it, parts that go the same way inside its
-    body, are the same thing.  What goes another way there is its own."""
+    body, are the same thing.  What goes another way there is its own.  A large
+    cue that is not ``SURE`` gives way to a surer one inside it: on a real pitch
+    such guesses wiped out the marks of every fourth player."""
     usual = np.asarray(usual, dtype=np.float64).reshape(-1, 6)
     if not len(large):
         return usual
@@ -58,10 +63,12 @@ def one_each(usual, large):
     for c in large[np.argsort(-large[:, 5], kind='stable')]:
         if any(np.hypot(c[0] - o[0], c[1] - o[1]) < 0.5 * max(c[4], o[4]) and along(c, o) for o in stay):
             continue
+        inside = (np.hypot(usual[:, 0] - c[0], usual[:, 1] - c[1]) < 0.6 * c[4]) & along(usual, c) if len(usual) else keep
+        if c[5] < SURE and (usual[inside & keep, 5] > c[5]).any():
+            continue            # a guess at a large thing may not wipe out what the usual look sees
         stay.append(c)
-        if len(usual):
-            keep &= ~((np.hypot(usual[:, 0] - c[0], usual[:, 1] - c[1]) < 0.6 * c[4]) & along(usual, c))
-    r = np.concatenate([usual[keep], np.array(stay)])
+        keep &= ~inside
+    r = np.concatenate([usual[keep], np.array(stay).reshape(-1, 6)])
     return r[np.argsort(-r[:, 5], kind='stable')]
 
 

@@ -90,7 +90,7 @@ def moving(fr, i):
 
 def truth(a):
     said = {Path(k).stem: v for k, v in pickle.loads(Path(a.outlines).read_bytes()).items()}
-    for name in PLACES:
+    for name in a.only.split(',') if a.only else PLACES:
         if name not in said:
             print('NOTE no outlines for', name)
             continue
@@ -229,7 +229,7 @@ if __name__ == '__main__':
     p.add_argument('--runs')
     p.add_argument('--net', action='append', default=[], help='name=file, more than once to compare')
     p.add_argument('--parts', type=int, default=2, help='of the closer look')
-    p.add_argument('--only', help='clips, with commas')
+    p.add_argument('--only', help='clips, with commas, in place of the four of the exam: for choosing rules, take others')
     a = p.parse_args()
     if a.out:
         Path(a.out).mkdir(parents=True, exist_ok=True)

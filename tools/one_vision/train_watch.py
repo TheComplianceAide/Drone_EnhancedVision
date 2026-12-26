@@ -18,7 +18,7 @@ FAINT = 8.0         # change of the picture by a mover, over the noise there: be
 
 
 class Clips:
-    def __init__(self, folders, seed, gaps=0.1, often=0.0, faint=FAINT):
+    def __init__(self, folders, seed, gaps=0.1, often=0.0, faint=FAINT, real=None):
         self.faint = faint
         self.gaps = gaps            # share of pieces with a short or gappy past, as after a start
         self.seen, self.true = Rows(folders, 'seen'), Rows(folders, 'true')
@@ -28,6 +28,14 @@ class Clips:
         # ``often``: how much more often clips of fast flight are drawn.  It takes pieces away from hover and slow flight.
         often = 1.0 + often * (speed > 3.0)
         self.odds = often / often.sum()
+        # ``real``: which share of the pieces comes from the sets of real recordings
+        # (folders named true-*), however many scenes each kind has.
+        if real is not None:
+            of = np.repeat([Path(d).name.startswith('true') for d in folders.split(',')], [len(k) for k in self.seen.parts])
+            if of.all() or not of.any():
+                raise SystemExit(f'a share of real scenes was asked for, and all or none of the sets are real: {folders}')
+            for kind, share in ((of, real), (~of, 1.0 - real)):
+                self.odds[kind] *= share / self.odds[kind].sum()
         self.rng = np.random.default_rng(seed)
 
     def batch(self, b, size):
@@ -189,7 +197,7 @@ def curve(rows):
 
 
 def source(a, seed):
-    return Clips(a.train, seed, faint=a.faint), a.batch, a.size
+    return Clips(a.train, seed, faint=a.faint, real=a.real), a.batch, a.size
 
 
 def main():
@@ -198,6 +206,7 @@ def main():
     p.add_argument('--rounds', type=int, default=60, help='scoring: eight pieces of 352 x 352 each')
     p.add_argument('--faint', type=float, default=FAINT, help='how much a mover must change the picture, over the noise there, to be asked for')
     p.add_argument('--faint-held', type=float, default=FAINT, help='the same for scoring: one figure for nets that are to be compared')
+    p.add_argument('--real', type=float, help='share of the pieces taken from the sets named true-*; without it every scene counts the same')
     a = p.parse_args()
 
     def score(net):

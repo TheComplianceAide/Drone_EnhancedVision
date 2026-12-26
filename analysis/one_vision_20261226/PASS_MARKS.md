@@ -38,5 +38,12 @@ stands and 4.6 further marks on something already marked.
 | 9 | The same net, marks 1, 5 and 6 above | Hold as written |
 
 A net trained on real scenes replaces the present one only if 8 and 9 hold.
+**Added at 03:20 UTC, still before any new net was scored.** One rule of the app
+changed: an unsure large cue no longer wipes out surer marks inside it. With it
+the present net marks 64 % of the 533, with 3.9 marks per picture on nothing,
+0.7 on what stands and 5.6 further ones. Old and new nets are all scored with
+this rule. Mark 8 therefore asks for 79 %, not 75, with no more than 4.6 marks
+on nothing and on what stands together.
+
 Which run is scored is decided on the held-out real scenes (`true-held`, 24
 clips by authors who are in no other set) together with the held-out made ones.
