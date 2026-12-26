@@ -12,6 +12,8 @@ import torch.nn.functional as F
 from one_vision_air import Block, conv, twice
 
 LAGS = (0, 1, 3, 8, 16)         # frames back
+DARK = (0, 2, 4, 8, 15)         # the same in the dark, where one picture says little: each but the first is averaged with its
+                                # two neighbours (``History.three``), so the net sees 13 pictures
 CELL = 4                        # picture pixels per cell of the answer
 INPUTS = 16 * len(LAGS) + 4 * 6
 

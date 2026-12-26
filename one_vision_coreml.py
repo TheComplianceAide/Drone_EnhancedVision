@@ -42,7 +42,7 @@ class Watch(nn.Module):
         return torch.cat([torch.sigmoid(cue[:, :1]), cue[:, 1:]], 1), share
 
 
-NAMES = ('air', 'watch', 'watch_720', 'zoom', 'zoom_224', 'zoom2', 'zoom2_224')
+NAMES = ('air', 'watch', 'watch_720', 'dark', 'dark_720', 'zoom', 'zoom_224', 'zoom2', 'zoom2_224')
 
 
 def parts(folder=None, names=NAMES):
@@ -55,8 +55,8 @@ def parts(folder=None, names=NAMES):
         return net.eval()
     n = len(zoom.LAGS)
 
-    def watching(h, w):
-        net = watch.WatchNet().eval() if folder is None else watch.of(torch.load(Path(folder) / 'watch.pt', map_location='cpu', weights_only=True)['net'])
+    def watching(h, w, name='watch'):
+        net = watch.WatchNet().eval() if folder is None else watch.of(torch.load(Path(folder) / f'{name}.pt', map_location='cpu', weights_only=True)['net'])
         return (Watch(net), (torch.rand(1, len(watch.LAGS), h, w), torch.rand(1, 6, h // 2, w // 2) - 0.5),
                 ('seen',), ('cues', 'shares'))
 
@@ -72,6 +72,8 @@ def parts(folder=None, names=NAMES):
         'air': lambda: (load(air.AirNet(), 'air'), (torch.rand(1, 3, *air.INPUT), 2 * torch.rand(1, *air.GUESS) - 1), ('picture', 'guess'), ('maps', 'numbers')),
         'watch': lambda: watching(*FRAME),
         'watch_720': lambda: watching(*SMALLER),
+        'dark': lambda: watching(*FRAME, 'dark'),
+        'dark_720': lambda: watching(*SMALLER, 'dark'),
         'zoom': lambda: zooming(WINDOW),
         'zoom_224': lambda: zooming(NARROW),
         'zoom2': lambda: zooming2(WINDOW),
@@ -203,7 +205,7 @@ def convert(name, module, inputs, names, results):
     kinds = {n: build.mb.placeholder(shape=tuple(x.shape), dtype=types.fp16) for n, x in zip(names, packed(module, inputs))}
     program = Program()
     with Function(kinds, opset_version=ct.target.macOS15) as body:
-        made = getattr(build, name.split('_')[0])(module, *(build.mb.cast(x=body.inputs[n], dtype='fp32') for n in names))
+        made = getattr(build, {'dark': 'watch'}.get(name.split('_')[0], name.split('_')[0]))(module, *(build.mb.cast(x=body.inputs[n], dtype='fp32') for n in names))
         # In and out in half precision, the Neural Engine's own.
         body.set_outputs([build.mb.cast(x=v, dtype='fp16', name=n) for n, v in zip(results, made)])
         program.add_function('main', body)

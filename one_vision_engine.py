@@ -67,6 +67,7 @@ LONG = 32                       # frames in a pixel of the night look, at most; 
 # of 20 dim walkers that one frame shows this lost 2, Fable View's strongest 13.
 TRUST, DOUBT, STEEP, USUAL, QUIET = -0.293, 0.323, 5.5, 5.0, 0.15
 GHOST = 1.0, 5.0                # an older picture may differ by so many levels, or so many times what is usual here
+DIM = 52.0, 58.0                # mean brightness of the picture, 0 to 255: below the first the movement net for the dark takes over, above the second it gives back
 UNSEEN = 0.5                    # seconds without a mark after which a followed mover is said not to be seen
 
 
@@ -282,13 +283,15 @@ class OneVision:
         if self.air not in ('net', 'measured'):
             raise ValueError(f'air: {self.air!r} is neither net nor measured')
         names = ('air',) * (self.air == 'net') + ('watch', 'zoom')
+        self.owl = (Path(folder) / 'dark.pt').exists()  # whether there is a movement net for the dark
+        names += ('dark',) * self.owl
         # The second zoom net if it is there, else the first.  It goes by the same name: what asks for it need not know.
         self.sheets = (Path(folder) / 'zoom2.pt').exists()
         kind = lambda n: n.replace('zoom', 'zoom2') if self.sheets else n
         self.nets = {n: Net(kind(n), self.device, folder, try_coreml=try_coreml and self.device.type == 'mps') for n in names}
         # A Core ML model has one size, so what is asked in two sizes exists twice.
         if try_coreml and self.device.type == 'mps':
-            self.nets |= {n: Net(kind(n), self.device, folder) for n in ('watch_720', 'zoom_224')}
+            self.nets |= {n: Net(kind(n), self.device, folder) for n in ('watch_720', 'zoom_224') + ('dark_720',) * self.owl}
         self.clear = SeeingAir(self.nets['air'], self.device, steady=False) if self.air == 'net' else ClearAir(self.device, steady=False)
         self.clear.keep_lights = True
         self.ops = self.clear.ops
@@ -318,6 +321,7 @@ class OneVision:
         self.closer, self.parts = True, 1               # whether tiny movers are looked for, and in how many parts of the picture (0 to 4) at a time
         self.finer, self.tiny = wide.Finer(), []        # which parts; what was seen there
         self.on = {}                                    # what each net last ran on
+        self.eye = 'watch'                              # the movement net that looks: this one, or ``dark``
         self.repeated = False                           # the last picture given was the one before it again
         self.turns = False                              # the two large nets take turns, for a chip that is too slow for both in every picture
         self.where = self.held = None                   # its place now; a followed thing when last marked: stamp, vx, vy, size
@@ -648,6 +652,9 @@ class OneVision:
             return Vision(frame, frame, [], None, self.clear.atmosphere.last, 1.0, False, np.zeros((0, 3)),
                           {'total': 1000.0 * (time.perf_counter() - start)}, {'look': self.look, 'odd': True})
         self.coarse, self.stamp, self.size = now, stamp, frame.shape
+        if self.owl:
+            light = float((now @ np.array([0.114, 0.587, 0.299], np.float32)).mean())
+            self.eye = 'dark' if light < DIM[self.eye == 'dark'] else 'watch'
         air = None
         if self.look == 'clear':
             air = self.helper.submit(self._air, whole, stamp, moved, changed)
@@ -747,7 +754,7 @@ class OneVision:
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),
                        'nets': {n: self.on.get(n, self.nets[n].used) for n in ('air', 'watch', 'zoom') if n in self.nets},
                        'beside': dict(self.beside),
-                       'sat out': 'watch' if rest else 'zoom' if view is not None and self.view is None else '',
+                       'eye': 'for the dark' if self.eye == 'dark' else 'usual', 'sat out': 'watch' if rest else 'zoom' if view is not None and self.view is None else '',
                        'tiny movers': 'switched off' if not self.closer else self.finer.why or self.parts}, stamp, motion, [] if self.judge is None else self.judge.rest, self.guess, unseen)
         self.last = (self.look, self.calm, self.width, self.target), seen
         return seen
@@ -806,7 +813,9 @@ class OneVision:
     @torch.no_grad()
     def _watch(self, y, c, motion):
         """Lays the past on the present and asks the net."""
-        chosen = self.history.pick(watch.LAGS)
+        dark = self.eye == 'dark'
+        chosen = self.history.pick(watch.DARK if dark else watch.LAGS)
+        last = self.history.pick((1,)) if dark else []  # its average is made now
         self.laid = self.dark.expected(motion) if self.look == 'night' and self.calm else None
         # The older ones the close view needs are fitted along with these: that hardly takes longer.
         far = []
@@ -814,17 +823,20 @@ class OneVision:
             far = zoom.LAGS2[-3:] if self.target[0] == 'point' or not self.turns else zoom.LAGS2[2:]
             far = self.history.pick([g - self.turns for g in far])      # taking turns, the close view follows one picture later
         try:
-            self.history.settle(chosen + [self.laid] * (self.laid is not None) + far)
+            self.history.settle(chosen + last + [self.laid] * (self.laid is not None) + far)
         finally:
             self.settled.set()
-        ys, cs = self.history.lay(chosen)
+        if dark:
+            self.history.three()
+        ys, cs = self.history.lay(chosen, 1 if dark else None)
         # A thing of 40 pixels or more is one the net knows at a quarter of its size.
-        few = self.nets['watch'].beside(*self.fast.asked(*wide.small(ys, cs)))[0] if self.detect and self.large else None
-        got, net = None, self._form('watch', (1, len(watch.LAGS), *y.shape[-2:]))
+        few = self.nets[self.eye].beside(*self.fast.asked(*wide.small(ys, cs)))[0] if self.detect and self.large else None
+        got, net = None, self._form(self.eye, (1, len(watch.LAGS), *y.shape[-2:]))
         if net.quick((1, len(watch.LAGS), *y.shape[-2:])):
             got = net.given(self.fast.seen(ys, cs))
             self.on['watch'] = net.used
-        cue, share = self._ask('watch', *self.fast.asked(ys, cs)) if got is None else got
+        cue, share = self._ask(self.eye, *self.fast.asked(ys, cs)) if got is None else got
+        self.on['watch'] = self.on.get(self.eye, 'watch') if got is None else net.used
         if self.calm:
             y, c, looks = self.fast.blend(ys, cs, no_ghosts(ys, share.float()))
         else:
@@ -883,9 +895,9 @@ class OneVision:
         return near if all(id(p) in near for p in self.history.pick(zoom.LAGS2) if p is not past[0]) else None
     def _cue(self, asked):
         """The movement net's marks for this input, the short way if there is one."""
-        net = self._form('watch', asked[0].shape)
+        net = self._form(self.eye, asked[0].shape)
         got = net.given(watch.pack(*asked)) if net.quick(asked[0].shape) else None
-        cue = (self._ask('watch', *asked) if got is None else got)[0]
+        cue = (self._ask(self.eye, *asked) if got is None else got)[0]
         return cue[0] if isinstance(cue, np.ndarray) else cue[0].float().cpu().numpy()
 
     def _look_closer(self, motion, crop):
@@ -975,7 +987,7 @@ class OneVision:
 
     def _valid(self, looks):
         if not math.isfinite(looks):
-            net = self.nets['watch']
+            net = self.nets[self.eye]
             if net.kind != net.plain:                   # one picture is lost; the next is made by PyTorch
                 net._stopped(ValueError('it gave invalid shares'))
             raise RuntimeError('the movement net gave invalid shares on the %s' % self.on['watch'])

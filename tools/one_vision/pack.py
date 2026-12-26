@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import one_vision_coreml as C       # noqa: E402
 
-NETS = 'air', 'watch', 'zoom', 'zoom2'
+NETS = 'air', 'watch', 'zoom', 'zoom2', 'dark'
 
 
 def main():

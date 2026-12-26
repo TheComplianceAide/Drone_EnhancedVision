@@ -10,7 +10,8 @@ What was built, how it was measured, and what did not work. "Before" is commit `
 4. **A followed car that is out of sight** is searched where it can have gone (`one_vision_hidden.py`).
 5. **The movement net** was taught further on real flights with movers laid in.
 6. **The zoom** is a new net with a memory that lies fixed on the ground, and the close view holds its place better.
-7. **The follow lock** no longer takes what it learned while a thing went under a tree for the thing itself, and asks for a clearer match after a gap.
+7. **A movement net for the dark** takes over when the picture is dark.
+8. **The follow lock** no longer takes what it learned while a thing went under a tree for the thing itself, and asks for a clearer match after a gap.
 
 ## Moving things, day
 
@@ -96,6 +97,19 @@ The eight tuning clips made dark (few photons, sensor noise, gain, the link): su
 | a movement net taught with night clips too | 28 % |
 | the link at 40 instead of 8 Mbit/s | 31 % |
 | both the link at 40 Mbit/s and pictures averaged | 36 % |
+| **a net for the dark, 13 pictures averaged to five (in the app)** | **32 %** |
+
+At night the movement net itself saw too little: a cue on 56 of 100 movers, against 92 by day. The steps after it lost more too (23 of those 56 ended as sure marks, by day 71 of the 92), but they cannot bring back what the net does not see. So a second movement net takes over when the picture is darker on average than 52 of 255, and gives back above 58. Each of its pictures but the newest is averaged with its two neighbours. That is made once for every picture and used while it grows old, so it costs 2 to 3 ms and the net still sees 30 pictures a second.
+
+It learned from fewer than 2,000 pieces of the owner's flights by day, made dark by chance amounts, starting from the net that had seen some night clips. After 9,000 steps it was best; after 31,000 it marked 29 instead of 32. Eight clips that nobody had used for the night, 126 movers (a first, slower form of the averaging had 24 %, 60 and 0.69 there):
+
+| At night, clips kept aside | Version of 24 December | Usual net | Net for the dark |
+| --- | --- | --- | --- |
+| Marked as sure | 24 % | 19 % | 23 % |
+| Marked at least once | 56 | 48 | 51 |
+| Sure marks on nothing, a picture | 1.36 | 0.67 | 0.55 |
+
+At dusk both nets did equally well (52 and 53 %), so there the usual one stays. A decision net taught on marks in the dark was worse than the one there is: at the same number of false marks 58 instead of 66 of 100, on flights it had not learned from (the present one knew them by day). All of this is daylight made dark by computing; no real night flight has been measured.
 
 ## Hidden cars
 

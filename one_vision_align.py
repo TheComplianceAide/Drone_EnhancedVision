@@ -47,6 +47,7 @@ class Past:
     part: tuple = (0, 0)        # column and row of ``frame`` where what is kept begins
     ground: tuple = None        # the close view's sheet it lies on: which, pixel of this frame -> its place there
     place: tuple = None         # where in the kept blocks an old one lies
+    three: tuple = None         # brightness and colour averaged with its two neighbours, for the dark
 
 
 def scaled(m, k):
@@ -346,8 +347,22 @@ class History:
         return out
 
     @torch.no_grad()
-    def lay(self, chosen):
+    def lay(self, chosen, calm=None):
         """Brightness and colour of the chosen frames as the present camera
-        would have seen them: K x 1 x H x W and K x 2 x H/2 x W/2."""
+        would have seen them: K x 1 x H x W and K x 2 x H/2 x W/2.
+        From number ``calm`` on, the average of three is taken where there is one."""
         now = self.past[0]
-        return self.ops.lay(now.y, now.c, [None if p is now else (p.y, p.c, p.back, p.light) for p in chosen], self.real)
+        of = lambda k, p: (p.y, p.c) if calm is None or k < calm or p.three is None else p.three
+        return self.ops.lay(now.y, now.c, [None if p is now else (*of(k, p), p.back, p.light) for k, p in enumerate(chosen)], self.real)
+
+    def three(self):
+        """The last frame with the ones before and after it laid on it and averaged: made once, used while it grows
+        old.  Both have to be settled."""
+        if len(self.past) < 3:
+            return
+        now, last, before = (self.past[k] for k in range(3))
+        home, (a, b) = np.linalg.inv(last.back), last.light
+        laid = [(p.y, p.c, p.back @ home, (u / a, v - u * b / a)) for p, (u, v) in ((now, (1.0, 0.0)), (before, before.light))]
+        last.three = tuple(v.mean(0, keepdim=True) for v in self.ops.lay(last.y, last.c, [None, *laid], self.real))
+        for p in list(self.past)[18:]:
+            p.three = None

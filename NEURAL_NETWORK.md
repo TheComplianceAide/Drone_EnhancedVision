@@ -137,6 +137,7 @@ What did not make it, and why:
 The figures above are those of the nets of 24 December. Since then, on the branch with the work done on the Mac:
 
 - The **movement net** is wider (3.54 million numbers) and was taught further on real flights with movers laid in.
+- In the dark a **second movement net** of the same size takes over. It gets 13 pictures averaged to five, and learned from flights made dark. It marks 23 instead of 19 of 100 movers on dark test flights, with somewhat fewer false marks.
 - The **zoom net** is a new one (4.68 million numbers). It sees nine frames and its own earlier answers, which lie on a sheet fixed to the ground.
 - A **finder** and a **naming net**, both trained by others, say what a thing is. They run beside the picture and never touch it.
 - A tiny **decision net** weighs what is known about every mark and says which to believe.

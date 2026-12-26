@@ -697,7 +697,7 @@ class View:
             for name, word in (('air', 'Haze'), ('watch', 'Movement'), ('zoom', 'Zoom')):
                 half = s.engine.turns and (name == 'zoom' or name == 'watch' and s.look == 'natural')
                 no_net = 'off, measured as in Clear Air' if name == 'air' and s.engine.air == 'measured' else 'not used for this picture'
-                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, no_net), ', every second picture' * half))
+                lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, no_net), ', every second picture' * half + ', the one for the dark' * (name == 'watch' and v.settings.get('eye') == 'for the dark')))
             off = ['%s %s' % (word, state) for word, state in (('finder', v.settings.get('beside', {}).get('finder')), ('naming net', v.settings.get('beside', {}).get('names'))) if state not in (None, 'on')]
             if off:
                 lines.append('No names: ' + ', '.join(off))

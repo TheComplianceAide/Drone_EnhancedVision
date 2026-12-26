@@ -57,5 +57,16 @@
  },
  "one_vision_things.mlpackage": {
   "bytes": 21427770
+ },
+ "dark.pt": {
+  "sha256": "93381bcb900c566ac4edf1878ed753548d3e7c141ce218c4288fb648aee57190",
+  "steps_trained": 9000,
+  "made_from": "71e22124d43053cba3784cd431c4bf131cf5cbe9e2f0ab0f9c47d110025f49f6"
+ },
+ "one_vision_dark.mlpackage": {
+  "bytes": 7111892
+ },
+ "one_vision_dark_720.mlpackage": {
+  "bytes": 7111870
  }
 }
