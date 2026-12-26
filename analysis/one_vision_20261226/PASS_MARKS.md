@@ -80,8 +80,16 @@ same pictures and through the same rules.
 On the clips held back it had looked far better: of drawn animals and tiny
 movers 46 of 100 at 0.1 false cues per megapixel, present 17. Little of that
 reaches the marks on the screen, because the tracker collects weak cues over
-several pictures anyway. The held-back figure picks a run. It It is not a result.
+several pictures anyway. The held-back figure picks a run. It is not a result.
 Every scene of the lanes: [round_one.jsonl](round_one.jsonl).
+
+**Also tried and dropped: more picture sizes.** The net reads the picture at
+full and at quarter size. With a half-size look added, real movers marked went
+from 59.5 to between 62.5 and 64.7 % on the four exam clips, but on the three
+clips kept for choosing settings (hockey, big65, car) from 64.1 down to between
+57.1 and 62.9 %. Settings are chosen on the second set, so the app keeps its two
+sizes. (These figures come from a separate set of stored looks and do not
+compare with the 61.7 % above.)
 
 ## Round two, started 26 December, 05:10 UTC
 
