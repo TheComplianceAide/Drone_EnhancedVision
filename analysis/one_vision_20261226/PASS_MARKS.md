@@ -60,3 +60,11 @@ stands and 2.2 further ones. The bars of mark 8 stay as they are: 77.3 %, and
 
 Which run is scored is decided on the held-out real scenes (`true-held`, 24
 clips by authors who are in no other set) together with the held-out made ones.
+
+## Round two, started 26 December, 05:10 UTC
+
+`one-vision-real.yml` goes on from the net `usual-1` of the first round, chosen
+by the held-back made scenes alone (58 of 100 movers at 0.1 false cues per
+megapixel; the present net 42). A quarter, a half or three quarters of each
+lesson come from the 4,064 real scenes. Which of its nets is scored on marks 8
+and 9 is decided by the held-back scenes, the real ones (`true-held`) first.

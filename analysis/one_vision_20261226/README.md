@@ -146,6 +146,8 @@ A first version of this test took everything that changed for a thing: shadows, 
 
 **Why**: everything that moved in the training was stiff. The next training uses 345 public clips of real people, vehicles and animals. What the net made from it must reach was written down first: [PASS_MARKS.md](PASS_MARKS.md).
 
+**Seen in the window**: a demo of 65 seconds with this version (before and after on two of the recordings, what is still wrong, and three pieces of the owner's own recordings) was given to the owner. It is not in the repository, because it shows the owner's footage. SHA-256 starts `c3fd0faede6a79a7`.
+
 ## 5. What the agents tried and what was left out
 
 Fourteen goals, each explored twice and then attacked by a third agent. All verdicts in their own words: [swarm_verdicts.json](swarm_verdicts.json).
