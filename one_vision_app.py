@@ -403,6 +403,8 @@ class View:
                 self._mark(part, w, u, t, t.id == followed, big)
         if found is not None and s.mode != 'raw':
             self._rings(canvas, rect, w, u, found, went)
+        if then is None and s.mode != 'raw':
+            self._last_seen(canvas, rect, w, u, r.unseen)
         if close is not None:
             if not big:
                 side = int(min(rw, rh) * 0.46)
@@ -413,7 +415,7 @@ class View:
                         self.low = False
                 top = ry + rh - side - int(14 * u) if self.low else ry + int(14 * u)
                 self.inset = (rx + rw - side - int(14 * u), top, side, side)
-            self._close(canvas, u, s, close, followed, big, dim)
+            self._close(canvas, u, s, close, followed, big, dim, r.unseen)
             if s.mode != 'raw':
                 k = rw / w
                 a = int(max(6, close.width * k / 2))
@@ -490,7 +492,25 @@ class View:
         if not small:
             shadow_text(part, str(t.id), x + a + 3 * u, y - a - 12 * u, 20 * u, colour)
 
-    def _close(self, canvas, u, s, close, followed, big, dim):
+    @staticmethod
+    def _last_seen(canvas, rect, w, u, unseen):
+        """Where a followed mover that is not seen was seen last: a broken ring on the
+        ground with nothing in it.  It says where it was and not where it is."""
+        if unseen is None or unseen.x is None:
+            return
+        rx, ry, rw, rh = rect
+        k = rw / w
+        x, y = rx + (unseen.x + 0.5) * k, ry + (unseen.y + 0.5) * k
+        if not (rx <= x < rx + rw and ry <= y < ry + rh):
+            return
+        part = canvas[ry:ry + rh, rx:rx + rw]
+        at, a = (int(x - rx), int(y - ry)), int(max(14 * u, 0.75 * unseen.size * k + 8 * u))
+        for colour, thick in (((20, 20, 20), max(4, round(5 * u))), (RED, max(2, round(2 * u)))):
+            for turn in range(0, 360, 45):
+                cv2.ellipse(part, at, (a, a), 0, turn, turn + 28, colour, thick, cv2.LINE_AA)
+        shadow_text(part, 'last seen here', at[0] + a + 5 * u, at[1] - 10 * u, 18 * u, RED)
+
+    def _close(self, canvas, u, s, close, followed, big, dim, unseen=None):
         x, y, side, _ = self.inset
         side = min(side, canvas.shape[1] - x, canvas.shape[0] - y)
         picture = close.raw if s.mode == 'raw' else close.image
@@ -510,6 +530,8 @@ class View:
         name = close.note or ('Mover %d' % followed if followed else 'Close view')
         size = (28 if close.lost else 20) * u
         chip(canvas, '%s, %.1fx' % (name, times), x + 8 * u, y + side - 1.75 * size - 8 * u, size, RED if close.lost else FG)
+        if unseen is not None:
+            chip(canvas, 'NOT SEEN FOR %d s' % max(1, round(unseen.seconds)), x + 8 * u, y + side - 1.75 * size - 16 * u - 1.75 * 22 * u, 22 * u, RED)
 
     def _bar(self, canvas, rect, u, s):
         x, y, w, h = rect

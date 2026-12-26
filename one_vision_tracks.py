@@ -92,7 +92,7 @@ class Tracker:
         self.tracks, self.gone, self.at, self.looked = [], [], None, None
 
     def update(self, cues, motion, stamp, shape):
-        """``cues`` of this frame; ``motion`` maps the last frame's pixels to
+        """``cues`` of this frame, the net's map or rows of ``peaks``; ``motion`` maps the last frame's pixels to
         this one, ``None`` if unknown.  Returns the confirmed tracks.  Without
         cues (``None``: the net sat this picture out) everything only moves on."""
         h, w = shape
@@ -125,7 +125,7 @@ class Tracker:
         before, self.looked = self.looked, stamp
         step = 1.0 if before is None else float(np.clip((stamp - before) / FRAME, 0.1, 30.0))
         # The rows and columns added to fill up the size are not the picture.
-        found = peaks(cues[:, :(h + CELL - 1) // CELL, :(w + CELL - 1) // CELL], self.LOW)
+        found = cues if cues.ndim == 2 else peaks(cues[:, :(h + CELL - 1) // CELL, :(w + CELL - 1) // CELL], self.LOW)
         found = found[(found[:, 0] < w) & (found[:, 1] < h)]
         pairs = []
         if self.tracks and len(found):
