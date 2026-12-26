@@ -30,6 +30,36 @@ Clips of 8 seconds from flights of four days that no net learned from, coded lik
 
 Weakest: birds under 12 pixels (48 %) and people under 12 pixels (34 %) in the clips kept aside. Before: 42 % and 47 %.
 
+## Real people, recordings nobody trained on
+
+The four public recordings of `tools/one_vision/real_movers.py` (YouTube-UGC, CC BY 4.0: football seen from a drone and from the stand), through the live link, 656 moving people and balls. Truth: torchvision's Faster R-CNN, which is not in the app, and whether the picture under an outline changes. Scored is the whole app (`tools/one_vision/real_app.py`), and only marks shown as sure.
+
+| | Before | Now |
+| --- | --- | --- |
+| Marked, all | 56 % | **74 %** |
+| 48 to 96 pixels tall | 32 % | 73 % |
+| 96 to 192 pixels tall | 65 % | 86 % |
+| Below 24 pixels, nearly all balls | 44 % | 25 % |
+| More than one mark on a thing, a picture | 4.7 | 0.5 |
+| Marks on nothing, a picture | 3.5 | 0.9 |
+| Marks on people who stand, a picture | 0.8 | 4.5 |
+
+A ball at somebody's feet shares that person's frame and counts as missed here: 30 of the 77. People who stand are marked on purpose since they are recognised. The figures of `analysis/one_vision_20261226/README.md` are for the net and the tracker alone and with another detector's outlines.
+
+## Together with the cloud session's work
+
+The closer look for tiny movers and the look for large ones cost time, and a movement net that rests every second picture loses more than they bring. Eight tuning clips, an M4 Pro:
+
+| | Sure | Sure marks on nothing |
+| --- | --- | --- |
+| The movement net sees every picture, no extra look | 73 % | 1.14 |
+| With two quarters looked at closer | 70 % | 1.23 |
+| One quarter looked at closer, the nets take turns | 65 % | 0.84 |
+
+So the closer look runs only when there is time to spare; on an M4 Pro at 30 pictures a second there is none. Those clips fly; how much it brings in a hover with these nets was not measured. The look for large movers is used only without the finder: with it, a flock at half size was marked 88 instead of 99 % of the time, and real people 70 instead of 74 %.
+
+A figure depends a little on the computer's pace, because the finder and the naming net run beside the picture: two scores at once gave 69 % and 0.78 where one alone gave 72 % and 1.17.
+
 ## Real birds and real water
 
 | Recording | Before | Now |

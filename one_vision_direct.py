@@ -65,15 +65,12 @@ class Direct:
         self.options = CoreML.MLPredictionOptions.alloc().init()
         self.options.setOutputBackings_({n: m.array for n, m in self.outputs.items()})
 
-    def run(self, x, device, here=(), half=False, meanwhile=None):
+    def run(self, x, device, here=(), half=False):
         """The answers on ``device``; those named in ``here`` as numbers of the processor, which waits for nobody.
-        ``half``: as they are, in half precision, which is there sooner.  ``meanwhile``: hands the GPU some work of its
-        own, which it does while the Neural Engine is at this."""
+        ``half``: as they are, in half precision, which is there sooner."""
         for memory, v in zip(self.inputs.values(), x):
             v = v.detach().to(torch.float16)
             memory.open(lambda there: there.copy_(v))   # the GPU writes there itself
-        if meanwhile is not None:
-            meanwhile()
         got, wrong = self.model.predictionFromFeatures_options_error_(self.given, self.options, None)
         if got is None:
             raise RuntimeError(str(wrong))

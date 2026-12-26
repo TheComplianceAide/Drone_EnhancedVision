@@ -319,17 +319,11 @@ class Session:
             engine.parts, self.slow_since = engine.parts - 1, self.frames
             self.enough, self.enough_at = engine.parts, self.frames
             return
-        if took > FEED_MS and engine.large and engine.things is not None:       # the finder knows most of what is large
-            engine.large, self.slow_since = False, self.frames
-            return
         if engine.turns != (took > FEED_MS or engine.turns and whole > (0.92 if early else 0.8) * FEED_MS):
             engine.turns, self.slow_since = not engine.turns, self.frames
             return
         if self.frames - self.enough_at > AGAIN:
             self.enough = PARTS                             # it may have been something else that took the time
-        if not engine.large and not engine.turns and took < 0.75 * FEED_MS:
-            engine.large, self.slow_since = True, self.frames
-            return
         each = late('finer') / engine.parts if finer else late('watch')
         if engine.closer and engine.parts < self.enough and engine.finer.why in ('', wide.NO_TIME) and took + each < 0.75 * FEED_MS:
             engine.parts, self.slow_since = engine.parts + 1, self.frames

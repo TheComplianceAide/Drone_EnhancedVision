@@ -327,6 +327,7 @@ class OneVision:
         self.fit = None                                 # what the close view of a whole large thing shows, followed calmly
         self.target, self.width = None, WINDOW          # ('point', x, y) in the present frame, or ('track', id)
         self.things = things.ready(folder) if try_coreml and self.device.type == 'mps' else None       # whole animals, people, vehicles
+        self.large = self.things is None                # it takes a flock for one large thing; the finder does not
         self.judge = naming.ready(folder) if try_coreml and self.device.type == 'mps' else None         # what a mark looks like
         if self.judge is not None:
             self.judge.trust = trust.ready(folder)      # which marks to believe
@@ -385,6 +386,7 @@ class OneVision:
         if self.things is not None and self.things.broken is not None:
             self._trouble('the finder of whole things', self.things.broken)
             gone, self.things, self.beside['finder'] = self.things, None, 'stopped'
+            self.large = True
             gone.close()
         if self.judge is not None and self.judge.broken is not None:
             self._trouble('the naming net', self.judge.broken)
@@ -817,21 +819,12 @@ class OneVision:
             self.settled.set()
         ys, cs = self.history.lay(chosen)
         # A thing of 40 pixels or more is one the net knows at a quarter of its size.
-        few = []
-
-        def ask_small():
-            few.append(self.nets['watch'].beside(*self.fast.asked(*wide.small(ys, cs)))[0])
-            if self.device.type == 'mps':
-                torch.mps.event.Event().record()        # begin now, not when somebody waits for it
+        few = self.nets['watch'].beside(*self.fast.asked(*wide.small(ys, cs)))[0] if self.detect and self.large else None
         got, net = None, self._form('watch', (1, len(watch.LAGS), *y.shape[-2:]))
-        small = ask_small if self.detect and self.large else None
         if net.quick((1, len(watch.LAGS), *y.shape[-2:])):
-            got = net.given(self.fast.seen(ys, cs), meanwhile=small)
+            got = net.given(self.fast.seen(ys, cs))
             self.on['watch'] = net.used
         cue, share = self._ask('watch', *self.fast.asked(ys, cs)) if got is None else got
-        if small is not None and not few:
-            small()
-        few = few[-1][0].float().cpu().numpy() if few else None      # before the GPU gets more to do
         if self.calm:
             y, c, looks = self.fast.blend(ys, cs, no_ghosts(ys, share.float()))
         else:
@@ -842,7 +835,7 @@ class OneVision:
             raise RuntimeError('the movement net gave invalid numbers on the %s' % self.on['watch'])
         self.few, self.given = None, (ys, cs)
         if few is not None:
-            self.few = few
+            self.few = few[0].float().cpu().numpy()
             if not np.isfinite(self.few.sum()):
                 raise RuntimeError('the movement net gave invalid numbers for the small picture on the %s' % self.nets['watch'].plain)
         return y, c, looks, cue
