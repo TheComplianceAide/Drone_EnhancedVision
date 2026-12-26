@@ -18,7 +18,8 @@ FAINT = 8.0         # change of the picture by a mover, over the noise there: be
 
 
 class Clips:
-    def __init__(self, folders, seed, gaps=0.1, often=0.0):
+    def __init__(self, folders, seed, gaps=0.1, often=0.0, faint=FAINT):
+        self.faint = faint
         self.gaps = gaps            # share of pieces with a short or gappy past, as after a start
         self.seen, self.true = Rows(folders, 'seen'), Rows(folders, 'true')
         # ``strength``: how much each mover changes the picture, beside its place, step and size.
@@ -99,10 +100,10 @@ class Clips:
                 luma[i], colour[i], clean[i] = (v.transpose(-1, -2).clone() for v in (luma[i], colour[i], clean[i]))
                 t = t[:, [1, 0, 3, 2, 4, 5]]
             movers[i] = t
-        return (luma, colour, clean, *target(movers, luma, clean, size))
+        return (luma, colour, clean, *target(movers, luma, clean, size, self.faint))
 
 
-def target(movers, luma, clean, size):
+def target(movers, luma, clean, size, least=FAINT):
     """Per cell: a peak on every mover, where to be exact, and what to leave out."""
     b, n = len(movers), size // CELL
     heat = np.zeros((b, 1, n, n), np.float32)
@@ -122,7 +123,7 @@ def target(movers, luma, clean, size):
             r = int(max(2, s / 2 + 1))
             xa, xb, ya, yb = max(0, int(x) - r), min(size, int(x) + r + 1), max(0, int(y) - r), min(size, int(y) + r + 1)
             off = 255 * float((luma[i, 0, ya:yb, xa:xb] - clean[i, 0, ya:yb, xa:xb]).square().mean().sqrt()) if xb > xa and yb > ya else 1.0
-            faint = much < FAINT * max(off, 1.0)
+            faint = much < least * max(off, 1.0)
             if faint or math.hypot(vx, vy) < 0.18 or not (0 <= ix < n and 0 <= iy < n):
                 skip[i, 0] = np.maximum(skip[i, 0], (g > 0.02))
                 continue
@@ -187,17 +188,19 @@ def curve(rows):
 
 
 def source(a, seed):
-    return Clips(a.train, seed), a.batch, a.size
+    return Clips(a.train, seed, faint=a.faint), a.batch, a.size
 
 
 def main():
     p = options(1.5e-3, 16)
     p.add_argument('--size', type=int, default=192)
     p.add_argument('--rounds', type=int, default=60, help='scoring: eight pieces of 352 x 352 each')
+    p.add_argument('--faint', type=float, default=FAINT, help='how much a mover must change the picture, over the noise there, to be asked for')
+    p.add_argument('--faint-held', type=float, default=FAINT, help='the same for scoring: one figure for nets that are to be compared')
     a = p.parse_args()
 
     def score(net):
-        held = Clips(a.held, 2, gaps=0.0)        # with a full past, and the same pieces every time
+        held = Clips(a.held, 2, gaps=0.0, faint=a.faint_held)        # with a full past, and the same pieces every time
         with torch.no_grad():
             rows = [losses(net, moved(held.batch(8, 352), a.device)) for _ in range(a.rounds)]
         got = {n: round(float(np.mean([float(r[1][n]) for r in rows])), 4) for n in rows[0][1]}
