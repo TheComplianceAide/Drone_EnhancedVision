@@ -99,7 +99,7 @@ The eight tuning clips made dark (few photons, sensor noise, gain, the link): su
 
 ## Hidden cars
 
-Real cars that somebody follows, with a cover drawn over them. Followed again, right, by time out of sight:
+Cars painted into real flights, one of them followed, which is not drawn for some seconds and goes on where it would have gone. Followed again, right, by time out of sight (an earlier version of this page wrongly said the cars were real):
 
 | | 2 s | 3.5 s | 5 s |
 | --- | --- | --- | --- |
