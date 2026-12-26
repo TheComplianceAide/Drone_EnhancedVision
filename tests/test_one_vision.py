@@ -1070,14 +1070,18 @@ class Window(SmallExamples):
         self.assertEqual((e.parts, e.turns), (app.PARTS, False))
         run(5, 12)                                      # 41 ms with two: fewer parts, everything else as it was
         self.assertEqual((e.parts, e.turns, s.widest), (1, False, None))
-        run(5, 15)                                      # one is kept, the nets take turns instead
-        self.assertEqual((e.parts, e.turns, s.widest), (1, True, None))
-        run(5, 15, 120, 'clear')                        # there the net is needed for every picture
+        run(5, 15)                                      # none is kept: a net that rests loses more than they find
+        self.assertEqual((e.parts, e.large, e.turns, s.widest), (0, True, False, None))
+        e.things = object()                             # large things have a finder of their own
+        run(5, 30, 60)
+        self.assertEqual((e.parts, e.large, e.turns, s.widest), (0, False, True, None))
+        e.things = None
+        run(5, 15, 120, 'clear')
         self.assertEqual((e.parts, s.widest), (0, None))
         run(5, 3, 100)
         self.assertLess(e.parts, app.PARTS)                     # what was too much a moment ago is not tried again at once
         run(5, 3, 1200)
-        self.assertEqual((e.parts, e.turns), (app.PARTS, False))
+        self.assertEqual((e.parts, e.large, e.turns), (app.PARTS, True, False))
         run(5, 3, 60, off=app.TRAVELS)
         run(5, 9, 40, off=app.TRAVELS)
         self.assertEqual(e.parts, app.PARTS)                    # nothing is learned about parts that are not looked at

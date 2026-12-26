@@ -148,9 +148,10 @@ class Tracker:
         self.tracks, self.gone, self.next = [], [], 1
         self.at, self.clock = None, deque(maxlen=60)    # the times the trails' places belong to
         self.looked = None              # when there were cues last
+        self.spared = set()             # tiny things that nobody looked for in the last picture
 
     def reset(self):
-        self.tracks, self.gone, self.at, self.looked = [], [], None, None
+        self.tracks, self.gone, self.at, self.looked, self.spared = [], [], None, None, set()
 
     def update(self, cues, motion, stamp, shape, parts=()):
         """``cues`` of this frame, the net's map or rows of ``peaks``; ``motion`` maps the last frame's pixels to
@@ -201,7 +202,7 @@ class Tracker:
         found = found[(found[:, 0] < w) & (found[:, 1] < h)]
         fine = found[:, 6] > 0 if found.shape[1] > 6 else np.zeros(len(found), bool)
         inside = lambda t: 4 <= t.x < w - 4 and 4 <= t.y < h - 4
-        spared = {id(t) for t in self.tracks if parts and t.fine and inside(t) and not any(p.holds(t.x, t.y, 3.0) for p in parts)}
+        spared = self.spared = {id(t) for t in self.tracks if parts and t.fine and inside(t) and not any(p.holds(t.x, t.y, 3.0) for p in parts)}
         pairs = []
         if self.tracks and len(found):
             x, y, vx, vy, size, var, var_v = np.array([(t.x, t.y, t.vx, t.vy, t.size, t.var, t.var_v) for t in self.tracks]).T[..., None]

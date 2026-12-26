@@ -732,7 +732,7 @@ class OneVision:
         view = self._zoom(full, frame, image, motion, tracks, self.turns and motion is not None and self.frames % 2 == 0)
         if self.true is not None:                       # the close view showed the guess; what is known stays what it was
             self.where, self.true = self.true, None
-        unseen = None if self.guess is not None and self.guess.state == 'hidden' else self._unseen(stamp)       # the guess says where it may be
+        unseen = self._unseen(stamp)
         mark('zoom')
         self.frames += 1
         ms['total'] = 1000.0 * (time.perf_counter() - start)
@@ -816,14 +816,22 @@ class OneVision:
         finally:
             self.settled.set()
         ys, cs = self.history.lay(chosen)
-        luma, chroma = self.fast.asked(ys, cs)
         # A thing of 40 pixels or more is one the net knows at a quarter of its size.
-        few = self.nets['watch'].beside(*wide.small(luma, chroma))[0] if self.detect and self.large else None
+        few = []
+
+        def ask_small():
+            few.append(self.nets['watch'].beside(*self.fast.asked(*wide.small(ys, cs)))[0])
+            if self.device.type == 'mps':
+                torch.mps.event.Event().record()        # begin now, not when somebody waits for it
         got, net = None, self._form('watch', (1, len(watch.LAGS), *y.shape[-2:]))
+        small = ask_small if self.detect and self.large else None
         if net.quick((1, len(watch.LAGS), *y.shape[-2:])):
-            got = net.given(self.fast.seen(ys, cs))
+            got = net.given(self.fast.seen(ys, cs), meanwhile=small)
             self.on['watch'] = net.used
-        cue, share = self._ask('watch', luma, chroma) if got is None else got
+        cue, share = self._ask('watch', *self.fast.asked(ys, cs)) if got is None else got
+        if small is not None and not few:
+            small()
+        few = few[-1][0].float().cpu().numpy() if few else None      # before the GPU gets more to do
         if self.calm:
             y, c, looks = self.fast.blend(ys, cs, no_ghosts(ys, share.float()))
         else:
@@ -832,9 +840,9 @@ class OneVision:
         cue = cue[0] if isinstance(cue, np.ndarray) else cue[0].float().cpu().numpy()
         if not np.isfinite(cue.sum()):
             raise RuntimeError('the movement net gave invalid numbers on the %s' % self.on['watch'])
-        self.few, self.given = None, (luma, chroma)
+        self.few, self.given = None, (ys, cs)
         if few is not None:
-            self.few = few[0].float().cpu().numpy()
+            self.few = few
             if not np.isfinite(self.few.sum()):
                 raise RuntimeError('the movement net gave invalid numbers for the small picture on the %s' % self.nets['watch'].plain)
         return y, c, looks, cue
@@ -880,6 +888,13 @@ class OneVision:
         near = {id(p): m @ step for p, m in self.found[1]}
         near[id(past[1])] = step
         return near if all(id(p) in near for p in self.history.pick(zoom.LAGS2) if p is not past[0]) else None
+    def _cue(self, asked):
+        """The movement net's marks for this input, the short way if there is one."""
+        net = self._form('watch', asked[0].shape)
+        got = net.given(watch.pack(*asked)) if net.quick(asked[0].shape) else None
+        cue = (self._ask('watch', *asked) if got is None else got)[0]
+        return cue[0] if isinstance(cue, np.ndarray) else cue[0].float().cpu().numpy()
+
     def _look_closer(self, motion, crop):
         """Asks the net about some parts of the picture at twice their size.  Returns the parts."""
         self.tiny, focus = [], None
@@ -889,7 +904,7 @@ class OneVision:
         asked = self.finer.plan(self.given[0].shape[-2:], self.parts, focus) if self.closer else []
         with torch.no_grad():
             for part in asked:
-                cue = self._ask('watch', *wide.larger(*self.given, part))[0][0].float().cpu().numpy()
+                cue = self._cue(wide.larger(*self.fast.asked(*wide.cut(*self.given, part)), wide.Part(0, 0, part.w, part.h)))
                 if not np.isfinite(cue.sum()):
                     raise RuntimeError('the movement net gave invalid numbers for a part of the picture on the %s' % self.on['watch'])
                 self.tiny.append(wide.back(peaks(cue, Tracker.LOW, 200), part, crop))

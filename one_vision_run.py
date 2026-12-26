@@ -210,7 +210,7 @@ class Net:
     """``net(*arrays or tensors)`` -> list of tensors on ``device``."""
 
     def __init__(self, name, device, folder=WEIGHTS, shapes=None, try_coreml=True, module=None):
-        self.name, self.device, self.report, self.lock = name, torch.device(device), {}, threading.Lock()
+        self.name, self.device, self.report, self.lock = name, torch.device(device), {}, threading.RLock()
         self.held = Held()
         found = parts(folder, (name,))[name] if module is None else module
         self.module, example, self.inputs, self.outputs = found
@@ -331,12 +331,12 @@ class Net:
         return isinstance(self.model, Direct) and tuple(shape) == self.shapes[0]
 
     @torch.inference_mode()
-    def given(self, *seen, numbers=1, half=False):
+    def given(self, *seen, numbers=1, half=False, meanwhile=None):
         """For the packed input: the first ``numbers`` answers as numbers of the processor, the others on ``device``.
         ``None`` if it stopped; then it has to be asked the long way."""
         with self.lock:
             try:
-                got = self.model.run(seen, self.device, self.outputs[:numbers], half)
+                got = self.model.run(seen, self.device, self.outputs[:numbers], half, meanwhile)
                 if not all(np.isfinite(v.sum()) for v in got[:numbers]):        # of the others the caller has to say it
                     raise ValueError('it gave invalid numbers')
                 self.used = self.kind

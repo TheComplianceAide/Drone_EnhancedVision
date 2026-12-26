@@ -70,7 +70,7 @@ class Doubter(Tracker):
         self.now = cv2.cvtColor(cv2.resize(frame, (WORK, max(1, round(frame.shape[0] * WORK / frame.shape[1]))), interpolation=cv2.INTER_AREA),
                                 cv2.COLOR_BGR2GRAY) if self.use_still else None
 
-    def update(self, cues, motion, stamp, shape):
+    def update(self, cues, motion, stamp, shape, parts=()):
         self.k += 1
         if motion is None:
             self.dead, self.path, self.past = [], [], []
@@ -80,10 +80,11 @@ class Doubter(Tracker):
                 q = np.array([[d[0], d[1], 1.0] for d in self.dead]) @ motion.T
                 self.dead = [(x / z, y / z, *d[2:]) for (x, y, z), d in zip(q.tolist(), self.dead)]
         before = list(self.tracks)
-        out = super().update(cues, motion, stamp, shape)
+        out = super().update(cues, motion, stamp, shape, parts)
         if cues is not None:
             for t in before:
-                t.asked = t.__dict__.get('asked', 0) + 1
+                if id(t) not in self.spared:            # nobody looked for a tiny thing where the closer look was not
+                    t.asked = t.__dict__.get('asked', 0) + 1
         alive = {id(t) for t in self.tracks}
         for t in before:
             went = math.dist(t.trail[0], t.trail[-1]) if t.trail else 0.0

@@ -313,16 +313,23 @@ class Session:
         early = engine.peek is not None and engine.can
         if early:                                       # when there is much to do, the camera's step runs beside the picture before
             whole -= max(0.0, late('camera') - 1.0)
-        # The parts for tiny movers are extra: they go first, before the nets take turns.
+        # What is extra goes first.  A movement net that rests every second picture marks 65
+        # instead of 73 of 100 movers, on eight test clips; no extra look makes up for that.
         if took > FEED_MS and finer and engine.parts > 0:
             engine.parts, self.slow_since = engine.parts - 1, self.frames
             self.enough, self.enough_at = engine.parts, self.frames
+            return
+        if took > FEED_MS and engine.large and engine.things is not None:       # the finder knows most of what is large
+            engine.large, self.slow_since = False, self.frames
             return
         if engine.turns != (took > FEED_MS or engine.turns and whole > (0.92 if early else 0.8) * FEED_MS):
             engine.turns, self.slow_since = not engine.turns, self.frames
             return
         if self.frames - self.enough_at > AGAIN:
             self.enough = PARTS                             # it may have been something else that took the time
+        if not engine.large and not engine.turns and took < 0.75 * FEED_MS:
+            engine.large, self.slow_since = True, self.frames
+            return
         each = late('finer') / engine.parts if finer else late('watch')
         if engine.closer and engine.parts < self.enough and engine.finer.why in ('', wide.NO_TIME) and took + each < 0.75 * FEED_MS:
             engine.parts, self.slow_since = engine.parts + 1, self.frames
@@ -469,9 +476,11 @@ class View:
             view = canvas[ry:ry + rh, rx:rx + rw]
             view[:] = view // 2
         followed = s.engine.target[1] if s.engine.target and s.engine.target[0] == 'track' else None
+        guess = getattr(r, 'guess', None)
+        unseen = r.unseen if guess is None or guess.state != 'hidden' or not s.marks else None      # one of the two is enough
         if s.marks and then is None:
             part = canvas[ry:ry + rh, rx:rx + rw]       # marks end where the picture ends
-            self._probable(part, rw / w, u, getattr(r, 'guess', None))
+            self._probable(part, rw / w, u, guess)
             self.said = []
             for t in sorted(r.tracks, key=lambda t: t.id != followed):
                 if getattr(t, 'unsure', False) and t.id != followed:       # may be a wave, a leaf, a lamp post
@@ -482,7 +491,7 @@ class View:
         if found is not None and s.mode != 'raw':
             self._rings(canvas, rect, w, u, found, went)
         if then is None and s.mode != 'raw':
-            self._last_seen(canvas, rect, w, u, r.unseen)
+            self._last_seen(canvas, rect, w, u, unseen)
         if close is not None:
             if not big:
                 side = int(min(rw, rh) * 0.46)
@@ -493,7 +502,7 @@ class View:
                         self.low = False
                 top = ry + rh - side - int(14 * u) if self.low else ry + int(14 * u)
                 self.inset = (rx + rw - side - int(14 * u), top, side, side)
-            self._close(canvas, u, s, close, followed, big, dim, r.unseen)
+            self._close(canvas, u, s, close, followed, big, dim, unseen)
             if s.mode != 'raw':
                 k = rw / w
                 a = int(max(6, close.width * k / 2))

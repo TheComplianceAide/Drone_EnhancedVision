@@ -38,10 +38,10 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 The movement net looks at the same frames more than once, at different sizes:
 
 - **The whole picture**, always. It was trained for things of 2 to 38 pixels.
-- **The whole picture at a quarter of the size**, always, for things of 40 pixels and more. Without it a mover a tenth of the picture wide got no mark at all. In 40 made-up scenes the middle of a mover of 48 to 160 pixels was marked in 30 of 100 pictures before and in 99 of 100 now.
+- **The whole picture at a quarter of the size**, for things of 40 pixels and more. It is left out when time is short and the finder is there, which knows people, animals and vehicles of that size. Without it a mover a tenth of the picture wide got no mark at all. In 40 made-up scenes the middle of a mover of 48 to 160 pixels was marked in 30 of 100 pictures before and in 99 of 100 now.
 - **Two quarters of the picture at twice the size**, in turns, for things below 10 pixels. In 42 made-up scenes nobody had looked at before it found 74 of 100 tiny movers (2 to 6 pixels, a fifth of a pixel to one pixel a frame) instead of 62, with 4 false marks both ways. Four quarters at a time found no more and gave 10 false marks, so two is the most.
 
-**Hover to find tiny movers.** While the camera travels, near and far ground slide past each other and look like tiny movers. The closer look rests then, and **More** says so. It also needs time the chip has to spare: if pictures take longer than the feed brings them, it is the first thing that is dropped, and **More** says **no time**. A tiny mover that is looked for and not seen loses its mark after 0.4 seconds.
+**Hover to find tiny movers.** While the camera travels, near and far ground slide past each other and look like tiny movers. The closer look rests then, and **More** says so. It also needs time the chip has to spare: if pictures take longer than the feed brings them, it is the first thing that is dropped, and **More** says **no time**. On a Mac mini M4 Pro there is no time for it at 30 pictures a second. A tiny mover that is looked for and not seen loses its mark after 0.4 seconds.
 
 ## The feed
 
