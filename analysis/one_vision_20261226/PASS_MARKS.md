@@ -99,6 +99,31 @@ megapixel; the present net 42). A quarter, a half or three quarters of each
 lesson come from the 4,064 real scenes. Which of its nets is scored on marks 8
 and 9 is decided by the held-back scenes, the real ones (`true-held`) first.
 
+**Ended 10:32 UTC. The choice, written at 10:45 UTC before any of these nets saw an
+exam clip.** Movers found at 0.1 false cues per megapixel, held-back scenes:
+
+| | Real scenes (347) | Made, usual (347) | Made, dark (389) | Made, animals and tiny (413) |
+|---|---|---|---|---|
+| Present | 0 % | 61 % | 45 % | 17 % |
+| Start of this round, `usual-1` | 0 % | 62 % | 50 % | 46 % |
+| `some-1`, a quarter real | 57 % | 59 % | 50 % | 40 % |
+| `half-1` | 67 % | 58 % | 50 % | 41 % |
+| `half-2` | 71 % | 57 % | 52 % | 35 % |
+| `most-1`, three quarters real | **75 %** | 43 % | 48 % | 33 % |
+| `most-2` | 75 % | 42 % | 49 % | 31 % |
+| Mean of the two halves | 65 % | 59 % | 49 % | 39 % |
+| Mean of the two mosts | 72 % | 51 % | 49 % | 34 % |
+| Mean of all four | 69 % | 57 % | 48 % | 38 % |
+
+By the rule above `most-1` is the one that marks 8, 9 and 10 decide on. It has lost
+18 points on made scenes by day, so mark 1 is where it is likely to fail. `half-2`,
+the best on real scenes among those that kept the made ones, is run beside it and
+reported. If only `half-2` passes, it has been picked with the exam in view, and
+it needs six more moments nobody has looked at before it may go into the app.
+The present net's 0 % is no mistake of the count: the same figure at 1 false cue
+per megapixel is 5 %. It says how foreign those cut-together scenes are to it, not
+how it does in a recording, where it marks 51 to 62 %.
+
 ## Added on 26 December, 08:15 UTC, before any net was run on them: a second exam of real people
 
 The four clips of mark 7 have been looked at often, and one of the app's rules
