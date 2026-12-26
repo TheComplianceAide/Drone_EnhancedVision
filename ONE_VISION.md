@@ -21,6 +21,7 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 | Compare | C | Untouched on the left, worked on at the right. Drag the line. |
 | Look | L | Clear air, Night, Natural. |
 | Movers | V | Marks on or off. |
+| Tiny movers | Y | Looks closer for tiny movers while you hover. On from the start; the switch is under **More**. |
 | Follow next | N | Follows the next mover. |
 | Zoom | `+` `-` | Opens the close view in the middle, or steps closer, and after the closest starts again with the widest. The keys stop at the ends. |
 | Large | Z | The close view large, the whole picture beside it. |
@@ -30,7 +31,33 @@ Click a marked mover to follow it in the close view. Click the ground to look th
 | Save | S | The untouched frame, the picture, both close views and a receipt. |
 | More | M | Speed, which processor each net runs on, frames used. Averaging on or off (K), pause (P), start over (R), quit (Q). |
 
-**By its look** means the movement net marks nothing at the moment and the thing is found again by its picture. **TARGET LOST** in red means the mover is gone; the close view stays, live, on the ground where it was last seen, and takes the mover up again only if one of the same size, speed and place turns up within 2.5 seconds. **OUT OF VIEW** means the place you chose has left the picture. **PICTURE FROZEN** means the feed repeats one picture. **BEHIND** means what you see is that many seconds old. **NOT WORKED ON, PICTURE UNTOUCHED** means a frame could not be processed; you then see the decoded picture.
+**By its look** means the movement net marks nothing at the moment and the thing is found again by its picture. **TARGET LOST** in red means the mover is gone; the close view stays, live, on the ground where it was last seen, and takes the mover up again only if one of the same size, speed and place turns up within 2.5 seconds. **NOT SEEN FOR 4 s** counts on beside it, and a thin ring in the whole picture, **last seen here**, stays on the ground there for as long as the camera's motion is known. It is the place where the mover was, not a guess where it went. **OUT OF VIEW** means the place you chose has left the picture. **PICTURE FROZEN** means the feed repeats one picture. **BEHIND** means what you see is that many seconds old. **NOT WORKED ON, PICTURE UNTOUCHED** means a frame could not be processed; you then see the decoded picture.
+
+## Tiny, usual and large movers
+
+The movement net looks at the same frames more than once, at different sizes:
+
+- **The whole picture**, always. It was trained for things of 2 to 38 pixels.
+- **The whole picture at a quarter of the size**, always, for things of 40 pixels and more. Without it a mover a tenth of the picture wide got no mark at all. In 40 made-up scenes the middle of a mover of 48 to 160 pixels was marked in 30 of 100 pictures before and in 99 of 100 now.
+- **Two quarters of the picture at twice the size**, in turns, for things below 10 pixels. In 42 made-up scenes nobody had looked at before it found 74 of 100 tiny movers (2 to 6 pixels, a fifth of a pixel to one pixel a frame) instead of 62, with 4 false marks both ways. Four quarters at a time found no more and gave 10 false marks, so two is the most.
+
+**Hover to find tiny movers.** While the camera travels, near and far ground slide past each other and look like tiny movers. The closer look rests then, and **More** says so. It also needs time the chip has to spare: if pictures take longer than the feed brings them, it is the first thing that is dropped, and **More** says **no time**. A tiny mover that is looked for and not seen loses its mark after 0.4 seconds.
+
+## The feed
+
+**More** also says what arrives: the size of the picture, its data rate, how many pictures a second, how many of them are repeated and the longest wait. If the feed is below 1080 lines or its data rate is too low for small movers, the window says so once in a flight, with what to set in the drone's app, after a minute with the camera moving. It changes nothing on the drone.
+
+## After landing: a second look at the card
+
+The card in the drone holds four times the pixels of the live picture and hardly any traces of the link. This goes through such a recording, tile by tile at full size, and lists what moved:
+
+```sh
+.venv/bin/python tools/one_vision/second_pass.py --video "/path/to/DJI_0001.MP4" --out "/path/to/a/new/folder" --device mps --require-mps
+```
+
+The recording is only read. The new folder gets `review.mp4` (the surest movers one after the other, each beside an untouched cut-out), `movers.json` (all of them, with times and places) and `receipt.json`. `--start` and `--seconds` take a part of a recording, `--both-ways` also looks at the pictures that come after, for twice the time. A recording on a network drive works; the new folder may not lie beside the recording and not inside this repository.
+
+In made-up scenes nobody had seen it followed 23 more of 100 movers than the live view did on the live link (44 to 41 percent before, 64 to 72 with it). In a real 4K recording of a football match it listed 71 of 100 running players. It is slow: how slow on the Mac has not been measured. Not in the list never means that nothing moved, and it does not say what a mover is.
 
 ## What changed since last time
 
@@ -67,20 +94,20 @@ Movement is judged on the decoded frames only. Nothing that is shown is fed back
 - It has not flown. On the owner's MacBook it opened on 25 December and worked through 114 frames in **Natural** without a fault; **Clear air** stopped there with an error that has been mended since and not been tried there again. Its speed there has not been measured. On GitHub's virtual Mac, which has no Neural Engine, a 1920 x 1080 frame with haze, movement and zoom takes 254 ms, and about 180 ms when the nets take turns. That is 4 to 6 pictures a second.
 - If the computer needs longer for a picture than the feed takes to bring the next one, the movement net and the zoom net take turns: each looks at every second picture, and marks move on in between by their own speed. In **Clear air** and **Night** only the zoom net does so, because these pictures need the movement net's answer in every one. **More** shows it. If that is not enough, the picture is worked on at 1280 or 960 wide and the window says so. **Untouched** and the saved `raw.png` keep the size of the feed.
 - At night the picture is averaged for as long as the ground stays the same. Things that sway or stand up above the ground are averaged less and keep more grain. Where the long average and the last five frames differ by more than grain, the last five frames are shown, so that somebody dim who walks is seldom averaged away. They do get fainter: walkers keep about a third of their contrast, a single frame shows about 70 %. In 40 made-up night scenes a single frame showed 52 dim walkers; this picture kept 47 of them, Fable View 40 and its strongest setting 18.
-- In the dark most movers are missed. In made scenes it found 72 of 81 by day and 6 of 25 at night; Fable View and Motion Rev3 found fewer both times. **No movers seen** never means that nothing moves.
+- In the dark most movers are missed. In made scenes it found 72 of 81 by day and 6 of 25 at night; Fable View and Motion Rev3 found fewer both times. On real people it is less by day too, see below. **No movers seen** never means that nothing moves.
 - The feed does not say how its colours were coded. If it is the newer standard (BT.709), greens look too green and reds too dull, here and in every other window. One recording from the aircraft's own card beside the stream would settle it.
 - When the drone's camera steps its exposure behind haze, the picture steps along, and more strongly than the feed. Where the drone changes lenses, one picture is shown untouched.
 - Leaves and water that move in the wind can still be marked as movers now and then.
 - Haze is computed over clear photos for the training. Real haze can differ: an earlier net that scored best on such photos overlooked most of the haze in a real recording. The present one was chosen on that recording too, by little, and on one place in it. **More** says "Haze net"; to measure as in Clear Air instead, start with `--air measured`. In zoomed views its lead over Clear Air is small.
 - Something large, like a person close by, gets several marks: one on the head, one on the feet. The number of movers shown is then too high.
 - A followed thing that nothing marks for a moment is held by what it looks like, up to 10 seconds, and the close view says **by its look**. That needs it to have been marked once and to differ from the ground it came over. Turning around, going behind something or a second one like it beside it ends the lock.
-- Movers in the training were laid into photos. How many real movers it finds is not known.
+- Movers in the training were stiff shapes laid into photos. **Real people are found less well**: in a public football recording with a nearly still camera 84 of 100 moving players and balls were marked, over a wide pitch with a slowly flying camera 34 of 100. Between 48 and 96 pixels tall it was 35 of 100. A net that learns from real people is being made. How many it finds in flight is not known.
 
 ## Checks
 
 ```sh
 .venv/bin/python _OneVision.py --selftest --device mps --require-mps
-env DRONE_VISION_NO_RELAUNCH=1 .venv/bin/python -m unittest tests.test_one_vision tests.test_one_vision_changes
+env DRONE_VISION_NO_RELAUNCH=1 .venv/bin/python -m unittest tests.test_one_vision tests.test_one_vision_changes tests.test_one_vision_looks tests.test_one_vision_card tests.test_one_vision_feed
 ```
 
 The marks it is judged by were written before the training (`analysis/one_vision_20261224/MARKS.md`), and what is measured before the first run (`EXAM.md` beside it). Three were met, three missed. Met: movers found, false marks, zoom. Missed: haze (0.8 dB better than Clear Air, 1.0 wanted), darkness (0.5 dB better than Fable View, 1.0 wanted), and equal figures in Core ML. All of it: `analysis/one_vision_20261224/README.md`.

@@ -1,0 +1,82 @@
+{
+ "48": {
+  "usual": {
+   "scenes": 8,
+   "middle_marked": 0.865,
+   "touched": 1.0,
+   "scenes_with_a_mark": 8,
+   "other_tracks": 1
+  },
+  "both": {
+   "scenes": 8,
+   "middle_marked": 0.995,
+   "touched": 1.0,
+   "scenes_with_a_mark": 8,
+   "other_tracks": 2
+  }
+ },
+ "64": {
+  "usual": {
+   "scenes": 8,
+   "middle_marked": 0.505,
+   "touched": 0.75,
+   "scenes_with_a_mark": 6,
+   "other_tracks": 0
+  },
+  "both": {
+   "scenes": 8,
+   "middle_marked": 1.0,
+   "touched": 1.0,
+   "scenes_with_a_mark": 8,
+   "other_tracks": 0
+  }
+ },
+ "96": {
+  "usual": {
+   "scenes": 8,
+   "middle_marked": 0.0,
+   "touched": 0.25,
+   "scenes_with_a_mark": 2,
+   "other_tracks": 0
+  },
+  "both": {
+   "scenes": 8,
+   "middle_marked": 1.0,
+   "touched": 1.0,
+   "scenes_with_a_mark": 8,
+   "other_tracks": 0
+  }
+ },
+ "128": {
+  "usual": {
+   "scenes": 8,
+   "middle_marked": 0.0,
+   "touched": 0.555,
+   "scenes_with_a_mark": 6,
+   "other_tracks": 1
+  },
+  "both": {
+   "scenes": 8,
+   "middle_marked": 1.0,
+   "touched": 1.0,
+   "scenes_with_a_mark": 8,
+   "other_tracks": 2
+  }
+ },
+ "160": {
+  "usual": {
+   "scenes": 8,
+   "middle_marked": 0.125,
+   "touched": 0.23,
+   "scenes_with_a_mark": 2,
+   "other_tracks": 0
+  },
+  "both": {
+   "scenes": 8,
+   "middle_marked": 0.95,
+   "touched": 0.95,
+   "scenes_with_a_mark": 8,
+   "other_tracks": 0
+  }
+ }
+}

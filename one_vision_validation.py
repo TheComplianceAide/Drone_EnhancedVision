@@ -26,7 +26,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT / 'tools' / 'one_vision')]
 CODE = ['one_vision_air.py', 'one_vision_watch.py', 'one_vision_zoom.py', 'one_vision_align.py', 'one_vision_tracks.py',
-        'one_vision_run.py', 'one_vision_engine.py', 'one_vision_night.py', 'clear_air_memory.py', 'one_vision_validation.py', 'tools/one_vision/make_clips.py',
+        'one_vision_looks.py', 'one_vision_run.py', 'one_vision_engine.py', 'one_vision_night.py', 'clear_air_memory.py', 'one_vision_validation.py', 'tools/one_vision/make_clips.py',
         'tools/one_vision/make_zoom.py', 'fable_view_engine.py', 'fable_view_motion.py', 'fable_view_zoom.py',
         '_09_M5_Fable_MotionISR_Rev3.py', 'motion_sketch_zoom.py', 'clear_air_engine.py']
 SPOTS = [(.30, .35, 3.0, .5, 90.0, 1.6), (.70, .60, -1.2, .8, 50.0, 1.4), (.45, .50, .6, -.4, 25.0, 1.2),

@@ -28,6 +28,8 @@ from clear_air_app import BASE_H, BASE_W, BAR_H, SLOW_MS, feed_state, haze_word
 from fable_view_app import (ACCENT, AMBER, BG, BORDER, DEFAULT_URL, FG, RED, SECONDARY, SURFACE, Saver, aspect_fit, chip,
                             in_rect, is_stream, place, shadow_text, text, text_width)
 from one_vision_changes import Places, heading
+import one_vision_looks as wide
+from one_vision_feed import FeedMeter
 from one_vision_engine import LOOKS, WINDOW as ZOOM_PIXELS, OneVision
 from one_vision_run import WEIGHTS
 
@@ -35,6 +37,9 @@ WINDOW = 'One Vision'
 ROOT = Path(__file__).resolve().parent
 WORDS = {'natural': 'Natural', 'clear': 'Clear air', 'night': 'Night'}
 FEED_MS = 1000.0 / 30.0                       # the feed brings a picture this often
+PARTS = 2                                     # parts of a picture looked at for tiny movers at most: four found nothing more and marked more that was nothing
+AGAIN = 900                                   # pictures after which more parts are tried again for tiny movers
+TRAVELS = wide.TRAVELS
 WIDTHS = (1280, 960)                        # to fall back to; the first has a Core ML model of its own
 CLOSE = (320, 240, 160, 120, 80)            # live pixels across the close view
 NEW = (255, 196, 120)                       # what looks different from last time
@@ -147,7 +152,7 @@ class Session:
         self.paused = False
         self.memory = Memory(folder)
         self.mode = 'done'                      # or 'raw', 'compare', 'then'
-        self.look, self.marks, self.calm = look, True, True
+        self.look, self.marks, self.calm, self.tiny = look, True, True, True
         self.wipe, self.wipe_goal, self.wipe_rate = 0.5, 0.5, 0.0
         self.more, self.large = False, False
         self.close_width = CLOSE[2]             # about 3x; wider would shrink what the net made
@@ -155,12 +160,15 @@ class Session:
         self.wish = deque()                     # what the pilot asked for, carried out between two frames
         self.frames, self.governed, self.slow_since = 0, True, None
         self.widest = None                      # working width before it was made smaller
+        self.enough, self.enough_at = PARTS, 0      # parts looked at for tiny movers that this chip has time for, and since which picture
+        self.hinted = False                     # that tiny movers need a hover is said once
         self.times, self.finished = deque(maxlen=600), deque(maxlen=60)
         self.stages = {}
         self.numbers, self.most = set(), 0
         self.failures, self.last_failure, self.unregistered = 0, '', 0
         self.message, self.message_until = '', 0.0
         self.lost_since = None
+        self.meter, self.advised, self.told = None, '', 0.0      # what the feed is worth, what was said about it, and when that was asked last
         if self.engine.warning:
             self.notice(self.engine.warning, 15)
 
@@ -183,7 +191,7 @@ class Session:
         engine = self.engine
         if self.shown is not None and pts == self.shown.pts:
             return                              # the same picture again: nothing new was seen
-        engine.look, engine.calm, engine.width = self.look, self.calm, self.close_width
+        engine.look, engine.calm, engine.width, engine.closer = self.look, self.calm, self.close_width, self.tiny
         while self.wish:
             name, *what = self.wish.popleft()
             if name == 'reset':
@@ -227,7 +235,25 @@ class Session:
         self.shown = Shown(result.raw, result, pts, self.shown.at if still else time.monotonic(), still, failed, frame)
         self.frames += 1
         self.memory.step(result.raw, result.motion, pts)
+        if not self.hinted and self.frames > 60 and result.settings.get('tiny movers') == TRAVELS:
+            self.hinted = True
+            self.notice('Hover to find tiny movers', 5)
+        self._feed(frame, still)
         self._govern()
+
+    def _feed(self, frame, still):
+        """Measures a live feed and says in one sentence what to change about it."""
+        if not getattr(self.source, 'live', False):
+            return
+        self.meter = self.meter or FeedMeter(self.source.name)
+        moved, now = None if self.shown.failed else self.shown.result.motion, time.time()
+        moving = moved is not None and np.hypot(*np.asarray(moved)[:2, 2]) > 0.0005 * frame.shape[1]
+        self.meter.add(frame.shape, list(getattr(getattr(self.source, 'inner', None), 'times', ())), now, still, moving)
+        if not 0.0 <= now - self.told < 1.0:
+            self.told, word = now, self.meter.advice()
+            if word and not self.advised:       # once a flight, and only after a minute of it
+                self.advised = word
+                self.notice(word, 10)
 
     def _taken(self, came):
         """The time for the engine: it goes on by the steps of the stream's own
@@ -249,8 +275,9 @@ class Session:
         return taken
 
     def _govern(self):
-        """Keep it live: if pictures take longer than the feed brings them, the two
-        large nets take turns; if that is not enough, work on a smaller picture."""
+        """Keep it live: if pictures take longer than the feed brings them, fewer parts
+        are looked at for tiny movers and the two large nets take turns; if that is
+        not enough, work on a smaller picture.  With time to spare more parts are."""
         if not self.governed or self.frames < 24:
             return
         self.slow_since = self.frames if self.slow_since is None else self.slow_since
@@ -259,9 +286,23 @@ class Session:
         engine, clear = self.engine, self.engine.clear
         took = float(np.mean(sorted(list(self.times)[-16:])[2:-2]))
         late = lambda name: float(np.median(list(self.stages.get(name, (0.0,)))[-8:]))
-        whole = sum(late(n) for n in ('camera', 'watch', 'tracks', 'air wait', 'picture')) + (late('zoom') if engine.target else 0.0)
+        finer = engine.closer and engine.parts > 0 and not engine.finer.why
+        whole = sum(late(n) for n in ('camera', 'watch', 'tracks', 'air wait', 'picture')) + late('finer') * finer + (late('zoom') if engine.target else 0.0)
+        # The net's answer also makes the picture in the other looks and in every one of
+        # them: there taking turns saves the zoom net only, and the parts go first.
+        least = 0 if engine.turns or self.look != 'natural' else 1
+        if took > FEED_MS and finer and engine.parts > least:
+            engine.parts, self.slow_since = engine.parts - 1, self.frames
+            self.enough, self.enough_at = engine.parts, self.frames
+            return
         if engine.turns != (took > FEED_MS or engine.turns and whole > 0.8 * FEED_MS):
             engine.turns, self.slow_since = not engine.turns, self.frames
+            return
+        if self.frames - self.enough_at > AGAIN:
+            self.enough = PARTS                             # it may have been something else that took the time
+        each = late('finer') / engine.parts if finer else late('watch')
+        if engine.closer and engine.parts < self.enough and engine.finer.why in ('', wide.NO_TIME) and took + each < 0.75 * FEED_MS:
+            engine.parts, self.slow_since = engine.parts + 1, self.frames
             return
         width = min(clear.max_width, self.shown.frame.shape[1])
         smaller = [w for w in WIDTHS if w < width]
@@ -273,6 +314,7 @@ class Session:
     def full_size(self):
         if self.widest is not None:
             self.engine.clear.max_width, self.widest, self.slow_since = self.widest, None, self.frames
+        self.enough = PARTS
 
     # -- what the pilot asks for ---------------------------------------------
     def look_at(self, x, y):
@@ -551,19 +593,21 @@ class View:
                  ACCENT if active else FG, True)
 
     def _drawer(self, canvas, area, u, s, source=None):
-        w, h = int(470 * u), int(525 * u)
+        w, h = int(470 * u), int(646 * u)
         x, y = int(16 * u), area[3] - h - int(16 * u)
         panel = canvas[y:y + h, x:x + w]
         panel[:] = (panel * 0.12 + np.array(BG) * 0.88).astype(np.uint8)
         cv2.rectangle(canvas, (x, y), (x + w, y + h), BORDER, 1)
         row = y + int(14 * u)
-        r = (x + int(14 * u), row, w - int(28 * u), int(40 * u))
-        cv2.rectangle(canvas, (r[0], r[1]), (r[0] + r[2], r[1] + r[3]), ACCENT if s.calm else BORDER, 1)
-        text(canvas, 'Average earlier frames', r[0] + 12 * u, r[1] + 8 * u, 17 * u, FG, True)
-        state = 'On' if s.calm else 'Off'
-        text(canvas, state, r[0] + r[2] - text_width(state, 17 * u, True) - 12 * u, r[1] + 8 * u, 17 * u, ACCENT if s.calm else SECONDARY, True)
-        self.buttons.append(('calm', r))
-        row += int(54 * u)
+        for name, on, word in (('calm', s.calm, 'Average earlier frames'), ('tiny', s.tiny, 'Look closer for tiny movers')):
+            r = (x + int(14 * u), row, w - int(28 * u), int(40 * u))
+            cv2.rectangle(canvas, (r[0], r[1]), (r[0] + r[2], r[1] + r[3]), ACCENT if on else BORDER, 1)
+            text(canvas, word, r[0] + 12 * u, r[1] + 8 * u, 17 * u, FG, True)
+            state = 'On' if on else 'Off'
+            text(canvas, state, r[0] + r[2] - text_width(state, 17 * u, True) - 12 * u, r[1] + 8 * u, 17 * u, ACCENT if on else SECONDARY, True)
+            self.buttons.append((name, r))
+            row += int(46 * u)
+        row += int(8 * u)
         lines, feed = [], getattr(getattr(source, 'inner', None), 'stats', None)
         if s.result is not None:
             v = s.result
@@ -572,6 +616,11 @@ class View:
                 half = s.engine.turns and (name == 'zoom' or name == 'watch' and s.look == 'natural')
                 no_net = 'off, measured as in Clear Air' if name == 'air' and s.engine.air == 'measured' else 'not used for this picture'
                 lines.append('%s net: %s%s' % (word, v.settings.get('nets', {}).get(name, no_net), ', every second picture' * half))
+            tiny = v.settings.get('tiny movers')
+            if tiny is not None:
+                lines.append('Tiny movers: %s' % ('%d of 4 parts at a time' % tiny if isinstance(tiny, int) else 'not looked for, ' + tiny))
+            if s.meter is not None:
+                lines += s.meter.words()
             if feed:
                 lines.append('Feed: %d of %d pictures worked on' % (feed['delivered'], feed['decoded']))
             lines += ['Frames used: %.1f' % v.looks, 'Camera followed: %s' % ('yes' if v.registered else 'NO')]
@@ -580,7 +629,7 @@ class View:
         if s.engine.warning:
             lines.append(s.engine.warning[:56])
         lines += ['', 'Click a mover to follow it, the ground to look there.', 'Space  untouched      C  compare      L  look',
-                  'N  follow next      Z  large      X  let go', '+ / -  closer, wider      V  marks', 'B  remember this place      T  then      F  forget', 'S  save      R  start over      P  pause      Q  quit']
+                  'N  follow next      Z  large      X  let go', '+ / -  closer, wider      V  marks      Y  tiny movers', 'B  remember this place      T  then      F  forget', 'S  save      R  start over      P  pause      Q  quit']
         for line in lines:
             text(canvas, line, x + 16 * u, row, 15 * u, SECONDARY)
             row += int(25 * u)
@@ -589,7 +638,8 @@ class View:
 class Controls:
     KEYS = {ord(' '): 'raw', ord('c'): 'compare', ord('l'): 'look', ord('v'): 'marks', ord('n'): 'next', ord('z'): 'large',
             ord('x'): 'release', ord('s'): 'save', ord('m'): 'more', ord('r'): 'reset', ord('p'): 'pause', ord('q'): 'quit',
-            ord('b'): 'remember', ord('t'): 'then', ord('f'): 'forget', 27: 'quit', ord('+'): 'closer', ord('='): 'closer', ord('-'): 'wider', ord('k'): 'calm'}
+            ord('b'): 'remember', ord('t'): 'then', ord('f'): 'forget', 27: 'quit', ord('+'): 'closer', ord('='): 'closer', ord('-'): 'wider', ord('k'): 'calm',
+            ord('y'): 'tiny'}
 
     def __init__(self, session, view, source=None):
         self.s, self.view, self.source = session, view, source
@@ -629,6 +679,8 @@ class Controls:
             s.marks = not s.marks
         elif name == 'calm':
             s.calm = not s.calm
+        elif name == 'tiny':
+            s.tiny = not s.tiny
         elif name == 'next':
             s.next_target()
         elif name == 'release':
@@ -728,6 +780,7 @@ def summarise(session, source, started, extra):
            'pictures_not_worked_on': session.failures, 'last_failure': session.last_failure,
            'nets': {n: {'chosen': net.kind, 'measured': net.report} for n, net in session.engine.nets.items()},
            'nets_last_ran_on': {} if session.result is None else session.result.settings.get('nets', {}),
+           'feed': None if session.meter is None else session.meter.words(), 'feed_advice': session.advised,
            'gpu_path': session.engine.ops.name, 'gpu_warning': session.engine.warning,
            'saved': session.saver.saved, 'save_error': session.saver.error}
     out.update(extra)

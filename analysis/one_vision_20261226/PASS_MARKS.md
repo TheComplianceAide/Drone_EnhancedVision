@@ -21,3 +21,22 @@ directory says so.
 The training is `.github/workflows/one-vision-movers.yml`: 2 settings with 2
 runs each, and one run without the new clips. Which of them is scored here is
 decided by the clips held back, not by these marks.
+
+## Added on 26 December, 02:15 UTC, before any new net was scored: real people
+
+The marks above hold only things that were drawn or laid in. The present net
+was then tried on public recordings of real people
+(`tools/one_vision/real_movers.py`; the truth comes from a detector and from
+the recording itself). On the first two of the four clips it marked 63 % of the
+moving people and balls (84 % and 34 %), with 4.3 marks per picture on nothing,
+0.9 on what stands and 6.4 further marks on something already marked.
+
+| | Where | Mark |
+|---|---|---|
+| 7 | The five nets being trained now, `real_movers.py`, all four clips | Reported, and no less than present minus 3 points |
+| 8 | A net trained on real scenes (`make_true.py`), same four clips | At least 15 points more marked than present, marks on nothing and on what stands together no more than present |
+| 9 | The same net, marks 1, 5 and 6 above | Hold as written |
+
+A net trained on real scenes replaces the present one only if 8 and 9 hold.
+Which run is scored is decided on the held-out real scenes (`true-held`, 24
+clips by authors who are in no other set) together with the held-out made ones.

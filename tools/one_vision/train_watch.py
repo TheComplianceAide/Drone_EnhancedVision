@@ -1,4 +1,4 @@
-"""Train the watch net on the clips of ``make_clips.py``."""
+"""Train the watch net on the clips of ``make_clips.py``, ``make_wild.py`` and ``make_true.py``."""
 import math
 import sys
 from pathlib import Path
@@ -23,7 +23,8 @@ class Clips:
         self.gaps = gaps            # share of pieces with a short or gappy past, as after a start
         self.seen, self.true = Rows(folders, 'seen'), Rows(folders, 'true')
         # ``strength``: how much each mover changes the picture, beside its place, step and size.
-        self.movers, self.mats, self.strength, speed = (Rows(folders, n).all() for n in ('movers', 'mats', 'strength', 'speed'))
+        self.movers, self.strength = (Rows(folders, n).all(room=2) for n in ('movers', 'strength'))     # made scenes hold 6 movers, real ones up to 40
+        self.mats, speed = (Rows(folders, n).all() for n in ('mats', 'speed'))
         # ``often``: how much more often clips of fast flight are drawn.  It takes pieces away from hover and slow flight.
         often = 1.0 + often * (speed > 3.0)
         self.odds = often / often.sum()

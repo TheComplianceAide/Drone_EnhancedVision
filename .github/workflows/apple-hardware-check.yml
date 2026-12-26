@@ -55,7 +55,7 @@ jobs:
         env: {DRONE_VISION_NO_RELAUNCH: '1'}
         run: |
           set +e
-          python -m unittest tests.test_one_vision tests.test_one_vision_changes > one.log 2>&1; code=$?
+          python -m unittest tests.test_one_vision tests.test_one_vision_changes tests.test_one_vision_looks tests.test_one_vision_card tests.test_one_vision_feed > one.log 2>&1; code=$?
           tail -80 one.log
           echo "::notice title=One Vision tests on a Mac, exit $code::$(tail -40 one.log | cut -c1-300 | python -c 'import sys;print(sys.stdin.read().replace("%","%25").replace("\n","%0A"))')"
           exit $code

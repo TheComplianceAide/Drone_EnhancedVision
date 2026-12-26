@@ -1,0 +1,132 @@
+# One Vision, second receipt: what 58 agents brought, and a test on real people
+
+26 December 2026. The nets are the ones of the [first receipt](../one_vision_20261224/README.md): movement net `fa9e6d79`, unchanged. What changed is how it is asked, and what is known about it.
+
+Nothing here has flown. Everything ran on a processor in the cloud, not on the MacBook.
+
+## In short
+
+| Piece | Result | On what |
+| --- | --- | --- |
+| Large movers | marked in 99 of 100 pictures, before 30 | made scenes, 48 to 160 pixels |
+| Tiny movers | 74 of 100 found, before 62; false marks 4 and 4 | 42 made scenes nobody had seen, 2 to 6 pixels |
+| Not seen for N s, last place | works in the tests | made scenes |
+| Feed check | works in the tests | files of known data rate |
+| Second look at the card | 62 to 64 % of the time followed, live 44 % | 4 made scenes nobody had seen, 39 movers |
+| The same on a real 4K recording | 71 of 100 running players marked | one public recording of football |
+| **Real people in the live view** | **84 of 100 in one recording, 34 of 100 in the other** | two public recordings of football |
+
+## 1. Large movers
+
+The net was trained on things of up to 38 pixels. A look at the same frames at a quarter of the size finds the larger ones. Eight made scenes for each size:
+
+| Size in pixels | Marked before | Now | Tracks on nothing, before and now |
+| --- | --- | --- | --- |
+| 48 | 87 % | 100 % | 1, 2 |
+| 64 | 51 % | 100 % | 0, 0 |
+| 96 | 0 % | 100 % | 0, 0 |
+| 128 | 0 % | 100 % | 1, 2 |
+| 160 | 13 % | 95 % | 0, 0 |
+
+"Marked" means a mark on its middle. Raw: [large_movers.json](large_movers.json).
+
+## 2. Tiny movers
+
+In a hover the net also looks at parts of the frame laid twice as large. Movers of 2 to 6 pixels, 42 scenes with seeds that no earlier test had used (96000 to 96041):
+
+| Extra looks per picture | Found | Tracks on nothing | Usual sizes found |
+| --- | --- | --- | --- |
+| 0 | 61.7 % | 4 | 71 of 76 |
+| 1 | 70.5 % | 3 | 71 |
+| **2 (the app's most)** | **74.0 %** (+12.4 points, 95 % range 8.8 to 16.2) | 4 | 72 |
+| 4 | 74.0 % | 10 | 72 |
+
+An earlier set of 40 scenes (95000 to 95039) was used to find the rule that a tiny mover's mark goes 0.4 s after it was last seen. It is not counted. Raw, both sets: [tiny_movers.jsonl](tiny_movers.jsonl). While the camera travels the extra look rests, because it marks the ground then. So **the gain is for a hover only**.
+
+## 3. Second look at the card
+
+Four made 4K scenes with seeds nobody had used (9900 to 9903), 39 movers, tracks on nothing in brackets:
+
+| Threshold | Live 1080p | Card, shrunk to 1080p | Card, full size |
+| --- | --- | --- | --- |
+| 0.35 (used) | 44 % (0) | 56 % (0) | **64 % (0)** |
+| 0.55 (used until today) | 40 % (0) | 54 % (0) | 62 % (0) |
+
+Given is the share of the time a mover was in sight and marked.
+
+A public 4K recording of football (YouTube-UGC `Sports_2160P-5ef3`, CC BY 4.0, four seconds from second 7) showed what the made scenes did not. Of the running players in it:
+
+| Threshold | Marked | Further marks on the same player, per picture | On what stands | On nothing |
+| --- | --- | --- | --- | --- |
+| 0.55 | 43 of 100 | 1.5 | 1.3 | 1.1 |
+| **0.35** | **71 of 100** | 5.5 | 1.9 | 2.7 |
+| 0.25 | 84 of 100 | 9.1 | 3.3 | 4.0 |
+
+The first run on this recording failed: the decoder gave up after 15 seconds, and the finished list was lost. It now waits two minutes, says what is wrong, and writes the list before the review video.
+
+Four seconds took this processor 69 times as long. The speed on a Mac has not been measured.
+
+## 4. Real people in the live view
+
+Truth: [outline.py](../../tools/one_vision/outline.py) (EfficientDet-D6, a public detector, Apache 2.0) outlines people, vehicles and balls in the clean recording. One moves if the picture under it changes against 8 frames before and after, both laid on it, in at least 15 % of the outline. The outlines were looked at. The feed goes through the live link at 5.5 Mbit/s.
+
+| Recording, 1080p | Moving things | Marked | More than one mark on a thing | On what stands | On nothing |
+| --- | --- | --- | --- | --- | --- |
+| `Sports_2160P-5ef3`, camera nearly still | 164 | 84 % | 12.2 per picture | 0.8 | 5.6 |
+| `Sports_2160P-3d85`, wide pitch, camera flies | 114 | **34 %** | 0.5 | 1.0 | 3.0 |
+
+By height, both together: 48 to 96 pixels 35 % of 86, 96 to 192 pixels 75 % of 158, larger 22 of 22.
+
+Two more recordings (`Sports_2160P-4e9f`, `Sports_1080P-15d1`) are being outlined and will be added here.
+
+A first version of this test took everything that changed for a thing: shadows, leaves, single shoes. It said 31 %. That was wrong, and is not used.
+
+**Why**: everything that moved in the training was stiff. The next training uses 345 public clips of real people, vehicles and animals. What the net made from it must reach was written down first: [PASS_MARKS.md](PASS_MARKS.md).
+
+## 5. What the agents tried and what was left out
+
+Fourteen goals, each explored twice and then attacked by a third agent. All verdicts in their own words: [swarm_verdicts.json](swarm_verdicts.json).
+
+| Left out | Why |
+| --- | --- |
+| Where a hidden vehicle comes out again | right in 7 scenes, wrong in 9 |
+| Relief of things in the colour of the ground | 68 of 100 in made scenes; at half the data rate about 100 wrong marks in every picture; missed a car in a real clip |
+| Seeing through walls | an ordinary camera gets no light from there |
+| A tracker for crowds | 2 of 47 numbers survived a pause of more than a second |
+| A longer memory for the night | losses in some hovers, and the grain pulsed |
+| Naming person, vehicle, animal | one name in four wrong, about half of the animals called a person |
+| Finding a mover again after more than 10 s | mostly silent, and with several about one claim in four wrong |
+| Nets beside the picture | the haze of the scene before after a cut; no gain measured on an Apple chip |
+
+## Tests
+
+- 162 tests of One Vision pass on this processor (864 s).
+- GitHub's Mac passed all of its checks for the commit before this one, with PyTorch 2.7.1, 2.9.1 and the newest. With PyTorch 2.5.1 one check of Clear Air fails, as it did before this work: the joined GPU steps are not used there.
+
+## Do it again
+
+```sh
+.venv/bin/python -m unittest tests.test_one_vision tests.test_one_vision_changes tests.test_one_vision_looks tests.test_one_vision_card tests.test_one_vision_feed
+.venv/bin/python tools/one_vision/card_score.py run --pictures <list> --first 9900 --count 4 --out <folder>
+.venv/bin/python tools/one_vision/card_score.py told --out <folder>
+python tools/one_vision/outline.py --model <saved_model> --out boxes.pkl football.mkv $(seq -s, 32 6 100) pitch.mkv $(seq -s, 32 6 100)     # needs TensorFlow
+.venv/bin/python tools/one_vision/real_movers.py truth --clips <folder> --outlines boxes.pkl --out truth
+.venv/bin/python tools/one_vision/real_movers.py run --clips <folder> --out runs --net present=one_vision_weights/watch.pt
+.venv/bin/python tools/one_vision/real_movers.py score --truth truth --runs runs
+```
+
+| Code | SHA-256 starts |
+| --- | --- |
+| `one_vision_looks.py` | `3803cee99953e9f0` |
+| `one_vision_tracks.py` | `ec46be5a71cd5640` |
+| `one_vision_engine.py` | `19b38c7699c8fb6b` |
+| `one_vision_app.py` | `eb99985151941707` |
+| `one_vision_card.py` | `2170468d51437bb7` |
+| `one_vision_feed.py` | `c0fa97b9ce2e7fda` |
+| `tools/one_vision/second_pass.py` | `56d38264d7de9058` |
+| `tools/one_vision/card_score.py` | `1f864f26b23eb619` |
+| `tools/one_vision/feeds.py` | `3fe8a78caca1f53f` |
+| `tools/one_vision/outline.py` | `5f83963c90995f03` |
+| `tools/one_vision/real_movers.py` | `3eba716dcf0b37b2` |
+| `tools/one_vision/make_true.py` | `2d2593dac94bd84a` |
+| `one_vision_weights/watch.pt` | `fa9e6d79611b2fd2` |

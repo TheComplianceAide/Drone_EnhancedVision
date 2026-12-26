@@ -1,4 +1,4 @@
-"""The second look of the movement net, at a quarter of the size."""
+"""The other looks of the movement net: at a quarter of the size for large movers, and at parts of the picture twice as large for tiny ones."""
 import sys
 import unittest
 from pathlib import Path
@@ -27,6 +27,8 @@ class Looks(unittest.TestCase):
         self.assertAlmostEqual(float(a[0, 0, 0, 0]), float(luma[0, 0, :4, :4].mean()), places=5)
         self.assertAlmostEqual(float(b[0, 1, 5, 7]), float(chroma[0, 1, 20:24, 28:32].mean()), places=5)
         self.assertTrue(torch.equal(a[:, :, 184], a[:, :, 183]))            # filled up below with its last row
+        a, b = L.small(torch.rand(1, 5, 2160, 3840), torch.rand(1, 6, 1080, 1920), 16)
+        self.assertEqual((a.shape, b.shape), ((1, 5, 160, 256), (1, 6, 80, 128)))
 
     def test_a_place_in_the_small_picture_is_the_middle_of_what_it_shows(self):
         # Pixel 10 of the small picture covers 40 to 43.
@@ -60,6 +62,113 @@ class Looks(unittest.TestCase):
         self.assertEqual(len(t.update(np.zeros((0, 6)), np.eye(3), 12 / 30.0, (720, 1280))), 1)     # it coasts
 
 
+class Finer(unittest.TestCase):
+    SHAPE = (544, 960)
+
+    def test_a_part_is_laid_twice_as_large_where_it_says(self):
+        yy, xx = torch.meshgrid(torch.arange(64.0), torch.arange(96.0), indexing='ij')
+        luma = (3.0 * xx - 2.0 * yy)[None, None].expand(1, 5, 64, 96)
+        chroma = (xx[::2, ::2] + 0.5)[None, None].expand(1, 6, 32, 48)
+        a, b = L.larger(luma, chroma, L.Part(16, 8, 48, 32))
+        self.assertEqual((a.shape, b.shape), ((1, 5, 64, 96), (1, 6, 32, 48)))
+        want = 3.0 * (16 + (torch.arange(96.0) + 0.5) / 2 - 0.5) - 2.0 * (8 + (20 + 0.5) / 2 - 0.5)
+        self.assertTrue(torch.allclose(a[0, 2, 20, 8:-8], want[8:-8], atol=0.3))             # a hundredth of a pixel or so: this cubic bends a slope a little
+        rng = torch.Generator().manual_seed(1)
+        x = torch.rand(1, 2, 20, 24, generator=rng)
+        self.assertTrue(torch.allclose(L.doubled(x), torch.nn.functional.interpolate(x, scale_factor=2, mode='bicubic', align_corners=False), atol=1e-5))
+
+    def test_a_place_in_a_part_is_a_place_in_the_picture(self):
+        part = L.Part(480, 272, 480, 272)
+        r = L.back([row(100.5, 40.5, 1.0, -0.4, 8, 0.6), row(300, 100, 1, 0, 30, 0.9)], part, self.SHAPE)
+        self.assertEqual(len(r), 1)                                         # 15 pixels: the usual look's
+        np.testing.assert_allclose(r[0], [530, 292, 0.5, -0.2, 4, 0.6])
+
+    def test_what_the_rim_of_a_part_cuts_is_left_out_but_not_at_the_edge_of_the_picture(self):
+        r = L.back([row(2, 200, 1, 0, 6, 0.6), row(956, 200, 1, 0, 6, 0.6)], L.Part(480, 0, 480, 272), self.SHAPE)
+        self.assertEqual([round(v) for v in r[:, 0]], [958])
+        self.assertEqual(len(L.back([row(200, 530, 1, 0, 6, 0.6)], L.Part(0, 272, 480, 272), (536, 960))), 0)      # below the decoded rows
+
+    def test_every_place_gets_its_turn_with_any_number_of_parts(self):
+        for count in (1, 2, 3, 4):
+            for focus in (None, (700.0, 400.0)):
+                f, seen = L.Finer(), np.zeros(self.SHAPE, int)
+                f.speed = 0.0
+                for i in range(64):
+                    parts = f.plan(self.SHAPE, count, focus)
+                    self.assertEqual(len(parts), count)
+                    for p in parts:
+                        self.assertEqual((p.w, p.h), (480, 272))
+                        self.assertTrue(p.x % 4 == p.y % 4 == 0 and 0 <= p.x <= 480 and 0 <= p.y <= 272)
+                        seen[p.y:p.y + p.h, p.x:p.x + p.w] += 1
+                self.assertGreater(seen.min(), 3, (count, focus))
+                if focus:
+                    self.assertGreaterEqual(seen[400, 700], 32)             # what is followed gets every second look
+
+    def test_it_rests_while_the_camera_travels(self):
+        f = L.Finer()
+        go = lambda v: np.array([[1, 0, v], [0, 1, 0], [0, 0, 1.0]])
+        f.travel(None, 0.0, self.SHAPE)
+        self.assertEqual(f.plan(self.SHAPE, 1), [])                         # one picture tells nothing
+        for i in range(1, 30):
+            f.travel(go(0.5), i / 30, self.SHAPE)
+        self.assertAlmostEqual(f.speed, 0.5, places=6)
+        self.assertEqual(len(f.plan(self.SHAPE, 1)), 1)
+        for i in range(30, 60):
+            f.travel(go(3.0 if i % 2 else -3.0), i / 30, self.SHAPE)       # it trembles
+        self.assertLess(f.speed, 0.3)
+        for i in range(60, 90):
+            f.travel(go(2.5), i / 30, self.SHAPE)
+        self.assertEqual((f.plan(self.SHAPE, 1), f.why), ([], L.TRAVELS))
+        for i in range(90, 120):                                           # every second picture of the feed: the same speed
+            f.travel(go(2.5), 3.0 + (i - 90) / 15, self.SHAPE)
+        self.assertAlmostEqual(f.speed, 1.25, places=6)
+        self.assertEqual((f.plan(self.SHAPE, 0), f.why), ([], L.NO_TIME))
+
+    def test_what_the_usual_look_is_sure_of_stays(self):
+        usual = np.array([row(100, 100, 1, 0, 6, 0.5), row(200, 100, 1, 0, 6, 0.2)])
+        fine = [np.array([row(101, 100, 1, 0, 5, 0.95), row(201, 100, 1, 0, 5, 0.6), row(300, 100, 1, 0, 5, 0.4)])]
+        r = L.beside(usual, fine, 0.35)
+        self.assertEqual(sorted(map(tuple, r[:, [0, 5, 6]].tolist())), [(100, 0.5, 0), (201, 0.6, 1), (300, 0.4, 1)])
+        np.testing.assert_array_equal(L.beside(usual, [], 0.35)[:, :6], usual)
+
+    def follow(self, cue, parts, count=60, usual=lambda i: None):
+        """A tracker that is given a cue of the finer look when ``cue(i)``; where the parts were: ``parts(i)``."""
+        t, shown = Tracker(), []
+        for i in range(count):
+            rows = []
+            if cue(i):
+                rows.append(row(100 + 0.5 * i, 100, 0.5, 0, 4, 0.9) + [1])
+            if usual(i):
+                rows.append(row(100 + 0.5 * i, 100, 0.5, 0, 4, usual(i)) + [0])
+            shown.append(t.update(np.array(rows).reshape(-1, 7), np.eye(3), i / 30.0, self.SHAPE, parts(i)))
+        return shown
+
+    def test_a_thing_is_not_given_up_while_the_finer_look_is_elsewhere(self):
+        here, there = L.Part(0, 0, 480, 272), L.Part(480, 272, 480, 272)
+        at = lambda i: i // 4 % 4 == 0
+        shown = self.follow(at, lambda i: [here if at(i) else there])
+        first = next(i for i, s in enumerate(shown) if s)
+        self.assertLess(first, 25)
+        for i in range(first, 60):
+            self.assertEqual([(s.id, s.coasting) for s in shown[i]], [(1, False)], i)
+            self.assertAlmostEqual(shown[i][0].x, 100 + 0.5 * i, delta=1.0)
+        self.assertTrue(self.follow(at, lambda i: [here])[-1][0].coasting)  # it was looked for there and not seen
+
+    def test_a_thing_that_left_is_given_up_when_its_place_is_looked_at_again(self):
+        here, there = L.Part(0, 0, 480, 272), L.Part(480, 272, 480, 272)
+        at = lambda i: i // 4 % 4 == 0
+        shown = self.follow(lambda i: i < 36 and at(i), lambda i: [here if at(i) else there], 120)
+        self.assertEqual(len(shown[40]), 1)
+        self.assertEqual(shown[-1], [])
+        self.assertEqual(self.follow(lambda i: i < 36 and at(i), lambda i: [here] if i < 36 else [], 66)[-1], [])   # nor without a finer look
+
+    def test_a_weak_cue_of_the_usual_look_does_not_count_against_it(self):
+        here, there = L.Part(0, 0, 480, 272), L.Part(480, 272, 480, 272)
+        at = lambda i: i // 4 % 4 == 0
+        shown = self.follow(at, lambda i: [here if at(i) else there], usual=lambda i: 0.12 if not at(i) else None)
+        self.assertTrue(shown[-1] and shown[-1][0].sure >= shown[30][0].sure)
+
+
 class InTheEngine(unittest.TestCase):
     """With the trained net: a thing of 130 pixels that goes over textured ground."""
 
@@ -83,6 +192,32 @@ class InTheEngine(unittest.TestCase):
         finally:
             e.close()
         return got
+
+    def test_tiny_movers_are_looked_for_in_parts_and_only_when_asked(self):
+        import cv2
+        from unittest import mock
+        from one_vision_engine import OneVision
+        rng = np.random.default_rng(4)
+        ground = cv2.GaussianBlur(cv2.resize(rng.integers(0, 256, (60, 90, 3), np.uint8), (640, 384), interpolation=cv2.INTER_CUBIC), (0, 0), 1.2)
+        e, sizes = OneVision('cpu', look='natural'), []
+        told = lambda: (r.settings['tiny movers'], len(e.tiny))
+        try:
+            ask = e._ask
+            with mock.patch.object(e, '_ask', side_effect=lambda name, *x: (sizes.append((name, tuple(x[0].shape))), ask(name, *x))[1]):
+                for i in range(6):
+                    e.parts = 0 if i == 4 else 2
+                    e.closer = i != 5
+                    r = e.process(np.clip(ground + rng.normal(0, 2, ground.shape), 0, 255).astype(np.uint8), i / 30.0)
+                    if i == 3:
+                        self.assertEqual(told(), (2, 2))
+                        self.assertEqual(sizes[-3:], [('watch', (1, 5, 384, 640))] * 3)     # one size: one Core ML model
+                        self.assertIn('finer', r.ms)
+                    if i == 4:
+                        self.assertEqual(told(), (L.NO_TIME, 0))
+                self.assertEqual(told(), ('switched off', 0))
+                self.assertNotIn('finer', r.ms)
+        finally:
+            e.close()
 
     def test_a_large_thing_is_marked_as_one(self):
         self.assertGreaterEqual(self.go(True), 8)             # it is confirmed a few frames after it has a past

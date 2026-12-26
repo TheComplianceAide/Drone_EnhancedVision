@@ -1000,12 +1000,46 @@ class Window(SmallExamples):
         run(8, 12)
         self.assertFalse(s.engine.turns)
 
+    def test_time_to_spare_goes_to_the_tiny_movers_and_they_give_way_first(self):
+        s, _ = self.session()
+        e = s.engine
+        s.governed, s.shown = True, SimpleNamespace(frame=picture())
+        def run(camera, watch, count=200, look='natural', off=''):
+            s.look = look
+            for i in range(count):
+                rest = e.turns and i % 2 and look == 'natural'
+                e.finer.why = off or (app.wide.NO_TIME if e.parts == 0 else '')
+                s.times.append(camera + watch * (not rest) * (1 + (0 if off else e.parts)))
+                for name, ms in (('camera', camera), ('watch', watch), ('finer', watch * e.parts)):
+                    if name == 'camera' or not rest and not (name == 'finer' and (off or not e.parts)):
+                        s.stages.setdefault(name, []).append(ms)
+                s.frames += 1
+                s._govern()
+        run(5, 3)
+        self.assertEqual((e.parts, e.turns), (app.PARTS, False))
+        run(5, 12)                                      # 41 ms with two: fewer parts, everything else as it was
+        self.assertEqual((e.parts, e.turns, s.widest), (1, False, None))
+        run(5, 15)                                      # one is kept, the nets take turns instead
+        self.assertEqual((e.parts, e.turns, s.widest), (1, True, None))
+        run(5, 15, 120, 'clear')                        # there the net is needed for every picture
+        self.assertEqual((e.parts, s.widest), (0, None))
+        run(5, 3, 100)
+        self.assertLess(e.parts, app.PARTS)                     # what was too much a moment ago is not tried again at once
+        run(5, 3, 1200)
+        self.assertEqual((e.parts, e.turns), (app.PARTS, False))
+        run(5, 3, 60, off=app.TRAVELS)
+        run(5, 9, 40, off=app.TRAVELS)
+        self.assertEqual(e.parts, app.PARTS)                    # nothing is learned about parts that are not looked at
+        s.tiny = e.closer = False
+        run(5, 3, 60)
+        self.assertEqual(e.parts, app.PARTS)
+
     def test_every_control_works_on_a_drawn_window(self):
         s, v = self.session()
         c = app.Controls(s, v)
         self.assertEqual(v.render(s, (1600, 960), self.SOURCE).shape, (960, 1600, 3))
         s.process(picture(), 0.0)
-        for name in ('look', 'compare', 'raw', 'raw', 'marks', 'marks', 'more', 'closer', 'large', 'next', 'calm', 'release', 'reset',
+        for name in ('look', 'compare', 'raw', 'raw', 'marks', 'marks', 'more', 'closer', 'large', 'next', 'calm', 'tiny', 'release', 'reset',
                      'then', 'remember', 'then', 'raw', 'raw', 'then', 'forget'):
             c.act(name)
             s.process(picture(), s.pts + 1 / 30)

@@ -294,6 +294,8 @@ class OneVision:
         self.helper = ThreadPoolExecutor(max_workers=2, thread_name_prefix='one-vision')
         self.look, self.detect, self.calm = look, detect, True
         self.large, self.few = True, None               # whether large movers are looked for; the net's answer for the small picture
+        self.closer, self.parts = True, 1               # whether tiny movers are looked for, and in how many parts of the picture (0 to 4) at a time
+        self.finer, self.tiny = wide.Finer(), []        # which parts; what was seen there
         self.on = {}                                    # what each net last ran on
         self.repeated = False                           # the last picture given was the one before it again
         self.turns = False                              # the two large nets take turns, for a chip that is too slow for both in every picture
@@ -561,9 +563,14 @@ class OneVision:
                 y, c, looks, cues = self._watch(y, c, motion)
                 cues = cues[:, :(crop[0] + 3) // 4, :(crop[1] + 3) // 4]     # nothing moves below the picture
         mark('watch')
-        tracks = []
+        tracks, asked = [], []
         if self.detect:
-            tracks = self.tracker.update(cues if rest else self._cues(cues, crop), motion, stamp, crop)
+            self.finer.travel(motion, stamp, crop)
+            if not rest:
+                asked = self._look_closer(motion, crop)
+                if asked:
+                    mark('finer')
+            tracks = self.tracker.update(cues if rest else self._cues(cues, crop), motion, stamp, crop, asked)
         mark('tracks')
         air = None if air is None else air.result()
         mark('air wait')                                # what the haze takes longer than all of the above
@@ -580,7 +587,8 @@ class OneVision:
                       np.array([[4 * x + 1.5, 4 * yy + 1.5, p[yy, x]] for yy, x in at]).reshape(-1, 3), ms,
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),
                        'nets': {n: self.on.get(n, self.nets[n].used) for n in ('air', 'watch', 'zoom') if n in self.nets},
-                       'sat out': 'watch' if rest else 'zoom' if view is not None and self.view is None else ''}, stamp, motion, unseen)
+                       'sat out': 'watch' if rest else 'zoom' if view is not None and self.view is None else '',
+                       'tiny movers': 'switched off' if not self.closer else self.finer.why or self.parts}, stamp, motion, unseen)
         self.last = (self.look, self.calm, self.width, self.target), seen
         return seen
 
@@ -623,22 +631,38 @@ class OneVision:
         cue = cue[0].float().cpu().numpy()
         if not np.isfinite(cue.sum()):
             raise RuntimeError('the movement net gave invalid numbers on the %s' % self.on['watch'])
-        self.few = None
+        self.few, self.given = None, (luma, chroma)
         if few is not None:
             self.few = few[0].float().cpu().numpy()
             if not np.isfinite(self.few.sum()):
                 raise RuntimeError('the movement net gave invalid numbers for the small picture on the %s' % self.nets['watch'].plain)
         return y, c, looks, cue
 
+    def _look_closer(self, motion, crop):
+        """Asks the net about some parts of the picture at twice their size.  Returns the parts."""
+        self.tiny, focus = [], None
+        if self.target is not None and self.where is not None and motion is not None:
+            x, y, z = motion @ np.array([*self.where, 1.0])
+            focus = x / z, y / z
+        asked = self.finer.plan(self.given[0].shape[-2:], self.parts, focus) if self.closer else []
+        with torch.no_grad():
+            for part in asked:
+                cue = self._ask('watch', *wide.larger(*self.given, part))[0][0].float().cpu().numpy()
+                if not np.isfinite(cue.sum()):
+                    raise RuntimeError('the movement net gave invalid numbers for a part of the picture on the %s' % self.on['watch'])
+                self.tiny.append(wide.back(peaks(cue, Tracker.LOW, 200), part, crop))
+        self.given = None
+        return asked
+
     def _cues(self, cue, crop):
-        """The cues of both looks as rows, one for each thing."""
+        """The cues of all looks as rows, one for each thing."""
         rows = peaks(cue, Tracker.LOW)
         rows = rows[(rows[:, 0] < crop[1]) & (rows[:, 1] < crop[0])]
-        if self.few is None:
-            return rows
-        k = 4 * wide.SHRINK
-        few = self.few[:, :(crop[0] + k - 1) // k, :(crop[1] + k - 1) // k]      # nothing moves below the picture
-        return wide.one_each(rows, wide.grown(peaks(few, Tracker.LOW), crop))
+        if self.few is not None:
+            k = 4 * wide.SHRINK
+            few = self.few[:, :(crop[0] + k - 1) // k, :(crop[1] + k - 1) // k]      # nothing moves below the picture
+            rows = wide.one_each(rows, wide.grown(peaks(few, Tracker.LOW), crop))
+        return wide.beside(rows, self.tiny, Tracker.USUAL)
 
     # -- the picture -------------------------------------------------------------
     def _picture(self, frame, whole, y, c, looks, air, stamp, crop, motion):

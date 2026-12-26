@@ -44,8 +44,13 @@ class Rows:
         part = int(np.searchsorted(self.starts, k, 'right')) - 1
         return self.parts[part][(int(k - self.starts[part]), *more)]
 
-    def all(self):
-        return np.concatenate(self.parts)
+    def all(self, room=None):
+        """Everything at once.  ``room``: the axis on which sets may differ; the missing places are filled with NaN."""
+        if room is None:
+            return np.concatenate(self.parts)
+        most = max(p.shape[room] for p in self.parts)
+        fill = lambda p: np.pad(p, [(0, most - p.shape[room] if k == room else 0) for k in range(p.ndim)], constant_values=np.nan)
+        return np.concatenate([fill(p) for p in self.parts])
 
 
 class Stream(torch.utils.data.IterableDataset):
