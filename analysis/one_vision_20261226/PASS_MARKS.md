@@ -112,3 +112,26 @@ drone's picture, and all are football.
 
 Mark 10: a new net marks at least 5 points more of the movers there than the
 present one, with no more marks on what stands and on nothing.
+
+**Scored 08:47 UTC**, present net and the best of round one, 621 moving people
+and balls:
+
+| | Present | Round one | |
+|---|---|---|---|
+| yard | 55 % | 39 % | |
+| snow | 76 % | 71 % | |
+| snowplay | 45 % | 40 % | |
+| goal | 41 % | 20 % | many people behind a fence |
+| hall | 50 % | 39 % | |
+| halfway | 42 % | 20 % | camera swings |
+| **All** | **51.2 %** | **37.8 %** | |
+| Per picture: double, on what stands, on nothing | 0.8, 0.1, 0.5 | 0.3, 0.1, 0.3 | |
+
+So the four clips of mark 7 flatter the app: 61.7 % there, 51.2 % here. For
+mark 10 a new net needs at least 56.2 % here.
+
+The recordings turned out to be interlaced: whatever moves has comb edges, which
+a drone's picture does not have. The same moments with the comb taken out
+(`fetch_place.sh NAME FOLDER smooth`, 610 movers): present 55.2 %, round one
+44.8 %; on nothing 0.7 and 0.6. Mark 10 is decided on the clips as first cut. This
+second figure is reported beside it.

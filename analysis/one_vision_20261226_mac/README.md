@@ -44,7 +44,19 @@ The four public recordings of `tools/one_vision/real_movers.py` (YouTube-UGC, CC
 | Marks on nothing, a picture | 3.5 | 0.9 |
 | Marks on people who stand, a picture | 0.8 | 4.5 |
 
-A ball at somebody's feet shares that person's frame and counts as missed here: 30 of the 77. People who stand are marked on purpose since they are recognised. The figures of `analysis/one_vision_20261226/README.md` are for the net and the tracker alone and with another detector's outlines.
+The six moments of `tools/one_vision/second_places.txt`, which nobody had looked at when they were chosen, 713 moving people and balls, scored once:
+
+| | Before | Now |
+| --- | --- | --- |
+| Marked, all | 41 % | **72 %** |
+| 48 to 96 pixels tall | 37 % | 66 % |
+| 96 to 192 pixels tall | 48 % | 89 % |
+| Below 48 pixels | 23 % | 14 % |
+| More than one mark on a thing, a picture | 1.2 | 0.6 |
+| Marks on nothing, a picture | 0.9 | 0.4 |
+| Marks on people who stand, a picture | 0.2 | 1.5 |
+
+A ball at somebody's feet shares that person's frame and counts as missed in both tables: 30 of the 77 below 24 pixels in the first. People who stand are marked on purpose since they are recognised. The figures of `analysis/one_vision_20261226/README.md` are for the net and the tracker alone and with another detector's outlines.
 
 ## Together with the cloud session's work
 
