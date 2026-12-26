@@ -25,7 +25,7 @@ env:
   SETS: '51694752355'
   NIGHT: '51703231254'
   MOVERS: '51868038219'
-  TRUE: '51883141918'
+  REAL: '51883141918'
   BEGIN: 'usual-1'
 jobs:
   train:
@@ -44,7 +44,7 @@ jobs:
       - {uses: actions/checkout@v4, with: {fetch-depth: 1}}
       - {uses: actions/setup-python@v5, with: {python-version: '3.11'}}
       - run: python -m pip install -q torch numpy opencv-python-headless scipy; df -h $RUNNER_TEMP
-      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.TRUE }}', github-token: '${{ github.token }}', pattern: 'true-*', path: '${{ runner.temp }}/sets'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.REAL }}', github-token: '${{ github.token }}', pattern: 'true-*', path: '${{ runner.temp }}/sets'}}
       - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.SETS }}', github-token: '${{ github.token }}', pattern: '{${{ matrix.sets }},watch-held}', path: '${{ runner.temp }}/sets'}}
       - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.NIGHT }}', github-token: '${{ github.token }}', pattern: '{${{ matrix.sets }},night-held}', path: '${{ runner.temp }}/sets'}}
       - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.MOVERS }}', github-token: '${{ github.token }}', pattern: '{${{ matrix.sets }},wild-held,net-${{ env.BEGIN }}}', path: '${{ runner.temp }}/sets'}}
@@ -74,7 +74,7 @@ jobs:
       - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.SETS }}', github-token: '${{ github.token }}', pattern: 'watch-held*', path: '${{ runner.temp }}'}}
       - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.NIGHT }}', github-token: '${{ github.token }}', pattern: 'night-held*', path: '${{ runner.temp }}'}}
       - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.MOVERS }}', github-token: '${{ github.token }}', pattern: '{wild-held,net-${{ env.BEGIN }}}', path: '${{ runner.temp }}'}}
-      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.TRUE }}', github-token: '${{ github.token }}', pattern: 'true-held-*', path: '${{ runner.temp }}'}}
+      - {uses: actions/download-artifact@v4, with: {run-id: '${{ env.REAL }}', github-token: '${{ github.token }}', pattern: 'true-held-*', path: '${{ runner.temp }}'}}
       - name: Average, score, print
         run: |
           set +e
