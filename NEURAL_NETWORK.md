@@ -79,18 +79,19 @@ The made-up scenes only hold things that slide along stiffly. Real people swing 
 | Public recording | Moving people and balls that got a mark |
 | --- | --- |
 | Camera nearly still, players near | 85 of 100 |
-| Pitch between palms | 63 of 100 |
+| Pitch between palms | 60 of 100 |
 | Camera pans quickly | 51 of 100 |
-| Wide pitch, camera flies slowly | **46 of 100** |
-| **All four together** | **64 of 100** |
-| Of these, 48 to 96 pixels tall | **35 of 100** |
-| Of these, 96 to 192 pixels tall | 69 of 100 |
-| Of these, larger | 88 of 100 |
+| Wide pitch, camera flies slowly | **42 of 100** |
+| **All four together** | **62 of 100** |
+| Of these, 48 to 96 pixels tall | **32 of 100** |
+| Of these, 96 to 192 pixels tall | 67 of 100 |
+| Of these, larger | 86 of 100 |
 
-- A runner near the camera often gets several marks (head, shirt, feet): 14 too many in a picture of the first recording.
-- About four marks in a picture stand where nothing moves, most of them left behind for a moment.
+- A runner near the camera often gets several marks (head, shirt, feet): 11 too many in a picture of the first recording.
+- About two marks in a picture stand where nothing moves. In the morning it was three to four.
 - The second look at the card marked 43 of 100 of these players in the 4K original. Its threshold had been set on made-up scenes. With a lower one it marks 71, and with the next point 86.
-- One fault was in the app, not in the net. The look at a quarter of the size sometimes guesses "something large here", and that guess wiped out players the net had already seen. A guess now gives way to a surer mark. All four together went from 60 to 64, the wide pitch from 34 to 46. The price is one more double mark in a picture and 0.4 more on nothing. The fault was found on one of these recordings, so part of the gain may be luck: on three other recordings the rule changed almost nothing (67 of 100 before and after).
+- One fault was in the app, not in the net. The look at a quarter of the size sometimes guesses "something large here", and that guess wiped out players the net had already seen. A guess now gives way to a surer mark. All four together went from 60 to 64, the wide pitch from 34 to 46. The fault was found on one of these recordings, so part of the gain may be luck: on three other recordings the rule changed almost nothing (67 of 100 before and after).
+- A second fault: when the net loses a player for a moment, the mark went on by itself for up to a second and drifted away from the player. Nearly half of all marks were such leftovers. A mark now goes 0.2 seconds after the last sighting, unless you follow that mover. It keeps its number if it is seen again. Marks on nothing fell from 3.9 to 1.8 in a picture. The price is two of 100 players: 62 instead of 64.
 
 This is why the next training uses real people.
 

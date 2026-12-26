@@ -40,7 +40,7 @@ from one_vision_align import Camera, History, nearby, scaled
 from one_vision_coreml import NARROW, WINDOW
 from one_vision_night import NightMemory
 from one_vision_run import WEIGHTS, Net
-from one_vision_tracks import Tracker, peaks
+from one_vision_tracks import Tracker, marked, peaks
 
 LOOKS = ('natural', 'clear', 'night')
 EDGE = 32                       # of its window: so far from the border the zoom net's answer no longer knows of it
@@ -583,6 +583,7 @@ class OneVision:
         ms['total'] = 1000.0 * (time.perf_counter() - start)
         p = np.zeros((1, 1)) if rest else cues[0]
         at = np.argwhere(p > 0.3)[:200]
+        tracks = marked(tracks, self.target[1] if self.target and self.target[0] == 'track' else None)
         seen = Vision(image, frame, tracks, view, self.clear.atmosphere.last, mean, motion is not None,
                       np.array([[4 * x + 1.5, 4 * yy + 1.5, p[yy, x]] for yy, x in at]).reshape(-1, 3), ms,
                       {'look': self.look, 'size': (crop[1], crop[0]), 'device': str(self.device),

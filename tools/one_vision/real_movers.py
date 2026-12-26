@@ -128,7 +128,7 @@ def run(a):
     from one_vision_align import Camera, History
     from one_vision_engine import VIDEO
     from one_vision_run import Net
-    from one_vision_tracks import Tracker, peaks
+    from one_vision_tracks import Tracker, marked, peaks
     dev = torch.device('cpu')
     ops, fast, nets = ClearAir(dev, steady=False).ops, kernels.best(dev)[0], {}
     for n in a.net:
@@ -167,7 +167,7 @@ def run(a):
                     large = looks.grown(peaks(ask(looks.small(luma, chroma))[:, :(H + 15) // 16, :(W + 15) // 16], Tracker.LOW), (H, W))
                     fine = [looks.back(peaks(ask(looks.larger(luma, chroma, p)), Tracker.LOW, 200), p, (H, W)) for p in parts]
                     rows = looks.beside(looks.one_each(usual, large), fine, Tracker.USUAL)
-                    out[n].append([(t.id, t.x, t.y, t.size, t.sure, t.coasting) for t in tracker[n].update(rows, motion, i / fps, (H, W), parts)])
+                    out[n].append([(t.id, t.x, t.y, t.size, t.sure, t.coasting) for t in marked(tracker[n].update(rows, motion, i / fps, (H, W), parts))])
         for n, tracks in out.items():
             (Path(a.out) / f'{n}.{clip}.pkl').write_bytes(pickle.dumps(tracks))
         print(clip, len(fr), 'pictures', {n: len({t[0] for p in v for t in p}) for n, v in out.items()}, 'tracks', flush=True)

@@ -39,7 +39,7 @@ import one_vision_engine                                        # noqa: E402
 from one_vision_engine import OneVision                         # noqa: E402
 from one_vision_night import NightMemory                        # noqa: E402
 from one_vision_run import Net                                  # noqa: E402
-from one_vision_tracks import Seen, Tracker, peaks              # noqa: E402
+from one_vision_tracks import Seen, Tracker, marked, peaks              # noqa: E402
 
 CPU = torch.device('cpu')
 
@@ -287,6 +287,21 @@ class Tracking(unittest.TestCase):
             x = x + [1.0 - 5.0, 2.0]
         self.assertEqual(len(y), 1)
         self.assertAlmostEqual(y[0].vx, 30, delta=8)        # over the ground, not over the screen
+
+    def test_what_is_not_seen_now_loses_its_mark_but_not_its_number(self):
+        t = Tracker()
+        at = lambda i: cues([(60 + 2 * i, 80, 2, 0, 10, 0.9)])
+        for i in range(30):
+            r = t.update(at(i), np.eye(3), i / 30.0, self.SHAPE)
+        self.assertEqual([q.id for q in marked(r)], [1])
+        for i in range(30, 45):                     # half a second without a cue
+            r = t.update(cues([]), np.eye(3), i / 30.0, self.SHAPE)
+            self.assertEqual([q.id for q in r], [1])
+            self.assertEqual([q.id for q in marked(r)], [1] if i < 36 else [])
+            self.assertEqual([q.id for q in marked(r, 1)], [1])     # followed: its marks stay
+        r = t.update(at(45), np.eye(3), 1.5, self.SHAPE)
+        self.assertEqual([q.id for q in marked(r)], [1])
+        self.assertEqual(len(marked(t.update(None, np.eye(3), 1.9, self.SHAPE))), 1)       # a picture nobody looked at is no miss
 
     def test_a_lost_mover_coasts_and_goes(self):
         t = Tracker()

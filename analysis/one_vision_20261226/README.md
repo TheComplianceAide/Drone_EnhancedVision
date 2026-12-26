@@ -14,7 +14,7 @@ Nothing here has flown. Everything ran on a processor in the cloud, not on the M
 | Feed check | works in the tests | files of known data rate |
 | Second look at the card | 62 to 64 % of the time followed, live 44 % | 4 made scenes nobody had seen, 39 movers |
 | The same on a real 4K recording | 86 of 100 running players marked, 43 at first | one public recording of football |
-| **Real people in the live view** | **64 of 100** (85 in the best recording, 46 in the worst), 60 at first | four public recordings of football |
+| **Real people in the live view** | **62 of 100** (85 in the best recording, 42 in the worst), 60 at first; marks on nothing 1.8 per picture, 3.5 at first | four public recordings of football |
 
 ## 1. Large movers
 
@@ -102,6 +102,32 @@ By height with the rule: 48 to 96 pixels 35 %, 96 to 192 pixels 69 %, larger 88 
 
 The fault was found on the wide pitch, which is part of this exam, so these figures are no longer untouched. Three recordings outside it (`Sports_720P-2c80`, `Sports_1080P-6571`, `Sports_720P-5e39`; 170 moving things) went from 66.5 to 67.1 %: no harm, and no gain worth the name. A milder form of the rule was taken because the stricter one took a sure large mover apart into its pieces.
 
+**A second fault: leftovers.** A mover the net does not see for a moment used to keep its mark for up to 0.9 seconds, moved on by its last speed. Of the 21 marks in a picture 9 were such leftovers, and 3.3 of the 3.9 on nothing. A mark now goes 0.2 seconds after its last cue (`marked`, `KEEP`); the track and its number live on, and a followed mover keeps its mark.
+
+| Marks stay without a cue for | Three recordings outside the exam: marked | On nothing | The exam: marked | On nothing |
+| --- | --- | --- | --- | --- |
+| up to 0.9 s (before) | 66.5 % | 1.3 | 64.4 % | 3.9 |
+| 0.4 s | 65.3 % | 1.1 | 63.8 % | 3.0 |
+| **0.2 s** | **64.7 %** | **0.6** | **62.3 %** | **1.8** |
+| 0.1 s | 62.9 % | 0.4 | 60.8 % | 1.2 |
+| not at all | 58.8 % | 0.2 | 52.5 % | 0.6 |
+
+0.2 s was chosen on the three recordings outside the exam. Also hiding a leftover beside a mark that is seen took away more doubles, but marks then blinked twice as often; it was left out. A mark comes back after it was hidden about 4 times a second over the whole picture in the exam, 1.7 times before.
+
+With both rules, `real_movers.py` as it is now:
+
+| Recording | Marked | More than one mark on a thing | On what stands | On nothing |
+| --- | --- | --- | --- | --- |
+| Camera nearly still | 85 % | 10.8 | 0.8 | 2.1 |
+| Between palms | 60 % | 3.3 | 0.5 | 2.1 |
+| Camera pans quickly | 51 % | 3.8 | 0.1 | 1.0 |
+| Wide pitch | 42 % | 0.2 | 0.8 | 1.9 |
+| **All four** | **62 %** | **4.5** | **0.5** | **1.8** |
+
+Made scenes, the same with and without the second rule: 18 of 21 movers found by day, 9 of 16 in the dark, 108 of 160 of 2 to 6 pixels. Tracks on nothing fell from 3 to 1 by day and from 1 to 0 in the dark. These seeds (1000 and up) had been used before.
+
+**What is still wrong in the window**: a player near the camera carries several marks (head, foot, body), and some grey leftovers still stand beside a runner who turned.
+
 A first version of this test took everything that changed for a thing: shadows, leaves, single shoes. It said 31 %. That was wrong, and is not used.
 
 **Why**: everything that moved in the training was stiff. The next training uses 345 public clips of real people, vehicles and animals. What the net made from it must reach was written down first: [PASS_MARKS.md](PASS_MARKS.md).
@@ -124,7 +150,7 @@ Fourteen goals, each explored twice and then attacked by a third agent. All verd
 ## Tests
 
 - 162 tests of One Vision pass on this processor (864 s).
-- After the rule of section 4 the 127 tests of the app, the looks and the card tool were run again and pass (396 s).
+- With both rules of section 4 all 164 tests of One Vision pass (683 s).
 - GitHub's Mac passed all of its checks for the commit before this one, with PyTorch 2.7.1, 2.9.1 and the newest. With PyTorch 2.5.1 one check of Clear Air fails, as it did before this work: the joined GPU steps are not used there.
 
 ## Do it again
@@ -142,8 +168,8 @@ python tools/one_vision/outline.py --model <saved_model> --out boxes.pkl footbal
 | Code | SHA-256 starts |
 | --- | --- |
 | `one_vision_looks.py` | `32400899c3b3c30d` |
-| `one_vision_tracks.py` | `ec46be5a71cd5640` |
-| `one_vision_engine.py` | `19b38c7699c8fb6b` |
+| `one_vision_tracks.py` | `5e9f935f6b17cc0f` |
+| `one_vision_engine.py` | `558126430087a04f` |
 | `one_vision_app.py` | `eb99985151941707` |
 | `one_vision_card.py` | `2170468d51437bb7` |
 | `one_vision_feed.py` | `c0fa97b9ce2e7fda` |
@@ -151,6 +177,6 @@ python tools/one_vision/outline.py --model <saved_model> --out boxes.pkl footbal
 | `tools/one_vision/card_score.py` | `1f864f26b23eb619` |
 | `tools/one_vision/feeds.py` | `3fe8a78caca1f53f` |
 | `tools/one_vision/outline.py` | `5f83963c90995f03` |
-| `tools/one_vision/real_movers.py` | `e0b10fe7eb516541` |
+| `tools/one_vision/real_movers.py` | `e123c729b542babb` |
 | `tools/one_vision/make_true.py` | `705461a63d50c2c3` |
 | `one_vision_weights/watch.pt` | `fa9e6d79611b2fd2` |

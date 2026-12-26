@@ -33,6 +33,18 @@ class Seen:
     coasting: bool
     age: float                  # seconds
     trail: tuple = ()
+    unseen: float = 0.0         # seconds since its last cue, if it was looked for since and not seen
+
+
+KEEP = 0.21                     # so long a mark stays without a cue
+
+
+def marked(tracks, followed=None):
+    """The tracks that get a mark.  One that is not seen now goes on by itself
+    and keeps its number, but where it goes is a guess: of real players such
+    leftovers were nearly half of all marks, and most of those on nothing.
+    What is followed stays, whoever follows it is told that it is not seen."""
+    return [t for t in tracks if t.unseen <= KEEP or t.id == followed]
 
 
 @dataclass
@@ -212,7 +224,7 @@ class Tracker:
         """The confirmed tracks; without a cue the last time they were looked for, they coast.
         A tiny one is off its mark soon then, and nobody would see that it is."""
         return [Seen(t.number, t.x, t.y, t.size, t.vx / FRAME, t.vy / FRAME, t.sure, t.missed,
-                     stamp - t.born, tuple(t.trail)) for t in self.tracks if t.number and not (t.fine and t.missed and stamp - t.seen > self.BLIND)]
+                     stamp - t.born, tuple(t.trail), stamp - t.seen if t.missed else 0.0) for t in self.tracks if t.number and not (t.fine and t.missed and stamp - t.seen > self.BLIND)]
 
     def _known(self, t, stamp):
         """The thing lost lately that ``t`` most likely is, or ``None``."""
